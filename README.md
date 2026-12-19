@@ -115,20 +115,30 @@ The XML binding is specific to this interoperability profile.
 | 65 | ECDSA P-256 and P-384 | RSA-3072 and RSA-4096 with both paddings, Brainpool P256r1, Ed25519 |
 | 87 | ECDSA P-384 | ECDSA P-521, Brainpool P384r1, Ed448, RSA-3072 and RSA-4096 PSS |
 
-Each profile has four writer/reader paths when .NET ML-DSA is available.
-Both readers check both writers' output, including the hybrid and
-post-quantum policy verdicts. Negative inputs change the measurement, supply
-a different public key, corrupt either signature component or omit one.
+CI pairs [DCC.TS+Node](runners/composite.mts) with one available .NET
+provider per profile. Nightly (`--extended`) runs every available writer
+against every available reader, including self-verification. Each reader
+checks hybrid and post-quantum policies, changed measurements, wrong keys
+and corrupt or missing signature components.
 
-The [TypeScript adapter](runners/composite.mts) uses Node crypto primitives.
-The [.NET adapter](runners/net/CompositeFixtures.cs) selects native DCC.NET
-signing and verification whenever `CompositeMLDsa.IsAlgorithmSupported` is
-true. The native path checks trusted and embedded keys. For unsupported
-profiles the [portable fixture adapter](runners/net/PortableComposite.cs)
-uses .NET ML-DSA and RSA with Bouncy Castle for EC, EdDSA and SHAKE.
-The report's `compositeProviders` field and the Actions summary distinguish
-native, adapter and unavailable profiles. An adapter result only covers the
-test implementation. A native failure never triggers a fallback.
+| Nightly participants per profile | Intact XML paths |
+| --- | ---: |
+| DCC.TS+Node and DCC.NET-Portable | 4 |
+| DCC.TS+Node, DCC.NET-Portable and DCC.NET | 9 |
+
+The report lists the selected .NET providers in `compositeProviders` as an
+array per XML profile. An empty array indicates Node-only coverage.
+
+- `dotnet` uses [DCC.NET](runners/net/CompositeFixtures.cs) with the built-in
+  `CompositeMLDsa` API and checks trusted and embedded keys. CI prefers this
+  provider whenever `CompositeMLDsa.IsAlgorithmSupported` is true.
+- `adapter` uses the [portable test implementation](runners/net/PortableComposite.cs)
+  with .NET ML-DSA and RSA with Bouncy Castle for EC, EdDSA and SHAKE.
+  Nightly runs it on all 18 profiles, including those supported by `dotnet`.
+
+Provider selection precedes signing. Failures never trigger a fallback.
+With .NET ML-DSA available, Nightly expects 72 paths plus five per profile
+supported by `dotnet`. Four supported profiles give 92 paths and 13 give 137.
 
 Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
 from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)
@@ -205,20 +215,21 @@ and details. Use `--case ID` to replay even an extended case. Use `--export`
 to write selected XML files under `results/inputs/`.
 
 The default run includes all suites. Use `--suite xml` for the XML and
-CBOR matrix alone. On hosts without native .NET ML-DSA support the report
+CBOR matrix alone. On hosts without .NET ML-DSA support the report
 lists the skipped .NET PQ group. Node still exercises all profiles and
 all five classical methods run in both directions. Use `--require-pq` to make
-this gap fatal and require native support for the four core composite profiles.
+this gap fatal and require `dotnet` for the four core composite profiles.
 
 ## GitHub Actions
 
 - [CI](.github/workflows/ci.yml) runs the pinned suite on Ubuntu 26.04 and Windows
   for pushes and pull requests to `master`.
-  The Linux job requires native .NET ML-DSA support.
+  The Linux job uses `--require-pq`.
 - [Nightly](.github/workflows/nightly.yml) runs at 03:37 UTC on both platforms.
   It updates the five implementation and dependency checkouts to their remote
   default branches for that run, keeps the PTB XSD pinned and adds the full
-  structural mutation matrix and 32 decimal scale cases.
+  structural mutation matrix, 32 decimal scale cases and the full composite
+  provider matrix. Both Nightly jobs use `--require-pq`.
 
 Each run resolves submodule commits once on Ubuntu and transfers them to both
 test jobs as Git bundles. Windows needs no direct connection to the PTB GitLab

@@ -23,7 +23,7 @@ NET = Path("libs/DCC.NET/DCC/Schemas/v3.4.0")
 TS = Path("libs/DCC.TS/schemas/v3.4.0")
 PTB = Path("libs/xsd-dcc/dcc.xsd")
 RUNNERS = {
-    "DCC.NET": ["dotnet", "runners/net/bin/Debug/net11.0/Runner.dll"],
+    signatures.NET: ["dotnet", "runners/net/bin/Debug/net11.0/Runner.dll"],
     "DCC.TS": ["node", "runners/node.mjs"],
     "dcc-js": ["node", "runners/node.mjs", "dcc-js"],
 }
@@ -60,7 +60,12 @@ def content(node):
 def run(runner, docs, *options):
     if not docs:
         return {}
-    command = ["node", "runners/signatures.mts"] if runner == signatures.TS else RUNNERS[runner]
+    if runner == signatures.PORTABLE:
+        command = [*RUNNERS[signatures.NET], "--portable"]
+    elif runner == signatures.TS:
+        command = ["node", "runners/signatures.mts"]
+    else:
+        command = RUNNERS[runner]
     result = subprocess.run([*command, *options], input=json.dumps(docs), stdout=subprocess.PIPE,
                             encoding="utf8", check=True, timeout=120)
     output = json.loads(result.stdout)
@@ -118,7 +123,7 @@ def main():
     parser.add_argument("--case", help="Replay one ID, including extended cases")
     parser.add_argument("--suite", choices=["all", "xml", "signatures", "composite", "schematron", "metrology"],
                         default="all")
-    parser.add_argument("--require-pq", action="store_true", help="Require native .NET ML-DSA and the four core composite profiles")
+    parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
     parser.add_argument("--export", action="store_true", help="Write selected XML inputs to results/inputs")
     args = parser.parse_args()
@@ -222,9 +227,11 @@ def main():
         atomic_only = args.suite == "composite"
         skipped, providers = signatures.exercise(run, check, xsd, content, args.export, args.require_pq,
                                                  extended, atomic_only)
-        signature_paths = signatures.coverage(checks, extended, not skipped, atomic_only)
+        signature_paths = signatures.coverage(checks, extended, not skipped, providers, atomic_only)
         if providers:
-            print("Composite .NET providers:", dict(Counter(providers.values())))
+            print("Composite .NET providers:", dict(Counter(chain.from_iterable(providers.values()))))
+            print("Composite paths:", sum(signature_paths[p]["passed"] for p in providers), "/",
+                  sum(signature_paths[p]["expected"] for p in providers))
         for profile, paths in signature_paths.items():
             if paths["passed"] != paths["expected"]:
                 check(f"signatures/coverage/{profile}", False, paths)

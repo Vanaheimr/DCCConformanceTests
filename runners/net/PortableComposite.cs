@@ -12,7 +12,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using org.GraphDefined.Vanaheimr.DCC;
 
-// RFC 10073 test adapter for profiles absent from the platform CompositeMLDsa API.
+// Independent RFC 10073 test adapter, also exercised alongside CompositeMLDsa.
 // Uses .NET ML-DSA and RSA, and Bouncy Castle for EC, EdDSA and SHAKE.
 internal sealed class PortableComposite
 {

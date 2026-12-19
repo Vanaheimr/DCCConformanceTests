@@ -8,6 +8,8 @@ import composite
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
+PORTABLE = "DCC.NET-Portable"
+PROVIDERS = {"dotnet": NET, "adapter": PORTABLE}
 CLASSICAL = {"p256": 64, "p384": 96, "p521": 132, "ed25519": 64, "ed448": 114}
 POST_QUANTUM = ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87")
 ALL = "RequireAllPresentValid"
@@ -21,15 +23,29 @@ def hybrids(extended):
     return tuple(f"{classic}+{pq}" for classic in CLASSICAL for pq in POST_QUANTUM)
 
 
-def coverage(checks, extended, native_pq, atomic_only=False):
+def select_providers(capabilities, extended):
+    selected = {}
+    for profile, support in capabilities.items():
+        names = [name for name in PROVIDERS if support[name]]
+        selected[profile] = names if extended else names[:1]
+    return selected
+
+
+def participants(profile, dotnet_pq, providers):
+    if profile in composite.REGISTRY:
+        return (TS, *(PROVIDERS[name] for name in providers[profile]))
+    return (NET, TS) if dotnet_pq or profile in CLASSICAL else (TS,)
+
+
+def coverage(checks, extended, dotnet_pq, providers, atomic_only=False):
     """Count successful intact-document paths, including both co-signing orders."""
     passed = {c["name"] for c in checks if c["passed"]}
     counts = {}
     standard = () if atomic_only else (*CLASSICAL, *POST_QUANTUM, *hybrids(extended))
     for profile in (*standard, *composite.profiles(extended)):
-        peers = (NET, TS) if native_pq or profile in CLASSICAL else (TS,)
+        peers = participants(profile, dotnet_pq, providers)
         writers = peers
-        if "+" in profile and native_pq:
+        if "+" in profile and dotnet_pq:
             writers += (f"{NET}-then-{TS}", f"{TS}-then-{NET}")
         paths = {f"signatures/{writer}/{profile}/intact/{reader}"
                  for writer in writers for reader in peers}
@@ -69,9 +85,10 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
     atomic = composite.profiles(extended)
     profiles = atomic if atomic_only else (*CLASSICAL, *POST_QUANTUM, *dual, *atomic)
     first = {f"first:{pair.split('+')[0]}" for pair in dual}
-    issued = {writer: run(writer, dict.fromkeys((*profiles, *sorted(first)), source), "--sign")
-              for writer in (NET, TS)}
-    unsupported = issued[NET][atomic[0]].get("unsupported", False)
+    capabilities = run(NET, dict.fromkeys(composite.REGISTRY, ""), "--providers")
+    selected = select_providers(capabilities, extended)
+    providers = {profile: selected[profile] for profile in atomic}
+    unsupported = not capabilities[atomic[0]]["adapter"]
     if unsupported:
         print("SKIP .NET ML-DSA provider unavailable. Running Node PQ tests.")
         if require_pq:
@@ -79,17 +96,22 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
 
     vectors = composite.reference_inputs()
     composite.reference_checks(run, check, TS, vectors, composite.REGISTRY)
-    if not unsupported:
-        composite.reference_checks(run, check, NET, vectors, composite.REGISTRY)
-    providers = {}
-    for profile in atomic:
-        result = issued[NET][profile]
-        providers[profile] = ("unavailable" if unsupported else "adapter" if result.get("portable")
-                              else "native" if "xml" in result else "error")
-        if require_pq and profile in composite.CORE:
-            check(f"signatures/{profile}/native", providers[profile] == "native", providers[profile])
+    for name, reader in PROVIDERS.items():
+        available = [p for p in selected if name in selected[p]]
+        composite.reference_checks(run, check, reader, vectors, available)
+    if require_pq:
+        for profile in composite.CORE:
+            check(f"signatures/{profile}/dotnet", "dotnet" in providers[profile], providers[profile])
 
-    requests = {NET: {}, TS: {}}
+    peers = {p: participants(p, not unsupported, providers) for p in profiles}
+    issued = {}
+    for writer in (NET, TS, PORTABLE):
+        inputs = {p: source for p in profiles if writer in peers[p]}
+        if writer != PORTABLE and not unsupported:
+            inputs.update(dict.fromkeys(sorted(first), source))
+        issued[writer] = run(writer, inputs, "--sign")
+
+    requests = {reader: {} for reader in issued}
     expected = {}
 
     def add(writer, profile, signed, other):
@@ -128,22 +150,21 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             test = f"{name}/{variant}"
             expected[test] = valid
             request = json.dumps(dict(xml=text, profile=profile, keys=keys, policy=policy))
-            for reader in requests:
-                if reader == NET and unsupported and profile not in CLASSICAL:
-                    continue
+            for reader in peers[profile]:
                 requests[reader][test] = request
 
-    for writer, peer in ((NET, TS), (TS, NET)):
-        fallback = (run(TS, dict.fromkeys((*POST_QUANTUM, *dual), source), "--sign")
-                    if unsupported and writer == TS and not atomic_only else {})
-        for profile in profiles:
-            if unsupported and profile not in CLASSICAL:
-                if writer == NET:
-                    continue
+    fallback = (run(TS, dict.fromkeys((*POST_QUANTUM, *dual), source), "--sign")
+                if unsupported and not atomic_only else {})
+    for profile, writers in peers.items():
+        for writer in writers:
+            if len(writers) == 1:
                 other = {"keys": [vectors[profile]["spki"]]} if profile in vectors else fallback[profile]
             else:
+                peer = next(w for w in writers if w != writer)
                 other = issued[peer][profile]
             add(writer, profile, issued[writer][profile], other)
+
+    for writer, peer in ((NET, TS), (TS, NET)):
         if unsupported:
             continue
         pending = {}

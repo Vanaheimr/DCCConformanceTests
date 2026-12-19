@@ -28,14 +28,15 @@ internal static class CompositeFixtures
         _ => throw new ArgumentException(profile)
     };
 
+    internal static object Providers(string profile) => new
+    {
+        dotnet = CompositeMLDsa.IsAlgorithmSupported(Resolve(profile)),
+        adapter = MLDsa.IsSupported
+    };
+
     internal static object Sign(string profile, string xml)
     {
         var algorithm = Resolve(profile);
-        if (!CompositeMLDsa.IsAlgorithmSupported(algorithm))
-        {
-            if (!MLDsa.IsSupported) return new { unsupported = true };
-            return new PortableComposite(profile).Sign(xml);
-        }
         using var key = CompositeMLDsa.GenerateKey(algorithm);
         var certificate = DigitalCalibrationCertificate.Parse(xml);
         return new { xml = certificate.SignToXmlString(key), keys = new[] {
@@ -45,10 +46,10 @@ internal static class CompositeFixtures
 
     private record Vector(byte[] m, byte[] ctx, byte[] spki, byte[] s, byte[] sWithContext);
 
-    internal static object KnownAnswer(string profile, string input)
+    internal static object KnownAnswer(string profile, string input, bool portable)
     {
         var vector = JsonSerializer.Deserialize<Vector>(input)!;
-        if (!CompositeMLDsa.IsAlgorithmSupported(Resolve(profile)))
+        if (portable)
         {
             var adapter = new PortableComposite(profile);
             return new {
@@ -68,8 +69,6 @@ internal static class CompositeFixtures
 
     internal static object Verify(string profile, string xml, string spki, DCCSignaturePolicy policy)
     {
-        if (!CompositeMLDsa.IsAlgorithmSupported(Resolve(profile)))
-            return new { valid = new PortableComposite(profile).Verify(xml, spki) };
         using var key = CompositeMLDsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spki));
         if (key.Algorithm != Resolve(profile)) return new { valid = false };
         var result = DCCXmlSignature.Verify(xml, key, validateSchema: true, policy: policy);

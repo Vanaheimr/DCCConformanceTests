@@ -10,20 +10,26 @@ Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var inputs = JsonSerializer.Deserialize<Dictionary<string, string>>(Console.In.ReadToEnd())!;
 var results = new Dictionary<string, object>();
+var portable = args.Contains("--portable");
 foreach (var (name, input) in inputs)
 {
     try
     {
+        if (args.Contains("--providers"))
+        {
+            results[name] = CompositeFixtures.Providers(name);
+            continue;
+        }
         if (args.Contains("--kat"))
         {
-            results[name] = CompositeFixtures.KnownAnswer(name, input);
+            results[name] = CompositeFixtures.KnownAnswer(name, input, portable);
             continue;
         }
         if (args.Contains("--sign") || args.Contains("--verify"))
         {
             results[name] = args.Contains("--sign")
-                ? SignatureTests.Sign(name, input)
-                : SignatureTests.Verify(input);
+                ? SignatureTests.Sign(name, input, portable)
+                : SignatureTests.Verify(input, portable);
             continue;
         }
         if (args.Contains("--decode"))
