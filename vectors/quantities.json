@@ -1,0 +1,14 @@
+{
+  "labelled": "<si:real><si:label>U₁</si:label><si:value>400.00</si:value><si:unit>\\volt</si:unit><si:significantDigit>5</si:significantDigit></si:real>",
+  "standard-mu": "<si:real><si:value>20.00</si:value><si:unit>\\volt</si:unit><si:measurementUncertaintyUnivariate><si:standardMU><si:valueStandardMU>0.010</si:valueStandardMU></si:standardMU></si:measurementUncertaintyUnivariate></si:real>",
+  "interval-mu": "<si:real><si:value>20.00</si:value><si:unit>\\volt</si:unit><si:measurementUncertaintyUnivariate><si:coverageIntervalMU><si:valueStandardMU>0.050</si:valueStandardMU><si:intervalMin>19.90</si:intervalMin><si:intervalMax>20.10</si:intervalMax><si:coverageProbability>0.95</si:coverageProbability></si:coverageIntervalMU></si:measurementUncertaintyUnivariate></si:real>",
+  "range": "<si:realInterval><si:valueLowerBoundIncluded>0</si:valueLowerBoundIncluded><si:valueUpperBoundExcluded>600.00</si:valueUpperBoundExcluded><si:unit>\\volt</si:unit></si:realInterval>",
+  "complex": "<si:complex><si:valueReal>3.00</si:valueReal><si:valueImag>-4.00</si:valueImag><si:unit>\\volt</si:unit></si:complex>",
+  "polar": "<si:complex><si:valueMagnitude>5.00</si:valueMagnitude><si:valuePhase>0.50</si:valuePhase><si:unit>\\volt</si:unit><si:unitPhase>\\radian</si:unitPhase></si:complex>",
+  "constant": "<si:constant><si:value>9.80665</si:value><si:unit>\\metre\\second\\tothe{-2}</si:unit></si:constant>",
+  "list": "<si:list><si:realList><si:listUnit>\\volt</si:listUnit><si:real><si:value>0.00</si:value></si:real><si:real><si:value>400.00</si:value></si:real></si:realList></si:list>",
+  "xml-list": "<si:realListXMLList><si:valueXMLList>0.00 400.00 800.00</si:valueXMLList><si:unitXMLList>\\volt</si:unitXMLList></si:realListXMLList>",
+  "hybrid": "<si:hybrid><si:real><si:value>1.00</si:value><si:unit>\\metre</si:unit></si:real><si:real><si:value>100</si:value><si:unit>\\centi\\metre</si:unit></si:real></si:hybrid>",
+  "no-quantity": "<dcc:noQuantity><dcc:content>Below detection limit</dcc:content></dcc:noQuantity>",
+  "characters": "<dcc:charsXMLList>OK WARN OK</dcc:charsXMLList>"
+}

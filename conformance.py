@@ -3,17 +3,21 @@ import argparse
 import json
 import subprocess
 import sys
+from collections import Counter
 from copy import deepcopy
+from itertools import chain
 from pathlib import Path
 
 from lxml import etree as ET
+
+import domain_checks
+import signatures
+from vectors import DCC, SI, READINGS, baseline, shared, mutations, lexical
 
 sys.path.insert(0, str(Path("libs/dcclib/src").resolve()))
 from dcclib.validation import XsdValidator
 
 VERSION = "3.4.0-rc.4"
-DCC = "{https://ptb.de/dcc}"
-SI = "{https://ptb.de/si}"
 HINT = "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
 NET = Path("libs/DCC.NET/DCC/Schemas/v3.4.0")
 TS = Path("libs/DCC.TS/schemas/v3.4.0")
@@ -43,77 +47,21 @@ def validator():
     return XsdValidator.from_tree(schema.getroot())
 
 
-def vectors(extended):
-    base = ET.parse("libs/DCC.TS/tests/assets/minimal_v3.4.0.xml").getroot()
-    yield "minimal-ts", base, True
-    yield "minimal-net", ET.parse("libs/DCC.NET/DCCTests/TestAssets/minimal_v3.4.0.xml").getroot(), True
-    localized = deepcopy(base)
-    localized.find(".//" + DCC + "uniqueIdentifier").text = "Prüfung & Δ <42>"
-    yield "unicode", localized, True
-
-    for tag in ("administrativeData", "uniqueIdentifier", "measurementResults", "data",
-                "coreData", "customer", "respPersons", "items", "dccSoftware"):
-        doc = deepcopy(base)
-        node = doc.find(".//" + DCC + tag)
-        node.getparent().remove(node)
-        yield "missing-" + tag, doc, False
-    doc = deepcopy(base)
-    del doc.attrib["schemaVersion"]
-    yield "missing-version", doc, False
-    doc = deepcopy(base)
-    doc.find(".//" + DCC + "beginPerformanceDate").text = "2026-02-30"
-    yield "invalid-date", doc, False
-    doc = deepcopy(base)
-    doc.insert(0, doc.find(DCC + "measurementResults"))
-    yield "wrong-order", doc, False
-    doc = deepcopy(base)
-    doc.append(deepcopy(doc.find(DCC + "measurementResults")))
-    yield "duplicate-results", doc, False
-
-    values = ["800.00", "-0.0120"]
-    if extended:
-        values += [f"{i}.{'0' * scale}" for i in (-100, 0, 1, 99999) for scale in range(1, 9)]
-    doc = ET.Element(base.tag, base.attrib, nsmap={**base.nsmap, "si": SI[1:-1]})
-    doc.extend(deepcopy(base)[:])
-    data = doc.find(".//" + DCC + "data")
-    data.clear()
-    real = ET.SubElement(ET.SubElement(data, DCC + "quantity"), SI + "real")
-    ET.SubElement(real, SI + "value").text = "800.00"
-    ET.SubElement(real, SI + "unit").text = r"\volt"
-    for value in values:
-        measurement = deepcopy(doc)
-        measurement.find(".//" + SI + "value").text = value
-        yield "voltage-" + value, measurement, True
-
-    measurement = deepcopy(doc)
-    real = measurement.find(".//" + SI + "real")
-    real.remove(real.find(SI + "unit"))
-    yield "missing-unit", measurement, False
-    measurement = deepcopy(doc)
-    measurement.find(".//" + SI + "value").text = "12,5"
-    yield "decimal-comma", measurement, False
-    measurement = deepcopy(doc)
-    real = measurement.find(".//" + SI + "real")
-    mu = ET.SubElement(ET.SubElement(real, SI + "measurementUncertaintyUnivariate"), SI + "expandedMU")
-    for key, text in [("valueExpandedMU", "0.0040"), ("coverageFactor", "2"),
-                      ("coverageProbability", "0.95")]:
-        ET.SubElement(mu, SI + key).text = text
-    yield "expanded-uncertainty", measurement, True
-    invalid = deepcopy(measurement)
-    invalid.find(".//" + SI + "coverageProbability").text = "1.5"
-    yield "invalid-probability", invalid, False
-
-
 def content(node):
     # Compare expanded names, ordered children and exact leaf text, including decimal scale.
     attrs = sorted((k, v) for k, v in node.items() if k != HINT)
     children = [(content(child), (child.tail or "").strip()) for child in node
                 if isinstance(child.tag, str)]
+    if node.tag == DCC + "administrativeData":  # xs:all, unlike the ordered result sequence
+        children.sort(key=lambda pair: pair[0][0])
     return node.tag, attrs, (node.text or "").strip() if children else node.text, children
 
 
-def run(runner, docs):
-    result = subprocess.run(RUNNERS[runner], input=json.dumps(docs), stdout=subprocess.PIPE,
+def run(runner, docs, *options):
+    if not docs:
+        return {}
+    command = ["node", "runners/signatures.mts"] if runner == signatures.TS else RUNNERS[runner]
+    result = subprocess.run([*command, *options], input=json.dumps(docs), stdout=subprocess.PIPE,
                             encoding="utf8", check=True, timeout=120)
     output = json.loads(result.stdout)
     if output.keys() != docs.keys():
@@ -121,65 +69,176 @@ def run(runner, docs):
     return output
 
 
+MODELS = ("DCC.NET", "DCC.TS")
+
+
+def projection(doc):
+    groups = doc.find(DCC + "measurementResults").findall(DCC + "measurementResult")
+    results = [group.find(DCC + "results").findall(DCC + "result") for group in groups]
+    readings = []
+    for group in results:
+        for result in group:
+            for quantity in result.find(DCC + "data").findall(DCC + "quantity"):
+                for real in quantity.findall(SI + "real"):
+                    readings.append([real.findtext(SI + "value"), real.findtext(SI + "unit")])
+    return {"id": doc.findtext(".//" + DCC + "uniqueIdentifier"),
+            "counts": [len(group) for group in results], "readings": readings}
+
+
+def binary(docs, check):
+    golden = json.loads(Path("vectors/mcbor.json").read_text("utf8"))
+    if golden.keys() != READINGS.keys():
+        raise ValueError("Scalar and CBOR vector IDs must match")
+    inputs = {k: xml for k, xml in docs.items() if k in READINGS}
+    for writer, reader in (MODELS, MODELS[::-1]):
+        encoded = {}
+        for key, result in run(writer, inputs, "--encode").items():
+            check(f"{writer}/{key}/mcbor", result.get("hex") == golden[key], result)
+            if result.get("hex"):
+                encoded[key] = result["hex"]
+        for key, result in run(reader, encoded, "--decode").items():
+            check(f"{writer}->{reader}/{key}/mcbor", result.get("reading") == READINGS[key], result)
+
+
+def known_city_loss(key, path, original, actual):
+    # Match only the exact loss of the added second city. No other change is allowed.
+    if key not in ("mut-duplicate-32-city", "mut-duplicate-42-city") or "DCC.NET" not in path:
+        return False
+    expected = deepcopy(original)
+    city = expected.find(f".//{DCC}city[.='Berlin']")
+    if city is None:
+        return False
+    city.getparent().remove(city)
+    return content(expected) == content(actual)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
+    parser.add_argument("--case", help="Replay one ID, including extended cases")
+    parser.add_argument("--suite", choices=["all", "xml", "signatures", "schematron", "metrology"],
+                        default="all")
+    parser.add_argument("--require-pq", action="store_true", help="Require a native .NET ML-DSA provider")
+    parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
+    parser.add_argument("--export", action="store_true", help="Write selected XML inputs to results/inputs")
     args = parser.parse_args()
+    if args.case and args.suite not in ("all", "xml"):
+        parser.error("--case selects an XML vector")
+    if args.case:
+        args.suite = "xml"
     xsd = validator()
     checks = []
+    results = Path("results")
+    results.mkdir(exist_ok=True)
 
-    def check(name, passed, detail=""):
-        checks.append({"name": name, "passed": passed, "detail": "" if passed else str(detail)})
+    def check(name, passed, detail="", known=None):
+        status = "pass" if passed else "known" if known else "fail"
+        checks.append({"name": name, "status": status, "passed": passed,
+                       "detail": "" if passed else str(detail), "finding": known if not passed else None})
         if not passed:
-            print("FAIL", name, str(detail)[:400])
+            print(status.upper(), name, known or str(detail)[:300])
 
-    cases = {key: (doc, expected) for key, doc, expected in vectors(args.extended)}
-    docs = {key: ET.tostring(doc, encoding="unicode") for key, (doc, _) in cases.items()}
-    positives = {k: xml for k, xml in docs.items() if cases[k][1]}
-    for key, (doc, expected) in cases.items():
+    extended = args.extended or bool(args.case)
+    cases = {}
+    docs = {}
+    sources = chain(baseline(extended), shared(), mutations(extended), lexical())
+    if args.suite == "metrology":
+        sources = (row for row in shared() if row[0] in READINGS)
+    elif args.suite in ("signatures", "schematron"):
+        sources = ()
+    for key, doc, expected in sources:
+        if args.case and args.case != key:
+            continue
+        if key in cases:
+            raise ValueError(f"Duplicate vector ID {key}")
         verdict = xsd.validate_tree(doc)
-        check(f"dcclib/{key}", verdict.is_valid == expected, verdict.errors)
+        if expected is None:
+            expected = verdict.is_valid
+        else:
+            known = "XML-01" if (key == "mut-base64-2" and not expected and
+                                 doc.findtext(".//" + DCC + "dataBase64") == "%%%!") else None
+            check(f"dcclib/{key}", verdict.is_valid == expected,
+                  verdict.errors or f"expected {expected}, got {verdict.is_valid}", known)
+        cases[key] = (doc, expected)
+        docs[key] = ET.tostring(doc, encoding="unicode")
+        if args.export:
+            (results / "inputs").mkdir(exist_ok=True)
+            (results / "inputs" / f"{key}.xml").write_text(docs[key], encoding="utf8")
+    if args.case and not cases:
+        parser.error(f"Unknown vector {args.case!r}")
 
-    def verify(path, xml, original):
-        doc = ET.fromstring(xml.encode())
+    positives = {k: xml for k, xml in docs.items() if cases[k][1] and not k.startswith("lexical-")}
+    validation_only = {k: xml for k, xml in docs.items() if k not in positives}
+
+    def verify(path, key, result):
+        original = cases[key][0]
+        if path.split("->")[-1] in MODELS:
+            check(f"{path}/{key}/model", result.get("model") == projection(original),
+                  result.get("error", result.get("model")))
+        if not result.get("xml"):
+            check(f"{path}/{key}/serialize", False, result)
+            return
+        try:
+            doc = ET.fromstring(result["xml"].encode())
+        except ET.XMLSyntaxError as exc:
+            known = "JS-01" if (path == "dcc-js" and key in ("prefix-aliases", "prefix-default")
+                                and exc.code == 201 and "Namespace prefix dcc on digitalCalibrationCertificate"
+                                in str(exc)) else None
+            check(f"{path}/{key}/syntax", False, exc, known)
+            return
         verdict = xsd.validate_tree(doc)
-        check(path + "/xsd", verdict.is_valid, verdict.errors)
-        check(path + "/content", doc.get("schemaVersion") == VERSION and content(doc) == content(original),
-              xml)
+        check(f"{path}/{key}/xsd", verdict.is_valid, verdict.errors)
+        known = "NET-02" if known_city_loss(key, path, original, doc) else None
+        check(f"{path}/{key}/content", doc.get("schemaVersion") == VERSION and content(doc) == content(original),
+              result["xml"], known)
+        return verdict.is_valid
 
-    for writer in RUNNERS:
-        outputs = run(writer, positives if writer == "dcc-js" else docs)
-        if writer != "dcc-js":
+    for writer in RUNNERS if args.suite in ("all", "xml") else ():
+        outputs = run(writer, positives)
+        if writer in MODELS:
+            outputs.update(run(writer, validation_only, "--validate"))
             for key, result in outputs.items():
-                check(f"{writer}/{key}", result["valid"] == cases[key][1], result["errors"])
+                expected = cases[key][1]
+                check(f"{writer}/{key}/validate", result.get("valid") == expected, result)
+                if writer == "DCC.NET":
+                    known = "NET-01" if (key == "mut-duplicate-20-item" and not expected
+                                         and result.get("streamValid") is True
+                                         and result.get("valid") is False) else None
+                    check(f"{writer}/{key}/stream", result.get("streamValid") == expected, result, known)
         serialized = {}
         for key in positives:
-            xml = outputs[key]["xml"]
-            if xml is None:
-                check(f"{writer}/{key}/serialize", False, "No XML returned")
-                continue
-            verify(f"{writer}/{key}", xml, cases[key][0])
-            serialized[key] = xml
+            if verify(writer, key, outputs[key]):
+                serialized[key] = outputs[key]["xml"]
         for reader in RUNNERS:
-            if writer == reader:
-                continue
-            for key, result in run(reader, serialized).items():
-                path = f"{writer}->{reader}/{key}"
-                if result["xml"] is None:
-                    check(path, False, result["errors"])
-                else:
-                    verify(path, result["xml"], cases[key][0])
+            if writer != reader:
+                for key, result in run(reader, serialized).items():
+                    verify(f"{writer}->{reader}", key, result)
+    if args.suite in ("all", "xml"):
+        binary(positives, check)
+    skipped = []
+    if args.suite in ("all", "signatures"):
+        skipped = signatures.exercise(run, check, xsd, content, args.export, args.require_pq)
+    if args.suite in ("all", "schematron"):
+        domain_checks.schematron(check, xsd)
+    if args.suite in ("all", "metrology"):
+        domain_checks.metrology(run, check, positives)
+        domain_checks.calibration(run, check)
 
-    failed = sum(not c["passed"] for c in checks)
-    summary = f"DCC {VERSION} | {len(cases)} vectors | {len(checks)} checks | {failed} failed"
+    failed = sum(c["status"] == "fail" for c in checks)
+    known = sum(c["status"] == "known" for c in checks)
+    mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
+    summary = (f"DCC {VERSION} | {args.suite} | {len(cases)} XML vectors | {len(mutations_valid)} mutations "
+               f"({sum(mutations_valid.values())} valid) | {len(checks)} checks | "
+               f"{known} known deviations | {len(skipped)} skipped groups | {failed} unexpected failures")
     print(summary)
     revisions = {p.name: subprocess.check_output(["git", "-C", str(p), "rev-parse", "HEAD"],
                                                 text=True).strip()
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
-    Path("results").mkdir(exist_ok=True)
-    Path("results/report.json").write_text(json.dumps(
-        dict(summary=summary, revisions=revisions, checks=checks), indent=2), encoding="utf8")
-    return int(bool(failed))
+    findings = Counter(c["finding"] for c in checks if c["finding"])
+    report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
+                  expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
+    (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
+    return int(bool(failed or (args.strict and known)))
 
 
 if __name__ == "__main__":

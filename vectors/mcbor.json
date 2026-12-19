@@ -1,0 +1,15 @@
+{
+  "dc-voltage": "d9acdc82c482211a0001388005",
+  "reverse-current": "d9acdc82c482233a0001e23904",
+  "zero-current": "d9acdc82c482220004",
+  "active-power": "d9acdc82c482211a0002390603",
+  "kilowatt": "d9acdc83c482211908ca0303",
+  "frequency": "d9acdc82c482231a0007a11f09",
+  "resistance": "d9acdc82c4822318640e",
+  "temperature": "d9acdc82c482221a0004791e11",
+  "duration": "d9acdc82c482211a00057e4008",
+  "length": "d9acdc82c4822319300c0f",
+  "milli-volt": "d9acdc83c48222260522",
+  "beyond-js-integer": "d9acdc82c482211b0c8000000000006405",
+  "small-current": "d9acdc82c482381b0104"
+}

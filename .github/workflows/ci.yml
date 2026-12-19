@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -59,6 +59,7 @@ jobs:
           cache-dependency-path: |
             libs/DCC.TS/package-lock.json
             libs/dcc-js/package-lock.json
+            runners/package-lock.json
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
@@ -68,17 +69,31 @@ jobs:
       - name: Install dependencies and build adapters
         run: python build.py
 
-      - name: Check DCC XML and cross-read serialized certificates
+      - name: Verify vector generation and comparison rules
+        run: python -m unittest discover -s tests
+
+      - name: Check XML, signatures, Schematron and metrology
         run: |
-          python conformance.py ${{ inputs.nightly && '--extended' || '' }}
+          python conformance.py --export ${{ inputs.nightly && '--extended' || '' }} ${{ runner.os == 'Linux' && '--require-pq' || '' }}
       - name: Summarize checks
         if: always() && hashFiles('results/report.json') != ''
         run: |
-          python -c "import json; print(json.load(open('results/report.json'))['summary'])" >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json, os
+          report = json.load(open("results/report.json"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print(report["summary"], file=out)
+              for group in report["skipped"]:
+                  print(f"::warning::Skipped {group}")
+                  print(f"- Skipped {group}", file=out)
+              for finding, count in report["findings"].items():
+                  print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
+                  print(f"- {finding} affected {count} check(s)", file=out)
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dcc-${{ matrix.os }}
-          path: results/report.json
+          path: results/
           if-no-files-found: warn
           retention-days: 14

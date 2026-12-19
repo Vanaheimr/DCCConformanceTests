@@ -1,0 +1,15 @@
+{
+  "dc-voltage": ["800.00", "\\volt"],
+  "reverse-current": ["-12.3450", "\\ampere"],
+  "zero-current": ["0.000", "\\ampere"],
+  "active-power": ["1456.70", "\\watt"],
+  "kilowatt": ["22.50", "\\kilo\\watt"],
+  "frequency": ["49.9999", "\\hertz"],
+  "resistance": ["0.0100", "\\ohm"],
+  "temperature": ["293.150", "\\kelvin"],
+  "duration": ["3600.00", "\\second"],
+  "length": ["1.2300", "\\metre"],
+  "milli-volt": ["-0.007", "\\milli\\volt"],
+  "beyond-js-integer": ["9007199254740993.00", "\\volt"],
+  "small-current": ["0.0000000000000000000000000001", "\\ampere"]
+}

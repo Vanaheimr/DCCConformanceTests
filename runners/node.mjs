@@ -1,19 +1,58 @@
 import { readFileSync } from 'node:fs';
-import { DCCSchema, DigitalCalibrationCertificate } from '../libs/DCC.TS/dist/index.js';
+import {
+    DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal,
+    encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
+    tryToVolts, tryToAmperes, tryToWatts,
+} from '../libs/DCC.TS/dist/index.js';
 import { DCCDocument } from '../libs/dcc-js/lib/index.js';
 
-const inputs = JSON.parse(readFileSync(0, 'utf8'));
-const outputs = {};
-for (const [name, xml] of Object.entries(inputs)) {
+const reading = real => [formatDSIDecimal(real.value), real.unit.text];
+
+function processInput(input) {
+    if (process.argv.includes('--decode')) {
+        return { reading: reading(decodeDSIRealFromMcbor(Buffer.from(input, 'hex'))) };
+    }
     if (process.argv[2] === 'dcc-js') {
-        // dcc-js is a model/serializer. It makes no XSD validity decision.
-        outputs[name] = { xml: DCCDocument.fromXml(xml).toXML() };
-    } else {
-        const { isValid, errors } = DCCSchema.validate(xml);
-        outputs[name] = {
-            valid: isValid, errors,
-            xml: isValid ? DigitalCalibrationCertificate.parse(xml).toXmlString() : null,
+        return { xml: DCCDocument.fromXml(input).toXML() };
+    }
+    const { isValid, errors } = DCCSchema.validate(input);
+    if (!isValid || process.argv.includes('--validate')) return { valid: isValid, errors };
+
+    const certificate = DigitalCalibrationCertificate.parse(input);
+    const groups = certificate.measurementResults.measurementResults;
+    const readings = groups.flatMap(group => group.results)
+        .flatMap(result => result.data.items)
+        .map(item => item.quantity?.value.quantity)
+        .filter(value => value?.kind === 'real');
+    if (process.argv.includes('--encode')) {
+        if (readings.length !== 1) throw new Error('Expected one scalar reading');
+        return { hex: Buffer.from(encodeDSIRealToMcbor(readings[0])).toString('hex') };
+    }
+    if (process.argv.includes('--units')) {
+        if (readings.length !== 1) throw new Error('Expected one scalar reading');
+        const scaled = fn => {
+            const value = fn(readings[0]);
+            return value === undefined ? null : formatDSIDecimal(value);
         };
+        return { volts: scaled(tryToVolts), amperes: scaled(tryToAmperes), watts: scaled(tryToWatts) };
+    }
+    return {
+        valid: true,
+        xml: certificate.toXmlString(),
+        model: {
+            id: certificate.administrativeData.coreData.uniqueIdentifier,
+            counts: groups.map(group => group.results.length),
+            readings: readings.map(reading),
+        },
+    };
+}
+
+const outputs = {};
+for (const [name, input] of Object.entries(JSON.parse(readFileSync(0, 'utf8')))) {
+    try {
+        outputs[name] = processInput(input);
+    } catch (error) {
+        outputs[name] = { error: String(error.stack ?? error) };
     }
 }
 process.stdout.write(JSON.stringify(outputs));

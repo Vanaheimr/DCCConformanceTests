@@ -1,0 +1,117 @@
+// Fixture adapter for the exact DCC.NET profile. No general XPath or URI resolution.
+import { createHash, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { DOMParser, type Element } from '@xmldom/xmldom';
+import { ExclusiveCanonicalization } from 'xml-crypto';
+import { DCCSchema, DigitalCalibrationCertificate } from '../libs/DCC.TS/dist/index.js';
+
+const ds = 'http://www.w3.org/2000/09/xmldsig#';
+const exc = 'http://www.w3.org/2001/10/xml-exc-c14n#';
+const filter = 'http://www.w3.org/2002/06/xmldsig-filter2';
+const algorithms = ['p256', 'ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
+type Algorithm = typeof algorithms[number];
+type Profile = Algorithm | 'hybrid';
+type Request = { profile: Profile; xml: string; keys: string[]; policy: string };
+
+function methods(profile: Profile): Algorithm[] {
+    if (profile === 'hybrid') return ['p256', 'ml-dsa-65'];
+    if (!algorithms.includes(profile)) throw Error('Unsupported profile');
+    return [profile];
+}
+
+function parse(xml: string) {
+    return new DOMParser().parseFromString(xml, 'application/xml').documentElement!;
+}
+
+function canonical(element: Element) {
+    // xml-crypto operates on xmldom, but declares the browser DOM interface.
+    return new ExclusiveCanonicalization().process(element as unknown as globalThis.Element, {});
+}
+
+function signedInfo(algorithm: Algorithm, hybrid: boolean, payload: string) {
+    const uri = algorithm === 'p256' ? 'http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256'
+                                    : 'http://www.w3.org/2026/08/xmldsig-more#' + algorithm;
+    const hash = algorithm === 'p256' || algorithm === 'ml-dsa-44' ? 'sha256' : 'sha512';
+    const digest = createHash(hash).update(payload).digest('base64');
+    const transform = hybrid
+        ? `<Transform Algorithm="${filter}"><dsig-xpath:XPath xmlns:dsig-xpath="${filter}" xmlns:ds="${ds}" Filter="subtract">/*/ds:Signature</dsig-xpath:XPath></Transform>`
+        : `<Transform Algorithm="${ds}enveloped-signature"/>`;
+    return `<SignedInfo xmlns="${ds}"><CanonicalizationMethod Algorithm="${exc}"/>` +
+        `<SignatureMethod Algorithm="${uri}"/><Reference URI=""><Transforms>${transform}` +
+        `<Transform Algorithm="${exc}"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#${hash}"/>` +
+        `<DigestValue>${digest}</DigestValue></Reference></SignedInfo>`;
+}
+
+function issue(profile: Profile | 'first' | 'append', source: string) {
+    const certificate = DigitalCalibrationCertificate.parse(source);
+    const append = profile === 'append';
+    if ((certificate.signatures?.length ?? 0) !== Number(append)) throw Error('Unexpected signature count');
+    const xml = append ? source : certificate.toXmlString({ pretty: false });
+    const root = parse(xml);
+    if (append) root.removeChild(root.getElementsByTagNameNS(ds, 'Signature')[0]);
+    const payload = canonical(root);
+    const keys: string[] = [];
+    const selected = methods(profile === 'first' ? 'p256' : append ? 'ml-dsa-65' : profile);
+    const blocks = selected.map(algorithm => {
+        const ec = algorithm === 'p256';
+        const pair = ec ? generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+                        : generateKeyPairSync(algorithm);
+        const info = signedInfo(algorithm, profile === 'hybrid' || profile === 'first' || append, payload);
+        const bytes = Buffer.from(canonical(parse(info)));
+        const signature = ec ? sign('sha256', bytes, { key: pair.privateKey, dsaEncoding: 'ieee-p1363' })
+                             : sign(null, bytes, pair.privateKey);
+        const key = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+        keys.push(key);
+        return `<Signature xmlns="${ds}">${info}<SignatureValue>${signature.toString('base64')}</SignatureValue>` +
+            `<KeyInfo><dsig11:DEREncodedKeyValue xmlns:dsig11="http://www.w3.org/2009/xmldsig11#">${key}</dsig11:DEREncodedKeyValue></KeyInfo></Signature>`;
+    });
+    const signed = xml.replace('</dcc:digitalCalibrationCertificate>', blocks.join('') + '</dcc:digitalCalibrationCertificate>');
+    if (!DCCSchema.validate(signed).isValid ||
+        DigitalCalibrationCertificate.parse(signed).signatures?.length !== keys.length + Number(append))
+        throw Error('Invalid signed DCC');
+    return { xml: signed, keys };
+}
+
+function check({ profile, xml, keys, policy }: Request) {
+    if (!DCCSchema.validate(xml).isValid) return false;
+    const expected = methods(profile);
+    const certificate = DigitalCalibrationCertificate.parse(xml);
+    if (certificate.signatures?.length !== expected.length || keys.length !== expected.length) return false;
+    if (policy === 'RequireHybrid' && profile !== 'hybrid') return false;
+    if (policy === 'RequirePostQuantum' && profile === 'p256') return false;
+
+    // Preserve original whitespace for digest verification. Only direct root signatures
+    // are in this fixture profile. A hybrid must contain both expected signatures.
+    const root = parse(xml);
+    const blocks = Array.from(root.getElementsByTagNameNS(ds, 'Signature'));
+    if (blocks.length !== expected.length || blocks.some(b => b.parentNode !== root)) return false;
+    for (const block of blocks) root.removeChild(block);
+    const payload = canonical(root);
+    return expected.every((algorithm, i) => {
+        const info = blocks[i].getElementsByTagNameNS(ds, 'SignedInfo');
+        const values = blocks[i].getElementsByTagNameNS(ds, 'SignatureValue');
+        if (info.length !== 1 || values.length !== 1) return false;
+        const actual = canonical(info[0]);
+        if (actual !== canonical(parse(signedInfo(algorithm, profile === 'hybrid', payload)))) return false;
+        if (profile === 'hybrid' && info[0].getElementsByTagNameNS(filter, 'XPath')[0]?.lookupNamespaceURI('ds') !== ds)
+            return false;
+        const key = createPublicKey({ key: Buffer.from(keys[i], 'base64'), format: 'der', type: 'spki' });
+        const signature = Buffer.from(values[0].textContent!, 'base64');
+        if (algorithm === 'p256')
+            return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === 'prime256v1' &&
+                verify('sha256', Buffer.from(actual), { key, dsaEncoding: 'ieee-p1363' }, signature);
+        return key.asymmetricKeyType === algorithm && verify(null, Buffer.from(actual), key, signature);
+    });
+}
+
+const inputs: Record<string, string> = JSON.parse(readFileSync(0, 'utf8'));
+const outputs: Record<string, unknown> = {};
+for (const [name, input] of Object.entries(inputs)) {
+    try {
+        outputs[name] = process.argv[2] === '--sign' ? issue(name as Profile, input)
+                                                     : { valid: check(JSON.parse(input)) };
+    } catch (error) {
+        outputs[name] = { error: String(error) };
+    }
+}
+process.stdout.write(JSON.stringify(outputs));
