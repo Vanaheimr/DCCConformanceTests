@@ -181,6 +181,9 @@ all five classical methods run in both directions. Use `--require-pq` to make th
   default branches for that run, keeps the PTB XSD pinned and adds the full
   structural mutation matrix and 32 decimal scale cases.
 
+Each run resolves submodule commits once on Ubuntu and transfers them to both
+test jobs as Git bundles. Windows needs no direct connection to the PTB GitLab
+server. Both jobs check the pinned revisions, including the PTB XSD on Nightly.
 Both workflows support manual dispatch, annotate known deviations and retain
 JSON reports and XML inputs for 14 days.
 

@@ -19,8 +19,51 @@ concurrency:
   group: dcc-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  DCC_DEPENDENCIES: DCC.NET DCC.TS MetrologicalCBOR.NET dcc-js dcclib xsd-dcc
+
 jobs:
+  sources:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 12
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Resolve submodules once for both platforms
+        shell: bash
+        env:
+          NIGHTLY: ${{ inputs.nightly }}
+        run: |
+          retry() {
+            for delay in 10 30; do
+              if "$@"; then return 0; fi
+              sleep "$delay"
+            done
+            "$@"
+          }
+          retry git submodule update --init --checkout --jobs 3
+          if [[ "$NIGHTLY" == true ]]; then
+            retry git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS \
+              libs/MetrologicalCBOR.NET libs/dcc-js libs/dcclib
+          fi
+          git submodule status
+          mkdir bundles
+          for name in $DCC_DEPENDENCIES; do
+            git -C "libs/$name" bundle create "../../bundles/$name.bundle" HEAD
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dependency-bundles
+          path: bundles/*.bundle
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
   conformance:
+    needs: sources
     strategy:
       fail-fast: false
       matrix:
@@ -37,17 +80,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
           persist-credentials: false
 
-      - name: Track upstream implementations while keeping the PTB schema pinned
-        if: inputs.nightly
+      - uses: actions/download-artifact@v7
+        with:
+          name: dependency-bundles
+          path: bundles
+      - name: Check out the shared revisions locally
+        env:
+          NIGHTLY: ${{ inputs.nightly }}
         run: |
-          git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS \
-            libs/MetrologicalCBOR.NET libs/dcc-js libs/dcclib
-
-      - name: Record revisions
-        run: git submodule status
+          git submodule init
+          for name in $DCC_DEPENDENCIES; do
+            path="libs/$name"
+            git init -q "$path"
+            git -C "$path" fetch -q "../../bundles/$name.bundle" HEAD
+            git -C "$path" checkout -q --detach FETCH_HEAD
+            if [[ "$NIGHTLY" != true || "$name" == xsd-dcc ]]; then
+              test "$(git -C "$path" rev-parse HEAD)" = "$(git rev-parse "HEAD:$path")"
+            fi
+          done
+          git submodule status
 
       - uses: actions/setup-dotnet@v6
         with:
