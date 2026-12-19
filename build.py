@@ -18,7 +18,7 @@ def main():
                     "--skipLibCheck", "--target", "es2024", "--module", "nodenext",
                     "--typeRoots", "libs/DCC.TS/node_modules/@types", "--types", "node",
                     "runners/signatures.mts", "runners/node.mjs", "runners/dcc-signatures.mjs",
-                    "runners/dcc-signatures-cli.mjs", "runners/browser.mjs"], check=True)
+                    "runners/dcc-signatures-cli.mjs", "runners/dcc-browser.mjs", "runners/browser.mjs"], check=True)
     subprocess.run(["dotnet", "build", "-c", "Release", "runners/net"], check=True)
 
 

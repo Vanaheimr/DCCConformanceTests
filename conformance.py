@@ -84,17 +84,123 @@ def run(runner, docs, *options):
 MODELS = ("DCC.NET", "DCC.TS")
 
 
+def _project_uncertainty(real):
+    container = real.find(SI + "measurementUncertaintyUnivariate")
+    if container is None:
+        return None
+    child = next((c for c in container if isinstance(c.tag, str)), None)
+    if child is None:
+        return None
+    if child.tag == SI + "standardMU":
+        return {"kind": "standardMU", "value": child.findtext(SI + "valueStandardMU")}
+    if child.tag == SI + "expandedMU":
+        return {"kind": "expandedMU", "value": child.findtext(SI + "valueExpandedMU"),
+                "k": child.findtext(SI + "coverageFactor"), "p": child.findtext(SI + "coverageProbability")}
+    if child.tag == SI + "coverageIntervalMU":
+        return {"kind": "coverageIntervalMU", "value": child.findtext(SI + "valueStandardMU"),
+                "min": child.findtext(SI + "intervalMin"), "max": child.findtext(SI + "intervalMax"),
+                "p": child.findtext(SI + "coverageProbability")}
+    return None
+
+
+def _project_dsi(node, inherited_unit=None):
+    if node.tag == SI + "real":
+        sig = node.findtext(SI + "significantDigit")
+        return {"kind": "real", "value": node.findtext(SI + "value"),
+                "unit": node.findtext(SI + "unit") or inherited_unit,
+                "label": node.findtext(SI + "label"),
+                "significantDigit": int(sig) if sig is not None else None,
+                "uncertainty": _project_uncertainty(node)}
+    if node.tag == SI + "realInterval":
+        lo_inc = node.find(SI + "valueLowerBoundIncluded")
+        hi_inc = node.find(SI + "valueUpperBoundIncluded")
+        lower = lo_inc.text if lo_inc is not None else node.findtext(SI + "valueLowerBoundExcluded")
+        upper = hi_inc.text if hi_inc is not None else node.findtext(SI + "valueUpperBoundExcluded")
+        return {"kind": "realInterval", "lower": lower, "lowerInclusive": lo_inc is not None,
+                "upper": upper, "upperInclusive": hi_inc is not None, "unit": node.findtext(SI + "unit")}
+    if node.tag == SI + "complex":
+        if node.find(SI + "valueReal") is not None:
+            return {"kind": "complex", "form": "cartesian", "first": node.findtext(SI + "valueReal"),
+                    "second": node.findtext(SI + "valueImag"), "unit": node.findtext(SI + "unit"),
+                    "unitPhase": None}
+        return {"kind": "complex", "form": "polar", "first": node.findtext(SI + "valueMagnitude"),
+                "second": node.findtext(SI + "valuePhase"), "unit": node.findtext(SI + "unit"),
+                "unitPhase": node.findtext(SI + "unitPhase")}
+    if node.tag == SI + "constant":
+        return {"kind": "constant", "value": node.findtext(SI + "value"), "unit": node.findtext(SI + "unit")}
+    if node.tag == SI + "realList":
+        list_unit = node.findtext(SI + "listUnit")
+        return {"kind": "realList", "listUnit": list_unit,
+                "items": [_project_dsi(child, list_unit) for child in node.findall(SI + "real")]}
+    if node.tag == SI + "realListXMLList":
+        return {"kind": "realListXMLList",
+                "values": (node.findtext(SI + "valueXMLList") or "").split(),
+                "units": (node.findtext(SI + "unitXMLList") or "").split()}
+    if node.tag == SI + "list":
+        return {"kind": "list", "children": [_project_dsi(c) for c in node
+                                             if isinstance(c.tag, str) and c.tag in (SI + "list", SI + "realList", SI + "realListXMLList")]}
+    if node.tag == SI + "hybrid":
+        return {"kind": "hybrid", "representations": [_project_dsi(c) for c in node if isinstance(c.tag, str)]}
+    if node.tag == DCC + "noQuantity":
+        return {"kind": "noQuantity", "content": [c.text or "" for c in node.findall(DCC + "content")]}
+    if node.tag == DCC + "charsXMLList":
+        return {"kind": "charsXMLList", "values": (node.text or "").split()}
+    return {"kind": ET.QName(node).localname}
+
+
 def projection(doc):
+    admin = doc.find(DCC + "administrativeData")
+    core = admin.find(DCC + "coreData")
+    software = [[s.findtext(DCC + "name/" + DCC + "content"), s.findtext(DCC + "release")]
+                for s in admin.findall(DCC + "dccSoftware/" + DCC + "software")]
+    items = [{"id": item.get("id"),
+              "name": item.findtext(DCC + "name/" + DCC + "content"),
+              "identifications": [[ident.findtext(DCC + "issuer"), ident.findtext(DCC + "value")]
+                                  for ident in item.findall(DCC + "identifications/" + DCC + "identification")]}
+             for item in admin.findall(DCC + "items/" + DCC + "item")]
     groups = doc.find(DCC + "measurementResults").findall(DCC + "measurementResult")
     results = [group.find(DCC + "results").findall(DCC + "result") for group in groups]
     readings = []
+    quantities = []
+    attachments = []
     for group in results:
         for result in group:
-            for quantity in result.find(DCC + "data").findall(DCC + "quantity"):
+            data = result.find(DCC + "data")
+            for quantity in data.findall(DCC + "quantity"):
                 for real in quantity.findall(SI + "real"):
                     readings.append([real.findtext(SI + "value"), real.findtext(SI + "unit")])
-    return {"id": doc.findtext(".//" + DCC + "uniqueIdentifier"),
-            "counts": [len(group) for group in results], "readings": readings}
+                payload = next((c for c in quantity if isinstance(c.tag, str) and c.tag in (
+                    SI + "real", SI + "realInterval", SI + "complex", SI + "constant",
+                    SI + "list", SI + "realListXMLList", SI + "hybrid",
+                    DCC + "noQuantity", DCC + "charsXMLList")), None)
+                quantities.append({
+                    "refId": (quantity.get("refId") or "").split(),
+                    "value": _project_dsi(payload) if payload is not None else None,
+                })
+            for blob in data.findall(DCC + "byteData"):
+                attachments.append({
+                    "fileName": blob.findtext(DCC + "fileName"),
+                    "mimeType": blob.findtext(DCC + "mimeType"),
+                    "base64": "".join((blob.findtext(DCC + "dataBase64") or "").split()),
+                })
+    return {
+        "id": core.findtext(DCC + "uniqueIdentifier"),
+        "counts": [len(group) for group in results],
+        "readings": readings,
+        "admin": {
+            "country": core.findtext(DCC + "countryCodeISO3166_1"),
+            "usedLangs": [el.text for el in core.findall(DCC + "usedLangCodeISO639_1")],
+            "mandatoryLangs": [el.text for el in core.findall(DCC + "mandatoryLangCodeISO639_1")],
+            "beginDate": core.findtext(DCC + "beginPerformanceDate"),
+            "endDate": core.findtext(DCC + "endPerformanceDate"),
+            "location": core.findtext(DCC + "performanceLocation"),
+            "software": software,
+            "items": items,
+            "respPersons": len(admin.findall(DCC + "respPersons/" + DCC + "respPerson")),
+        },
+        "quantities": quantities,
+        "attachments": attachments,
+    }
 
 
 def binary(docs, check):

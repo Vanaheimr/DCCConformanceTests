@@ -7,6 +7,7 @@ import { DCCSchema, DigitalCalibrationCertificate } from '../libs/DCC.TS/dist/in
 import { isComposite, knownAnswer, signComposite, verifyComposite, type Composite } from './composite.mts';
 
 const ds = 'http://www.w3.org/2000/09/xmldsig#';
+const ds11 = 'http://www.w3.org/2009/xmldsig11#';
 const exc = 'http://www.w3.org/2001/10/xml-exc-c14n#';
 const filter = 'http://www.w3.org/2002/06/xmldsig-filter2';
 const curves = { p256: 'prime256v1', p384: 'secp384r1', p521: 'secp521r1' };
@@ -15,14 +16,16 @@ const pq = ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
 const rsa = ['rsa-sha256', 'rsa-sha384', 'rsa-sha512', 'sha256-rsa-MGF1', 'sha384-rsa-MGF1', 'sha512-rsa-MGF1'] as const;
 type RSA = typeof rsa[number];
 type Algorithm = typeof classical[number] | typeof pq[number] | Composite | RSA | SLHDSAKeyType;
-type Request = { profile: string; xml: string; keys: string[]; policy: string };
+type Request = { profile: string; xml: string; keys: string[]; policy: string; embedded?: boolean };
 
 function methods(profile: string): Algorithm[] {
     if (isComposite(profile)) return [profile];
     const parts = profile.split('+');
     if (/^slh-dsa-(sha2|shake)-(128|192|256)[sf]$/.test(profile)) return [profile as SLHDSAKeyType];
     if (parts.length === 1 && [...classical, ...pq, ...rsa].some(a => a === parts[0]) ||
-        parts.length === 2 && classical.some(a => a === parts[0]) && pq.some(a => a === parts[1]))
+        parts.length === 2 && (
+            classical.some(a => a === parts[0]) && pq.some(a => a === parts[1]) ||
+            pq.some(a => a === parts[0]) && classical.some(a => a === parts[1])))
         return parts as Algorithm[];
     throw Error('Unsupported profile');
 }
@@ -82,11 +85,12 @@ function signedInfo(algorithm: Algorithm, hybrid: boolean, payload: string) {
 
 function issue(profile: string, source: string) {
     const certificate = DigitalCalibrationCertificate.parse(source);
+    const raw = profile.startsWith('raw:');
     const append = profile.startsWith('append:');
     const first = profile.startsWith('first:');
-    const parts = methods(profile.replace(/^(first|append):/, ''));
+    const parts = methods(profile.replace(/^(first|append|raw):/, '').split('#')[0]);
     if ((certificate.signatures?.length ?? 0) !== Number(append)) throw Error('Unexpected signature count');
-    const xml = append ? source : certificate.toXmlString({ pretty: false });
+    const xml = (append || raw) ? source : certificate.toXmlString({ pretty: false });
     const root = parse(xml);
     if (append) root.removeChild(root.getElementsByTagNameNS(ds, 'Signature')[0]);
     const payload = canonical(root);
@@ -108,20 +112,20 @@ function issue(profile: string, source: string) {
         }
         keys.push(key);
         return `<Signature xmlns="${ds}">${info}<SignatureValue>${signature.toString('base64')}</SignatureValue>` +
-            `<KeyInfo><dsig11:DEREncodedKeyValue xmlns:dsig11="http://www.w3.org/2009/xmldsig11#">${key}</dsig11:DEREncodedKeyValue></KeyInfo></Signature>`;
+            `<KeyInfo><dsig11:DEREncodedKeyValue xmlns:dsig11="${ds11}">${key}</dsig11:DEREncodedKeyValue></KeyInfo></Signature>`;
     });
-    const signed = xml.replace('</dcc:digitalCalibrationCertificate>', blocks.join('') + '</dcc:digitalCalibrationCertificate>');
-    if (!DCCSchema.validate(signed).isValid ||
+    const signed = xml.replace(/<\/(?:[A-Za-z_][\w.-]*:)?digitalCalibrationCertificate>\s*$/, match => blocks.join('') + match);
+    if (signed === xml || !DCCSchema.validate(signed).isValid ||
         DigitalCalibrationCertificate.parse(signed).signatures?.length !== keys.length + Number(append))
         throw Error('Invalid signed DCC');
     return { xml: signed, keys };
 }
 
-function check({ profile, xml, keys, policy }: Request) {
+function check({ profile, xml, keys, policy, embedded }: Request) {
     if (!DCCSchema.validate(xml).isValid) return false;
     const expected = methods(profile);
     const certificate = DigitalCalibrationCertificate.parse(xml);
-    if (certificate.signatures?.length !== expected.length || keys.length !== expected.length) return false;
+    if (certificate.signatures?.length !== expected.length || (!embedded && keys.length !== expected.length)) return false;
     if (policy === 'RequireHybrid' && expected.length !== 2 && !isComposite(profile)) return false;
     if (policy === 'RequirePostQuantum' && !expected.some(a => a.startsWith('ml-dsa-') || a.startsWith('slh-dsa-') || isComposite(a))) return false;
 
@@ -141,8 +145,12 @@ function check({ profile, xml, keys, policy }: Request) {
         if (expected.length === 2 && info[0].getElementsByTagNameNS(filter, 'XPath')[0]?.lookupNamespaceURI('ds') !== ds)
             return false;
         const signature = Buffer.from(values[0].textContent!, 'base64');
-        if (isComposite(algorithm)) return verifyComposite(algorithm, Buffer.from(actual), keys[i], signature);
-        const key = createPublicKey({ key: Buffer.from(keys[i], 'base64'), format: 'der', type: 'spki' });
+        const spki = embedded
+            ? blocks[i].getElementsByTagNameNS(ds11, 'DEREncodedKeyValue')[0]?.textContent?.trim()
+            : keys[i];
+        if (!spki) return false;
+        if (isComposite(algorithm)) return verifyComposite(algorithm, Buffer.from(actual), spki, signature);
+        const key = createPublicKey({ key: Buffer.from(spki, 'base64'), format: 'der', type: 'spki' });
         if (isRSA(algorithm))
             return key.asymmetricKeyType === 'rsa' && verify(hashFor(algorithm), Buffer.from(actual), rsaOptions(algorithm, key), signature);
         if (isEC(algorithm))

@@ -8,6 +8,8 @@ from lxml import etree as ET
 import composite
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
+DS11 = "{http://www.w3.org/2009/xmldsig11#}"
+DCC = "{https://ptb.de/dcc}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
 LIBRARY = "DCC.TS"
 SIGNERS = (NET, TS, LIBRARY)
@@ -18,6 +20,7 @@ PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
 EDDSA = ("ed25519", "ed448")
 CLASSICAL = {"p256": 64, "p384": 96, "p521": 132, "ed25519": 64, "ed448": 114}
 POST_QUANTUM = ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87")
+REVERSE_HYBRIDS = ("ml-dsa-65+p256", "ml-dsa-87+ed448")
 RSA = ("rsa-sha256", "sha256-rsa-MGF1", "rsa-sha384", "rsa-sha512", "sha384-rsa-MGF1", "sha512-rsa-MGF1")
 SLH = tuple(f"slh-dsa-{h}-{bits}{mode}" for h in ("sha2", "shake")
             for bits in (128, 192, 256) for mode in ("f", "s"))
@@ -28,8 +31,8 @@ HYBRID = "RequireHybrid"
 
 def hybrids(extended):
     if not extended:
-        return ("p256+ml-dsa-65",)
-    return tuple(f"{classic}+{pq}" for classic in CLASSICAL for pq in POST_QUANTUM)
+        return ("p256+ml-dsa-65", "ml-dsa-65+p256")
+    return (*tuple(f"{classic}+{pq}" for classic in CLASSICAL for pq in POST_QUANTUM), *REVERSE_HYBRIDS)
 
 
 def select_providers(capabilities, extended):
@@ -51,7 +54,7 @@ def participants(profile, dotnet_pq, providers, dotnet_slh=True):
         return SIGNERS if profile == "rsa-sha256" else (TS, LIBRARY)
     if profile in SLH:
         return SIGNERS if dotnet_slh else (TS, LIBRARY)
-    if profile.split("+")[0] in EDDSA:
+    if any(p in EDDSA for p in profile.split("+")):
         return (ED_ADAPTER, TS, LIBRARY) if dotnet_pq or profile in EDDSA else (TS, LIBRARY)
     return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY)
 
@@ -89,26 +92,62 @@ def coverage(checks, selected):
 def variants(profile, signed, other):
     """Emit the expected policy decision for each independent change."""
     xml, keys = signed["xml"], signed["keys"]
-    yield "intact", xml, keys, ALL, True
-    yield "post-quantum", xml, keys, PQ, profile not in CLASSICAL and profile not in RSA
-    yield "require-hybrid", xml, keys, HYBRID, "+" in profile or profile in composite.REGISTRY
-    yield "wrong-key", xml, other["keys"], ALL, False
+    yield "intact", xml, keys, ALL, False, True
+    yield "post-quantum", xml, keys, PQ, False, profile not in CLASSICAL and profile not in RSA
+    yield "require-hybrid", xml, keys, HYBRID, False, "+" in profile or profile in composite.REGISTRY
+    yield "wrong-key", xml, other["keys"], ALL, False, False
     if xml.count(">800.00<") != 1:
         raise ValueError("Signature fixture must contain one voltage reading")
-    yield "changed-value", xml.replace(">800.00<", ">800.01<"), keys, ALL, False
-    yield "changed-scale", xml.replace(">800.00<", ">800.0<"), keys, ALL, False
+    yield "changed-value", xml.replace(">800.00<", ">800.01<"), keys, ALL, False, False
+    yield "changed-scale", xml.replace(">800.00<", ">800.0<"), keys, ALL, False, False
+
+    # XML Signature Wrapping (XSW): move original payload into <ds:Object> and forge visible measurement,
+    # or inject a duplicate <ds:Signature> block.
+    xsw_doc = ET.fromstring(xml.encode())
+    first_sig = xsw_doc.find(DS + "Signature")
+    results_el = xsw_doc.find(DCC + "measurementResults")
+    obj = ET.SubElement(first_sig, DS + "Object")
+    obj.append(ET.fromstring(ET.tostring(results_el)))
+    forged_xml = ET.tostring(xsw_doc, encoding="unicode").replace(">800.00<", ">800.01<", 1)
+    yield "xsw-object-wrap", forged_xml, keys, ALL, False, False
+
+    dup_doc = ET.fromstring(xml.encode())
+    dup_doc.append(ET.fromstring(ET.tostring(dup_doc.find(DS + "Signature"))))
+    yield "xsw-duplicate-signature", ET.tostring(dup_doc, encoding="unicode"), keys, ALL, False, False
+
+    # Embedded <dsig11:DEREncodedKeyValue> verification & KeyInfo tampering
+    key_doc = ET.fromstring(xml.encode())
+    der_keys = key_doc.findall(f"{DS}Signature/{DS}KeyInfo/{DS11}DEREncodedKeyValue")
+    if len(der_keys) == len(keys):
+        yield "embedded-intact", xml, [], ALL, True, True
+        der_keys[0].text = other["keys"][0]
+        yield "tampered-keyinfo", ET.tostring(key_doc, encoding="unicode"), [], ALL, True, False
+
     if profile in composite.REGISTRY:
         for variant, changed in composite.mutations(profile, xml):
-            yield variant, changed, keys, ALL, False
+            yield variant, changed, keys, ALL, False, False
     for i in range(len(keys)):
         doc = ET.fromstring(xml.encode())
         block = doc.findall(DS + "Signature")[i]
         value = block.find(DS + "SignatureValue")
         value.text = ("A" if value.text[0] != "A" else "B") + value.text[1:]
-        yield f"changed-signature-{i}", ET.tostring(doc, encoding="unicode"), keys, ALL, False
+        yield f"changed-signature-{i}", ET.tostring(doc, encoding="unicode"), keys, ALL, False, False
         if "+" in profile:
             doc.remove(block)
-            yield f"missing-part-{i}", ET.tostring(doc, encoding="unicode"), keys, HYBRID, False
+            yield f"missing-part-{i}", ET.tostring(doc, encoding="unicode"), keys, HYBRID, False, False
+
+
+def _xml_variants(source):
+    aliases = source.replace("xmlns:dcc=", "xmlns:cert=").replace("dcc:", "cert:")
+    aliases = aliases.replace("xmlns:si=", "xmlns:unit=").replace("si:", "unit:")
+    default = source.replace("xmlns:dcc=", "xmlns=").replace("dcc:", "")
+    commented = source.replace(">800.00<", ">800<!--comment-->.00<", 1)
+    return {
+        "prefix-default": default,
+        "prefix-aliases": aliases,
+        "comment-in-value": commented,
+        "pretty-printed": source,
+    }
 
 
 def exercise(run, check, xsd, content, export, require_pq, extended=False, atomic_only=False, profile_filter=None):
@@ -182,10 +221,10 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
                 check(name + "/private-key-roundtrip", signed.get("privateKeyRoundTrip") is True,
                       "Reimported key does not match the original algorithm and public key")
             composite.envelope(check, name, profile, blocks[0], signed["keys"][0])
-        classical = profile.split("+")[0]
-        if classical in CLASSICAL:
-            size = len(base64.b64decode(blocks[0].findtext(DS + "SignatureValue"), validate=True))
-            check(name + "/signature-length", size == CLASSICAL[classical], size)
+        for i, part in enumerate(profile.split("+")):
+            if part in CLASSICAL:
+                size = len(base64.b64decode(blocks[i].findtext(DS + "SignatureValue"), validate=True))
+                check(name + "/signature-length", size == CLASSICAL[part], size)
         for block in blocks:
             doc.remove(block)
         check(name + "/payload", content(doc) == content(original))
@@ -198,10 +237,10 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         if "keys" not in other:
             check(name + "/other-key", False, "Missing independent public keys")
             return
-        for variant, text, keys, policy, valid in variants(profile, signed, other):
+        for variant, text, keys, policy, embedded, valid in variants(profile, signed, other):
             test = f"{name}/{variant}"
             expected[test] = valid
-            request = json.dumps(dict(xml=text, profile=profile, keys=keys, policy=policy))
+            request = json.dumps(dict(xml=text, profile=profile, keys=keys, policy=policy, embedded=embedded))
             for reader in peers[profile]:
                 requests[reader][test] = request
 
@@ -229,6 +268,26 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             if "keys" in second:
                 second["keys"] = initial["keys"] + second["keys"]
             add(f"{writer}-then-{peer}", pair, second, issued[peer][pair])
+
+    if profile_filter is None and not atomic_only:
+        xml_inputs = {f"raw:p256#{label}": xml for label, xml in _xml_variants(source).items()}
+        for writer in SIGNERS:
+            for key, signed in run(writer, xml_inputs, "--sign").items():
+                label = key.split("#", 1)[1]
+                name = f"signatures/{writer}/xml-variant/{label}"
+                if "xml" not in signed or "keys" not in signed:
+                    check(name + "/sign", False, signed)
+                    continue
+                doc = ET.fromstring(signed["xml"].encode())
+                verdict = xsd.validate_tree(doc)
+                check(name + "/xsd", verdict.is_valid, verdict.errors)
+                tampered = signed["xml"].replace("800", "801", 1)
+                for suffix, payload, valid in (("intact", signed["xml"], True), ("tampered", tampered, False)):
+                    test = f"{name}/{suffix}"
+                    expected[test] = valid
+                    req = json.dumps(dict(xml=payload, profile="p256", keys=signed["keys"], policy=ALL, embedded=False))
+                    for reader in SIGNERS:
+                        requests[reader][test] = req
 
     for reader, batch in requests.items():
         for test, result in run(reader, batch, "--verify").items():

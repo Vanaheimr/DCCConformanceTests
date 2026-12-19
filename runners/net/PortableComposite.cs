@@ -160,6 +160,17 @@ internal sealed class PortableComposite
         return EcSigner(false, publicKey, message).VerifySignature(sig);
     }
 
+    internal bool VerifyEmbedded(string xml, DCCSignaturePolicy policy)
+    {
+        using var reader = XmlReader.Create(new StringReader(xml),
+            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        XNamespace ds = SignedXmlNamespace;
+        XNamespace ds11 = "http://www.w3.org/2009/xmldsig11#";
+        var keyEl = document.Root?.Element(ds + "Signature")?.Element(ds + "KeyInfo")?.Element(ds11 + "DEREncodedKeyValue");
+        return keyEl is not null && Verify(xml, keyEl.Value.Trim(), policy);
+    }
+
     internal bool Verify(string xml, string spki, DCCSignaturePolicy policy)
     {
         if (policy is not (DCCSignaturePolicy.RequireAllPresentValid

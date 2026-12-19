@@ -159,11 +159,11 @@ jobs:
                   print(f"| {profile} | {paths['passed']} / {paths['expected']} | {provider} |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
-                  print("\n| Browser | RFC vectors | XML profiles with Node | XML profiles with .NET | Errors |", file=out)
-                  print("| --- | ---: | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | RFC vectors | Signatures (Node / .NET) | XML | Units | CBOR | Errors |", file=out)
+                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
                   for engine, row in json.loads(browser.read_text()).items():
                       errs = len(row.get("errors", []))
-                      print(f"| {engine} {row['version']} | {row['rfcVectors']} | {len(row['node'])} | {len(row['dotnet'])} | {errs} |", file=out)
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('mcbor', 0)} | {errs} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

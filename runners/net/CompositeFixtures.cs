@@ -110,10 +110,17 @@ internal static class CompositeFixtures
         };
     }
 
-    internal static object Verify(string profile, string xml, string spki, DCCSignaturePolicy policy,
-                                  CompositeSignatureProvider provider)
+    internal static object Verify(string profile, string xml, string? spki, DCCSignaturePolicy policy,
+                                  CompositeSignatureProvider provider, bool embeddedOnly = false)
     {
-        using var key = DCCCompositeKey.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spki), provider);
+        if (embeddedOnly)
+        {
+            var embeddedResult = DCCCompositeKey.VerifyEmbedded(xml, provider, validateSchema: true, policy: policy);
+            return new { valid = embeddedResult.AllValid && embeddedResult.Signatures.Count == 1
+                                && embeddedResult.IsHybridProtected && embeddedResult.IsQuantumResistant,
+                         errors = embeddedResult.Errors };
+        }
+        using var key = DCCCompositeKey.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spki!), provider);
         if (DCCCompositeKey.GetProvider(key) != provider) throw new InvalidOperationException("Unexpected verification provider");
         if (key.Algorithm != Resolve(profile)) return new { valid = false };
         var result = DCCXmlSignature.Verify(xml, key, validateSchema: true, policy: policy);

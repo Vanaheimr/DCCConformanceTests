@@ -17,14 +17,14 @@ class SuiteTests(unittest.TestCase):
         classics = {"p256", "p384", "p521", "ed25519", "ed448"}
         pq = {"ml-dsa-44", "ml-dsa-65", "ml-dsa-87"}
         self.assertEqual(set(signatures.CLASSICAL), classics)
-        self.assertEqual(signatures.hybrids(False), ("p256+ml-dsa-65",))
+        self.assertEqual(signatures.hybrids(False), ("p256+ml-dsa-65", "ml-dsa-65+p256"))
         pairs = signatures.hybrids(True)
-        self.assertEqual(len(pairs), 15)
-        self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics for b in pq})
+        self.assertEqual(len(pairs), 17)
+        self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics for b in pq} | set(signatures.REVERSE_HYBRIDS))
         paths = signatures.coverage([], signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"])))
         self.assertEqual(len(signatures.standalone(False)), 11)
         self.assertEqual(len(signatures.standalone(True)), 26)
-        self.assertEqual(len(paths), 59)
+        self.assertEqual(len(paths), 61)
         for profile in signatures.SLH:
             self.assertEqual(paths[profile]["expected"], 9)
         for profile in signatures.RSA:
@@ -32,10 +32,10 @@ class SuiteTests(unittest.TestCase):
         for profile in classics | pq | set(pairs):
             self.assertEqual(paths[profile], {"passed": 0, "expected": 27 if "+" in profile else 9})
         peers = signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"]))
-        for profile in ("ed25519", "ed448", "ed25519+ml-dsa-65", "ed448+ml-dsa-87"):
+        for profile in ("ed25519", "ed448", "ed25519+ml-dsa-65", "ed448+ml-dsa-87", "ml-dsa-87+ed448"):
             self.assertIn(signatures.ED_ADAPTER, peers[profile])
             self.assertNotIn(signatures.NET, peers[profile])
-        for profile in ("p256", "p384", "p521", "rsa-sha256", "ml-dsa-65", "p256+ml-dsa-65"):
+        for profile in ("p256", "p384", "p521", "rsa-sha256", "ml-dsa-65", "p256+ml-dsa-65", "ml-dsa-65+p256"):
             self.assertIn(signatures.NET, peers[profile])
             self.assertNotIn(signatures.ED_ADAPTER, peers[profile])
 
@@ -125,6 +125,25 @@ class SuiteTests(unittest.TestCase):
         value.text = "800.00"
         value.tag = DCC + "value"
         self.assertNotEqual(content(original), content(doc))
+
+    def test_expanded_domain_projection(self):
+        complex_model = projection(self.docs["complex"])
+        self.assertEqual(complex_model["admin"]["country"], "DE")
+        self.assertEqual(complex_model["admin"]["usedLangs"], ["de", "en"])
+        self.assertEqual(complex_model["admin"]["items"][0]["id"], "meter")
+        self.assertEqual(complex_model["quantities"][0]["value"], {
+            "kind": "complex", "form": "cartesian", "first": "3.00", "second": "-4.00",
+            "unit": r"\volt", "unitPhase": None,
+        })
+        self.assertEqual(projection(self.docs["item-reference"])["quantities"][0]["refId"], ["meter"])
+        list_val = projection(self.docs["list"])["quantities"][0]["value"]
+        self.assertEqual(list_val["kind"], "list")
+        self.assertEqual(list_val["children"][0]["items"][0]["unit"], r"\volt")
+        self.assertEqual(projection(self.docs["interval-mu"])["quantities"][0]["value"]["uncertainty"]["kind"],
+                         "coverageIntervalMU")
+        self.assertEqual(projection(self.docs["attachment"])["attachments"], [{
+            "fileName": "Messung.bin", "mimeType": "application/octet-stream", "base64": "AAEC/f7/",
+        }])
 
     def test_scalar_goldens(self):
         golden = json.loads((ROOT / "mcbor.json").read_text("utf8"))

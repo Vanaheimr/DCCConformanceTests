@@ -92,11 +92,7 @@ foreach (var (name, input) in inputs)
             valid = true,
             streamValid,
             xml = certificate.ToXmlString(),
-            model = new {
-                id = certificate.AdministrativeData.CoreData.UniqueIdentifier,
-                counts = groups.Select(group => group.Results.Count),
-                readings = readings.Select(Reading)
-            }
+            model = ProjectModel(certificate)
         };
     }
     catch (Exception error)
@@ -107,3 +103,127 @@ foreach (var (name, input) in inputs)
 Console.Write(JsonSerializer.Serialize(results));
 
 static string[] Reading(DSIReal real) => [real.Value.ToString(CultureInfo.InvariantCulture), real.Unit.Text];
+
+static string Camel(string value) => string.IsNullOrEmpty(value) ? value : char.ToLowerInvariant(value[0]) + value[1..];
+
+static string? FormatProb(double? value) => value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : null;
+
+static object? ProjectUncertainty(DSIUnivariateUncertainty? u) => u switch
+{
+    DSIStandardMU s => new { kind = "standardMU", value = s.ValueStandardMU.ToString(CultureInfo.InvariantCulture) },
+    DSIExpandedMU e => new {
+        kind = "expandedMU",
+        value = e.ValueExpandedMU.ToString(CultureInfo.InvariantCulture),
+        k = e.CoverageFactor.ToString(CultureInfo.InvariantCulture),
+        p = FormatProb(e.CoverageProbability)
+    },
+    DSICoverageIntervalMU c => new {
+        kind = "coverageIntervalMU",
+        value = c.ValueStandardMU.ToString(CultureInfo.InvariantCulture),
+        min = c.IntervalMin.ToString(CultureInfo.InvariantCulture),
+        max = c.IntervalMax.ToString(CultureInfo.InvariantCulture),
+        p = FormatProb(c.CoverageProbability)
+    },
+    _ => null
+};
+
+static object? ProjectDsi(IDSIQuantity? q) => q switch
+{
+    DSIReal r => new {
+        kind = "real",
+        value = r.Value.ToString(CultureInfo.InvariantCulture),
+        unit = r.Unit.Text,
+        label = r.Label,
+        significantDigit = r.SignificantDigit,
+        uncertainty = ProjectUncertainty(r.Uncertainty)
+    },
+    DSIRealInterval i => new {
+        kind = "realInterval",
+        lower = i.LowerBound.ToString(CultureInfo.InvariantCulture),
+        lowerInclusive = i.LowerBoundInclusive,
+        upper = i.UpperBound.ToString(CultureInfo.InvariantCulture),
+        upperInclusive = i.UpperBoundInclusive,
+        unit = i.Unit.Text
+    },
+    DSIComplex c => new {
+        kind = "complex",
+        form = c.Form == DSIComplexForm.Cartesian ? "cartesian" : "polar",
+        first = c.FirstComponent.ToString(CultureInfo.InvariantCulture),
+        second = c.SecondComponent.ToString(CultureInfo.InvariantCulture),
+        unit = c.Unit.Text,
+        unitPhase = c.UnitPhase?.Text
+    },
+    DSIConstant c => new {
+        kind = "constant",
+        value = c.Value.ToString(CultureInfo.InvariantCulture),
+        unit = c.Unit.Text
+    },
+    DSIRealList l => new {
+        kind = "realList",
+        listUnit = l.ListUnit?.Text,
+        items = l.Items.Select(ProjectDsi)
+    },
+    DSIRealListXmlList x => new {
+        kind = "realListXMLList",
+        values = x.Values.Select(v => v.ToString(CultureInfo.InvariantCulture)),
+        units = x.Units.Select(u => u.Text)
+    },
+    DSIList l => new {
+        kind = "list",
+        children = l.Children.Select(ProjectDsi)
+    },
+    DSIHybrid h => new {
+        kind = "hybrid",
+        representations = h.Representations.Select(ProjectDsi)
+    },
+    null => null,
+    _ => new { kind = q.ElementName.LocalName }
+};
+
+static object? ProjectQuantityValue(DCCQuantityValue value)
+{
+    if (value.DSIQuantityValue is not null) return ProjectDsi(value.DSIQuantityValue);
+    if (value.NoQuantity is not null)
+        return new { kind = "noQuantity", content = value.NoQuantity.Parts.Where(p => p.Text is not null).Select(p => p.Text!.Text) };
+    if (value.CharsXmlList is not null)
+        return new { kind = "charsXMLList", values = value.CharsXmlList };
+    return null;
+}
+
+static object ProjectModel(DigitalCalibrationCertificate certificate)
+{
+    var admin = certificate.AdministrativeData;
+    var core = admin.CoreData;
+    var groups = certificate.MeasurementResults.MeasurementResults;
+    var dataItems = groups.SelectMany(group => group.Results).SelectMany(result => result.Data.Items).ToArray();
+    var readings = dataItems.Select(item => item.Quantity?.Value.DSIQuantityValue).OfType<DSIReal>();
+    return new {
+        id = core.UniqueIdentifier,
+        counts = groups.Select(group => group.Results.Count),
+        readings = readings.Select(Reading),
+        admin = new {
+            country = core.CountryCode.Value,
+            usedLangs = core.UsedLanguages.Select(l => l.Value),
+            mandatoryLangs = core.MandatoryLanguages.Select(l => l.Value),
+            beginDate = core.BeginPerformanceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            endDate = core.EndPerformanceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            location = Camel(core.PerformanceLocation.Kind.ToString()),
+            software = admin.DccSoftware.Select(s => new[] { s.Name.Contents.FirstOrDefault()?.Text, s.Release }),
+            items = admin.Items.Items.Select(item => new {
+                id = item.References?.Id,
+                name = item.Name.Contents.FirstOrDefault()?.Text,
+                identifications = item.Identifications.Select(ident => new[] { Camel(ident.Issuer.ToString()), ident.Value })
+            }),
+            respPersons = admin.ResponsiblePersons.Count
+        },
+        quantities = dataItems.Where(item => item.Quantity is not null).Select(item => new {
+            refId = item.Quantity!.References?.RefIds ?? [],
+            value = ProjectQuantityValue(item.Quantity!.Value)
+        }),
+        attachments = dataItems.Where(item => item.ByteData is not null).Select(item => new {
+            fileName = item.ByteData!.FileName,
+            mimeType = item.ByteData!.MimeType,
+            base64 = Convert.ToBase64String(item.ByteData!.Data)
+        })
+    };
+}

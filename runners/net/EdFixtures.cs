@@ -90,7 +90,37 @@ internal static class EdFixtures
         return root.ToString(SaveOptions.DisableFormatting);
     }
 
-    internal static bool Verify(string xml, string[] parts, string[] keys, DCCSignaturePolicy policy)
+    internal static (string Xml, string PublicKey) Append(string existingXml, string algorithm)
+    {
+        using var reader = XmlReader.Create(new StringReader(existingXml),
+            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        var root = document.Root!;
+        var payload = new XElement(root);
+        foreach (var existing in payload.Elements(Ds + "Signature").ToArray())
+            existing.Remove();
+        var random = new SecureRandom();
+        AsymmetricCipherKeyPair pair;
+        if (algorithm == "ed25519")
+        {
+            var key = new Ed25519PrivateKeyParameters(random);
+            pair = new(key.GeneratePublicKey(), key);
+        }
+        else
+        {
+            var key = new Ed448PrivateKeyParameters(random);
+            pair = new(key.GeneratePublicKey(), key);
+        }
+        var info = Info(payload, algorithm, true);
+        var signer = Signer(algorithm);
+        signer.Init(true, pair.Private);
+        var bytes = Canonical(info);
+        signer.BlockUpdate(bytes, 0, bytes.Length);
+        var spki = Convert.ToBase64String(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pair.Public).GetEncoded());
+        return (Attach(root, info, signer.GenerateSignature(), spki), spki);
+    }
+
+    internal static bool Verify(string xml, string[] parts, string[] keys, DCCSignaturePolicy policy, bool embedded = false)
     {
         var dual = parts.Length == 2;
         if (!dual && policy != DCCSignaturePolicy.RequireAllPresentValid) return false;
@@ -103,26 +133,36 @@ internal static class EdFixtures
         if (blocks.Length != parts.Length || root.Descendants(Ds + "Signature").Count() != parts.Length)
             return false;
 
-        var info = blocks[0].Element(Ds + "SignedInfo")!;
-        var signature = Convert.FromBase64String(blocks[0].Element(Ds + "SignatureValue")!.Value);
+        var resolvedKeys = keys;
+        if (embedded)
+        {
+            resolvedKeys = blocks.Select(b => b.Element(Ds + "KeyInfo")?.Element(Ds11 + "DEREncodedKeyValue")?.Value.Trim() ?? "").ToArray();
+            if (resolvedKeys.Any(string.IsNullOrEmpty)) return false;
+        }
+        else if (keys.Length != parts.Length) return false;
+
+        var edIndex = Array.FindIndex(parts, p => p is "ed25519" or "ed448");
+        var pqIndex = dual ? 1 - edIndex : -1;
+        var info = blocks[edIndex].Element(Ds + "SignedInfo")!;
+        var signature = Convert.FromBase64String(blocks[edIndex].Element(Ds + "SignatureValue")!.Value);
         if (dual && info.Descendants(Filter + "XPath").SingleOrDefault()?.GetNamespaceOfPrefix("ds") != Ds)
             return false;
         var actual = Canonical(info);
-        blocks[0].Remove();
+        blocks[edIndex].Remove();
         // Filter 2 subtracts every root signature. Check the remaining ML-DSA
         // signature with the native DCC.NET verifier and its own trusted key.
         if (dual)
         {
-            using var pq = MLDsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(keys[1]));
+            using var pq = MLDsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(resolvedKeys[pqIndex]));
             var result = DCCXmlSignature.Verify(root.ToString(SaveOptions.DisableFormatting), pq,
                 validateSchema: true, policy: DCCSignaturePolicy.RequirePostQuantum);
             if (!result.AllValid || result.Signatures.Single().AlgorithmUri !=
-                "http://www.w3.org/2026/08/xmldsig-more#" + parts[1]) return false;
-            blocks[1].Remove();
+                "http://www.w3.org/2026/08/xmldsig-more#" + parts[pqIndex]) return false;
+            blocks[pqIndex].Remove();
         }
-        if (!actual.SequenceEqual(Canonical(Info(root, parts[0], dual)))) return false;
-        var verifier = Signer(parts[0]);
-        verifier.Init(false, PublicKeyFactory.CreateKey(Convert.FromBase64String(keys[0])));
+        if (!actual.SequenceEqual(Canonical(Info(root, parts[edIndex], dual)))) return false;
+        var verifier = Signer(parts[edIndex]);
+        verifier.Init(false, PublicKeyFactory.CreateKey(Convert.FromBase64String(resolvedKeys[edIndex])));
         verifier.BlockUpdate(actual, 0, actual.Length);
         return verifier.VerifySignature(signature);
     }

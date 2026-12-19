@@ -30,8 +30,12 @@ uses local imports. No certificate is sent to a service.
 
 The [shared certificate](vectors/certificate.xml) contains a bilingual report,
 a meter with an XML ID and a leap-day calibration. Both libraries receive the
-same XML. The suite compares the certificate ID, result counts per group and
-ordered scalar values and units from each native model with the input XML.
+same XML. The suite compares the core administrative metadata (country,
+languages, dates, location, software, items, responsible persons), result
+counts per group, attachments (`byteData`) and full typed quantity models
+(scalar reals with uncertainties, intervals, complex numbers, constants, lists,
+hybrids, `noQuantity`, `charsXMLList`, and `refId` links) from each native
+model with the input XML.
 The minimal examples from both upstream libraries remain separate test cases.
 
 - [Scalar readings](vectors/readings.json) include signed values, SI prefixes,
@@ -81,15 +85,17 @@ model and validator, xml-crypto for exclusive canonicalization and
 | Classical | RSA-3072 with PKCS#1 v1.5 or PSS | SHA-256 in CI, also SHA-384 and SHA-512 in Nightly |
 | Post-quantum | SLH-DSA SHA2-128f in CI, all twelve SHA2 and SHAKE variants in Nightly | SHA-512 |
 
-CI runs eleven single profiles, dual P-256 with ML-DSA-65 and four
-[atomic composites](#atomic-composite-ml-dsa).
+CI runs eleven single profiles, dual P-256 with ML-DSA-65 in both signing
+orders (`p256+ml-dsa-65` and `ml-dsa-65+p256`), four raw XML signing variants
+(`prefix-default`, `prefix-aliases`, XML comments in values, and pretty-printed
+XML) and four [atomic composites](#atomic-composite-ml-dsa).
 The two TypeScript paths exchange all six RSA profiles. DCC.NET joins
 for RSA-SHA256 and, where the runtime supports SLH-DSA, for SLH-DSA.
 Nightly pairs **each of the five classical algorithms with each of the
-three ML-DSA variants**. For each of these 15 pairs the three writers
+three ML-DSA variants**, plus reverse PQ-first pairs (`ml-dsa-65+p256` and
+`ml-dsa-87+ed448`). For each dual pair the three writers
 produce one document each, plus six documents signed by ordered pairs of
-different writers. The first signs with the classical key and the second
-adds ML-DSA. Three readers check all nine outputs for 27 paths per pair.
+different writers. Three readers check all nine outputs for 27 paths per pair.
 
 The EdDSA methods use the pure [RFC 9231 identifiers](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.12).
 The reference digest applies to the XML payload. The adapter signs canonical
@@ -104,8 +110,11 @@ not a general XMLDSig verifier or a PTB endorsement of the algorithms.
 
 Each verifier receives independent public-key inputs and checks the original
 XML without reformatting it. Cases cover wrong keys, changed measurement
-values and decimal scale, corrupted signature bytes, missing hybrid components
-and policies requiring post-quantum or hybrid protection. Keys are ephemeral.
+values and decimal scale, corrupted signature bytes, missing hybrid components,
+XML Signature Wrapping (`<ds:Object>` payload wrapping and duplicate
+`<ds:Signature>` injection), embedded `<dsig11:DEREncodedKeyValue>` verification
+and tampered `<KeyInfo>`, and policies requiring post-quantum or hybrid
+protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
 `results/signatures/`. The suite does not establish X.509 chain trust.
 
@@ -113,7 +122,10 @@ and policies requiring post-quantum or hybrid protection. Keys are ephemeral.
 
 Both Ubuntu and Windows CI jobs run [Playwright](runners/browser.mjs) in Chromium,
 Firefox and WebKit. Each engine verifies all 18 RFC reference vectors,
-reads signed documents from .NET or the Node adapter and signs fresh XML.
+runs XSD validation and XML parse/serialize round-trips (cross-checked by
+DCC.NET), converts all 13 scalar readings to SI base units, encodes and decodes
+Metrological CBOR Tag 44252 against golden vectors, reads signed documents from
+.NET or the Node adapter and signs fresh XML.
 The browser rejects wrong keys and changed measurements. Node and each
 selected .NET peer verify the browser output. Browser runs sample the
 128f variants of SLH-DSA and include every other selected XML profile.

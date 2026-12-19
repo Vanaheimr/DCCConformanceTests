@@ -10,9 +10,10 @@ import { DCCKey } from '../libs/DCC.TS/dist/crypto.js';
  * @param {string} source
  */
 export async function issue(profile, source) {
+    const raw = profile.startsWith('raw:');
     const append = profile.startsWith('append:');
     const first = profile.startsWith('first:');
-    const parts = /** @type {DCCSignatureAlgorithm[]} */ (profile.replace(/^(first|append):/, '').split('+'));
+    const parts = /** @type {DCCSignatureAlgorithm[]} */ (profile.replace(/^(first|append|raw):/, '').split('#')[0].split('+'));
     /** @type {DCCKey[]} */
     const keys = [];
     try {
@@ -30,10 +31,22 @@ export async function issue(profile, source) {
                 if (!keys.includes(key)) key.destroy();
             }
         }
-        const cert = DigitalCalibrationCertificate.parse(source);
-        const xml = append ? await DCCXmlSignature.sign(source, { signingKey: keys[0], allowCoSigning: true })
-            : keys.length === 2 ? await cert.signHybridDualToXmlString(keys[0], keys[1])
-            : await cert.signToXmlString({ signingKey: keys[0], allowCoSigning: first });
+        let xml;
+        if (raw) {
+            xml = await DCCXmlSignature.sign(source, { signingKey: keys[0], allowCoSigning: first });
+        } else if (append) {
+            xml = await DCCXmlSignature.sign(source, { signingKey: keys[0], allowCoSigning: true });
+        } else {
+            const cert = DigitalCalibrationCertificate.parse(source);
+            if (keys.length === 2 && parts[0].startsWith('ml-dsa-')) {
+                const step1 = await cert.signToXmlString({ signingKey: keys[0], allowCoSigning: true });
+                xml = await DCCXmlSignature.sign(step1, { signingKey: keys[1], allowCoSigning: true });
+            } else if (keys.length === 2) {
+                xml = await cert.signHybridDualToXmlString(keys[0], keys[1]);
+            } else {
+                xml = await cert.signToXmlString({ signingKey: keys[0], allowCoSigning: first });
+            }
+        }
         return {
             xml,
             keys: keys.map(key => bytesToBase64(key.exportSubjectPublicKeyInfo())),
@@ -43,10 +56,17 @@ export async function issue(profile, source) {
 }
 
 /**
- * @param {{ xml: string, profile: string, keys: string[], policy: DCCSignaturePolicy }} request
+ * @param {{ xml: string, profile: string, keys: string[], policy: DCCSignaturePolicy, embedded?: boolean }} request
  */
-export async function check({ xml, profile, keys, policy }) {
+export async function check({ xml, profile, keys, policy, embedded }) {
     const parts = /** @type {DCCSignatureAlgorithm[]} */ (profile.split('+'));
+    if (embedded) {
+        const result = await DCCXmlSignature.verify(xml, {
+            importEmbeddedKey: (alg, spki) => DCCKey.importSubjectPublicKeyInfo(alg, spki),
+            policy,
+        });
+        return { valid: result.allValid && result.signatures.join('+') === profile, errors: result.errors };
+    }
     if (keys.length !== parts.length) return { valid: false, errors: ['Key count mismatch'] };
     const trustedKeys = await Promise.all(parts.map((id, i) =>
         DCCKey.importSubjectPublicKeyInfo(id, base64ToBytes(keys[i]))));

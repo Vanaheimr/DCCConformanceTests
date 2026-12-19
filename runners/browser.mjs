@@ -6,25 +6,96 @@ import { build } from 'esbuild';
 import { chromium, firefox, webkit } from 'playwright';
 
 /** @typedef {import('playwright').BrowserType} BrowserType */
-/** @typedef {import('./dcc-signatures.mjs')} SuiteApi */
+/** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, node: string[], dotnet: string[], errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, node: string[], dotnet: string[], xml: number, units: number, mcbor: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
 const source = read('vectors/certificate.xml');
 /** @type {{ m: string, ctx: string, tests: Record<string, { pk: string, s: string, sWithContext: string }> }} */
 const vectors = JSON.parse(read('vectors/rfc10073.json'));
+/** @type {Record<string, [string, string]>} */
+const readings = JSON.parse(read('vectors/readings.json'));
+/** @type {Record<string, string>} */
+const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
+/** @type {Record<string, string>} */
+const quantityFragments = JSON.parse(read('vectors/quantities.json'));
 /** @type {{ signaturePaths: Record<string, unknown>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 // Sample both SLH-DSA hash families here. The Node matrix covers all twelve parameter sets.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 const bundle = await build({
-    entryPoints: ['runners/dcc-signatures.mjs'], bundle: true, format: 'iife',
+    entryPoints: ['runners/dcc-browser.mjs'], bundle: true, format: 'iife',
     globalName: 'suite', platform: 'browser', write: false, target: 'es2022',
 });
+
+/** @type {Record<string, [string | null, string | null]>} */
+const unitExpectations = {
+    'dc-voltage': ['volts', '800'],
+    'reverse-current': ['amperes', '-12.345'],
+    'zero-current': ['amperes', '0'],
+    'active-power': ['watts', '1456.7'],
+    'kilowatt': ['watts', '22500'],
+    'milli-volt': ['volts', '-0.000007'],
+    'small-current': ['amperes', '0.0000000000000000000000000001'],
+    'beyond-js-integer': ['volts', '9007199254740993'],
+    'frequency': [null, null],
+    'resistance': [null, null],
+    'temperature': [null, null],
+    'duration': [null, null],
+    'length': [null, null],
+};
+
+/** @param {string} value */
+function normalizeDecimal(value) {
+    const trimmed = value.trim();
+    const neg = trimmed.startsWith('-');
+    const body = neg || trimmed.startsWith('+') ? trimmed.slice(1) : trimmed;
+    const [whole, frac = ''] = body.split('.');
+    const w = whole.replace(/^0+/, '') || '0';
+    const f = frac.replace(/0+$/, '');
+    const normalized = f ? `${w}.${f}` : w;
+    return normalized === '0' ? '0' : neg ? `-${normalized}` : normalized;
+}
+
+/**
+ * @param {string} value
+ * @param {string} unit
+ */
+function readingXml(value, unit) {
+    return source
+        .replace('<si:value>800.00</si:value>', `<si:value>${value}</si:value>`)
+        .replace('<si:unit>\\volt</si:unit>', `<si:unit>${unit}</si:unit>`);
+}
+
+function buildXmlCases() {
+    /** @type {Array<{ name: string, xml: string, expectedValid: boolean }>} */
+    const cases = [
+        { name: 'certificate', xml: source, expectedValid: true },
+        { name: 'prefix-default', xml: source.replace('xmlns:dcc=', 'xmlns=').replaceAll('dcc:', ''), expectedValid: true },
+        {
+            name: 'prefix-aliases',
+            xml: source.replace('xmlns:dcc=', 'xmlns:cert=').replaceAll('dcc:', 'cert:')
+                .replace('xmlns:si=', 'xmlns:unit=').replaceAll('si:', 'unit:'),
+            expectedValid: true,
+        },
+        { name: 'missing-version', xml: source.replace(' schemaVersion="3.4.0-rc.4"', ''), expectedValid: false },
+        { name: 'invalid-date', xml: source.replace('2024-02-29', '2026-02-30'), expectedValid: false },
+        { name: 'decimal-comma', xml: source.replace('>800.00<', '>12,5<'), expectedValid: false },
+        { name: 'wrong-namespace', xml: source.replace('https://ptb.de/dcc', 'urn:example:other'), expectedValid: false },
+    ];
+    for (const [name, fragment] of Object.entries(quantityFragments)) {
+        cases.push({
+            name: `quantity-${name}`,
+            xml: source.replace('<si:real><si:value>800.00</si:value><si:unit>\\volt</si:unit></si:real>', fragment),
+            expectedValid: true,
+        });
+    }
+    return cases;
+}
 
 /**
  * @param {string} command
@@ -34,13 +105,13 @@ const bundle = await build({
  * @param {string[]} errors
  * @returns {string[]}
  */
-function verifyBatch(command, args, documents, label, errors) {
+function runBatch(command, args, documents, label, errors) {
     const names = Object.keys(documents);
     if (!names.length) return [];
     /** @type {Record<string, { valid?: boolean, error?: string, errors?: string[] }>} */
     let results;
     try {
-        results = JSON.parse(execFileSync(command, [...args, '--verify'], {
+        results = JSON.parse(execFileSync(command, args, {
             input: JSON.stringify(documents), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
         }));
     } catch (error) {
@@ -69,6 +140,9 @@ async function exercise(engine) {
         await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
         await page.goto('http://localhost/');
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
+        const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
+
+        // 1. RFC 10073 Known-Answer Tests
         let rfcVectors = 0;
         for (const [profile, row] of Object.entries(vectors.tests)) {
             try {
@@ -83,6 +157,74 @@ async function exercise(engine) {
                 errors.push(`RFC 10073 KAT threw for ${profile}: ${String(error)}`);
             }
         }
+
+        // 2. XML Schema validation and round-trip (cross-checked by DCC.NET)
+        let xmlPassed = 0;
+        /** @type {Record<string, string>} */
+        const serializedForNet = {};
+        for (const testCase of buildXmlCases()) {
+            try {
+                if (testCase.expectedValid) {
+                    const out = await page.evaluate(
+                        /** @param {string} xml */
+                        xml => /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.roundTripXml(xml),
+                        testCase.xml,
+                    );
+                    if (out.valid && out.xml) serializedForNet[testCase.name] = out.xml;
+                    else errors.push(`xml/${testCase.name} failed in browser: ${JSON.stringify(out.errors)}`);
+                } else {
+                    const out = await page.evaluate(
+                        /** @param {string} xml */
+                        xml => /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.validateXml(xml),
+                        testCase.xml,
+                    );
+                    if (!out.valid) xmlPassed++;
+                    else errors.push(`xml/${testCase.name} unexpectedly accepted invalid XML`);
+                }
+            } catch (error) {
+                errors.push(`xml/${testCase.name} threw: ${String(error)}`);
+            }
+        }
+        const netValidatedXml = runBatch('dotnet', [dll, '--validate'], serializedForNet, 'DCC.NET xml', errors);
+        xmlPassed += netValidatedXml.length;
+
+        // 3. Metrology unit conversions and Metrological CBOR Tag 44252
+        let unitsPassed = 0;
+        let mcborPassed = 0;
+        for (const [key, [value, unit]] of Object.entries(readings)) {
+            const docXml = readingXml(value, unit);
+            try {
+                const converted = await page.evaluate(
+                    /** @param {string} xml */
+                    xml => /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.convertUnits(xml),
+                    docXml,
+                );
+                const [dim, expectedVal] = unitExpectations[key];
+                const ok = (['volts', 'amperes', 'watts']).every(field => {
+                    const actual = converted[/** @type {'volts' | 'amperes' | 'watts'} */ (field)];
+                    return dim === field
+                        ? actual !== null && expectedVal !== null && normalizeDecimal(actual) === normalizeDecimal(expectedVal)
+                        : actual === null;
+                });
+                if (ok) unitsPassed++;
+                else errors.push(`units/${key} mismatch: ${JSON.stringify(converted)}`);
+            } catch (error) {
+                errors.push(`units/${key} threw: ${String(error)}`);
+            }
+            try {
+                const cbor = await page.evaluate(
+                    /** @param {[string, string]} args */
+                    ([xml, golden]) => /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.roundTripMcbor(xml, golden),
+                    /** @type {[string, string]} */ ([docXml, mcborGolden[key]]),
+                );
+                if (cbor.matchesGolden && cbor.reading[0] === value && cbor.reading[1] === unit) mcborPassed++;
+                else errors.push(`mcbor/${key} mismatch: ${JSON.stringify(cbor)}`);
+            } catch (error) {
+                errors.push(`mcbor/${key} threw: ${String(error)}`);
+            }
+        }
+
+        // 4. XMLDSig interoperability
         /** @type {Record<string, string>} */
         const node = {};
         /** @type {Record<string, string>} */
@@ -132,16 +274,18 @@ async function exercise(engine) {
                 errors.push(`${profile}: ${String(error)}`);
             }
         }
-        const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
-        const verifiedNode = verifyBatch(process.execPath, ['runners/signatures.mts'], node, 'DCC.TS+Node', errors);
-        const verifiedNet = verifyBatch('dotnet', [dll], dotnet, 'DCC.NET', errors);
-        const verifiedPortable = verifyBatch('dotnet', [dll, '--portable'], portable, 'DCC.NET-Portable', errors);
-        const verifiedEd = verifyBatch('dotnet', [dll, '--ed-adapter'], edAdapter, 'DCC.NET-EdAdapter', errors);
+        const verifiedNode = runBatch(process.execPath, ['runners/signatures.mts', '--verify'], node, 'DCC.TS+Node', errors);
+        const verifiedNet = runBatch('dotnet', [dll, '--verify'], dotnet, 'DCC.NET', errors);
+        const verifiedPortable = runBatch('dotnet', [dll, '--portable', '--verify'], portable, 'DCC.NET-Portable', errors);
+        const verifiedEd = runBatch('dotnet', [dll, '--ed-adapter', '--verify'], edAdapter, 'DCC.NET-EdAdapter', errors);
         return {
             version: browser.version(),
             rfcVectors,
             node: verifiedNode,
             dotnet: [...verifiedNet, ...verifiedPortable, ...verifiedEd],
+            xml: xmlPassed,
+            units: unitsPassed,
+            mcbor: mcborPassed,
             errors,
         };
     } finally {
@@ -161,6 +305,9 @@ for (const engine of [chromium, firefox, webkit]) {
             rfcVectors: 0,
             node: [],
             dotnet: [],
+            xml: 0,
+            units: 0,
+            mcbor: 0,
             errors: [String(error)],
         };
     }
