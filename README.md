@@ -58,7 +58,8 @@ under the schema's `xs:all` rule.
 
 [Signature tests](signatures.py) exchange signed certificates in both directions.
 [DCC.NET](runners/net/SignatureTests.cs) uses its native XMLDSig API for
-ECDSA and ML-DSA. For Ed25519 and Ed448 a [fixture adapter](runners/net/EdFixtures.cs)
+ECDSA, RSA-SHA256, ML-DSA and SLH-DSA. For Ed25519 and Ed448 a
+[fixture adapter](runners/net/EdFixtures.cs) (reported as `DCC.NET-EdAdapter`)
 uses Bouncy Castle for EdDSA and .NET for exclusive canonicalization.
 For these dual signatures the adapter checks the EdDSA component and the
 native DCC.NET verifier checks the ML-DSA component.
@@ -110,13 +111,14 @@ and policies requiring post-quantum or hybrid protection. Keys are ephemeral.
 
 ### Browser interoperability
 
-The Windows CI job runs [Playwright](runners/browser.mjs) in Chromium,
+Both Ubuntu and Windows CI jobs run [Playwright](runners/browser.mjs) in Chromium,
 Firefox and WebKit. Each engine verifies all 18 RFC reference vectors,
 reads signed documents from .NET or the Node adapter and signs fresh XML.
 The browser rejects wrong keys and changed measurements. Node and each
 selected .NET peer verify the browser output. Browser runs sample the
 128f variants of SLH-DSA and include every other selected XML profile.
-The engine versions and successful exchanges are in `results/browser.json`.
+The engine versions, successful exchanges and any per-engine errors are
+recorded in `results/browser.json`.
 
 ### Atomic Composite ML-DSA
 
@@ -228,6 +230,7 @@ python -m unittest discover -s tests
 python conformance.py
 python conformance.py --extended
 python conformance.py --case beyond-js-integer --export
+python conformance.py --profile mldsa87-ed448-shake256
 python conformance.py --suite signatures --require-pq --export
 python conformance.py --suite signatures --extended --require-pq --export
 node runners/node_modules/playwright/cli.js install chromium firefox webkit
@@ -244,8 +247,9 @@ Once built, both profiles run offline. New failures exit nonzero. Known
 deviations remain visible with `passed: false` and status `known`. Use
 `--strict` to fail on them as well. Each completed run replaces
 `results/report.json` with revisions, vector IDs, expected validity, verdicts
-and details. Use `--case ID` to replay even an extended case. Use `--export`
-to write selected XML files under `results/inputs/`.
+and details. Use `--case ID` to replay even an extended XML case, or
+`--profile NAME` to replay one signature or composite profile. Use `--export`
+to write fresh XML files under `results/inputs/` and `results/signatures/`.
 
 The default run includes all suites. Use `--suite xml` for the XML and
 CBOR matrix alone. On hosts without .NET ML-DSA support the report

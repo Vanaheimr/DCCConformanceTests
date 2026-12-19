@@ -14,10 +14,12 @@ def main():
         if project != "runners":
             subprocess.run([npm, "run", "build"], cwd=project, check=True)
     subprocess.run(["node", "libs/DCC.TS/node_modules/typescript/bin/tsc", "--ignoreConfig",
-                    "--noEmit", "--allowImportingTsExtensions", "--strict", "--skipLibCheck", "--target", "es2024",
-                    "--module", "nodenext", "--typeRoots", "libs/DCC.TS/node_modules/@types",
-                    "--types", "node", "runners/signatures.mts"], check=True)
-    subprocess.run(["dotnet", "build", "runners/net"], check=True)
+                    "--noEmit", "--allowImportingTsExtensions", "--allowJs", "--checkJs", "--strict",
+                    "--skipLibCheck", "--target", "es2024", "--module", "nodenext",
+                    "--typeRoots", "libs/DCC.TS/node_modules/@types", "--types", "node",
+                    "runners/signatures.mts", "runners/node.mjs", "runners/dcc-signatures.mjs",
+                    "runners/dcc-signatures-cli.mjs", "runners/browser.mjs"], check=True)
+    subprocess.run(["dotnet", "build", "-c", "Release", "runners/net"], check=True)
 
 
 if __name__ == "__main__":

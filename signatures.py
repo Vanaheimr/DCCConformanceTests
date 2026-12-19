@@ -1,6 +1,7 @@
 """Interoperate on intact signed XML. Only public SPKI bytes cross process boundaries."""
 import base64
 import json
+import shutil
 from pathlib import Path
 
 from lxml import etree as ET
@@ -10,9 +11,11 @@ DS = "{http://www.w3.org/2000/09/xmldsig#}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
 LIBRARY = "DCC.TS"
 SIGNERS = (NET, TS, LIBRARY)
+ED_ADAPTER = "DCC.NET-EdAdapter"
 PORTABLE = "DCC.NET-Portable"
 ADAPTER = "DCC.NET-Adapter"
 PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
+EDDSA = ("ed25519", "ed448")
 CLASSICAL = {"p256": 64, "p384": 96, "p521": 132, "ed25519": 64, "ed448": 114}
 POST_QUANTUM = ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87")
 RSA = ("rsa-sha256", "sha256-rsa-MGF1", "rsa-sha384", "rsa-sha512", "sha384-rsa-MGF1", "sha512-rsa-MGF1")
@@ -48,13 +51,25 @@ def participants(profile, dotnet_pq, providers, dotnet_slh=True):
         return SIGNERS if profile == "rsa-sha256" else (TS, LIBRARY)
     if profile in SLH:
         return SIGNERS if dotnet_slh else (TS, LIBRARY)
+    if profile.split("+")[0] in EDDSA:
+        return (ED_ADAPTER, TS, LIBRARY) if dotnet_pq or profile in EDDSA else (TS, LIBRARY)
     return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY)
 
 
-def matrix(extended, dotnet_pq, providers, atomic_only=False, dotnet_slh=True):
-    standard = () if atomic_only else (*standalone(extended), *hybrids(extended))
-    return {p: participants(p, dotnet_pq, providers, dotnet_slh)
-            for p in (*standard, *composite.profiles(extended))}
+def all_profiles(atomic_only=False):
+    standard = () if atomic_only else (*standalone(True), *hybrids(True))
+    return (*standard, *composite.profiles(True))
+
+
+def matrix(extended, dotnet_pq, providers, atomic_only=False, dotnet_slh=True, profile_filter=None):
+    if profile_filter is not None:
+        if profile_filter not in all_profiles(atomic_only):
+            raise ValueError(f"Unknown profile {profile_filter!r}")
+        selected = (profile_filter,)
+    else:
+        standard = () if atomic_only else (*standalone(extended), *hybrids(extended))
+        selected = (*standard, *composite.profiles(extended))
+    return {p: participants(p, dotnet_pq, providers, dotnet_slh) for p in selected}
 
 
 def coverage(checks, selected):
@@ -96,41 +111,53 @@ def variants(profile, signed, other):
             yield f"missing-part-{i}", ET.tostring(doc, encoding="unicode"), keys, HYBRID, False
 
 
-def exercise(run, check, xsd, content, export, require_pq, extended=False, atomic_only=False):
+def exercise(run, check, xsd, content, export, require_pq, extended=False, atomic_only=False, profile_filter=None):
     source = Path("vectors/certificate.xml").read_text("utf8")
     original = ET.fromstring(source.encode())
-    dual = () if atomic_only else hybrids(extended)
-    atomic = composite.profiles(extended)
-    first = {f"first:{pair.split('+')[0]}" for pair in dual}
+    if export:
+        shutil.rmtree(Path("results/signatures"), ignore_errors=True)
+    if profile_filter is not None:
+        if profile_filter not in all_profiles(atomic_only):
+            raise ValueError(f"Unknown profile {profile_filter!r}")
+        dual = (profile_filter,) if "+" in profile_filter else ()
+        atomic = (profile_filter,) if profile_filter in composite.REGISTRY else ()
+    else:
+        dual = () if atomic_only else hybrids(extended)
+        atomic = composite.profiles(extended)
     capabilities = run(NET, dict.fromkeys(composite.REGISTRY, ""), "--providers")
     selected = select_providers(capabilities, extended)
     providers = {profile: selected[profile] for profile in atomic}
-    unsupported = not capabilities[atomic[0]]["adapter"]
-    dotnet_slh = capabilities[atomic[0]]["slh"]
+    probe = next(iter(composite.REGISTRY))
+    unsupported = not capabilities[probe]["adapter"]
+    dotnet_slh = capabilities[probe]["slh"]
     if unsupported:
         print("SKIP .NET ML-DSA unavailable. Running Node and portable composite tests.")
         if require_pq:
             check("signatures/provider", False, "MLDsa.IsSupported is false")
 
-    vectors = composite.reference_inputs()
-    if extended:
-        for profile in atomic:
-            check(f"signatures/{profile}/portable", "portable" in providers[profile], providers[profile])
-    composite.reference_checks(run, check, TS, vectors, composite.REGISTRY)
-    composite.reference_checks(run, check, LIBRARY, vectors, composite.REGISTRY)
-    for name, reader in PROVIDERS.items():
-        available = [p for p in selected if name in selected[p]]
-        composite.reference_checks(run, check, reader, vectors, available)
+    kat_profiles = tuple(composite.REGISTRY) if profile_filter is None else atomic
+    if kat_profiles:
+        vectors = composite.reference_inputs()
+        if extended:
+            for profile in atomic:
+                check(f"signatures/{profile}/portable", "portable" in providers[profile], providers[profile])
+        composite.reference_checks(run, check, TS, vectors, kat_profiles)
+        composite.reference_checks(run, check, LIBRARY, vectors, kat_profiles)
+        for name, reader in PROVIDERS.items():
+            available = [p for p in kat_profiles if name in selected[p]]
+            composite.reference_checks(run, check, reader, vectors, available)
     if require_pq:
-        for profile in composite.CORE:
+        core_targets = composite.CORE if profile_filter is None else tuple(p for p in atomic if p in composite.CORE)
+        for profile in core_targets:
             check(f"signatures/{profile}/dotnet", "dotnet" in providers[profile], providers[profile])
 
-    peers = matrix(extended, not unsupported, providers, atomic_only, dotnet_slh)
+    peers = matrix(extended, not unsupported, providers, atomic_only, dotnet_slh, profile_filter)
     issued = {}
-    for writer in (TS, LIBRARY, *PROVIDERS.values()):
+    for writer in (TS, LIBRARY, ED_ADAPTER, *PROVIDERS.values()):
         inputs = {p: source for p in peers if writer in peers[p]}
-        if writer in SIGNERS and (writer != NET or not unsupported):
-            inputs.update(dict.fromkeys(sorted(first), source))
+        for pair in dual:
+            if writer in peers[pair]:
+                inputs[f"first:{pair.split('+')[0]}"] = source
         issued[writer] = run(writer, inputs, "--sign")
 
     requests = {reader: {} for reader in issued}
@@ -184,10 +211,12 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             other = issued[peer][profile]
             add(writer, profile, issued[writer][profile], other)
 
-    signers = (TS, LIBRARY) if unsupported else SIGNERS
-    for writer, peer in ((a, b) for a in signers for b in signers if a != b):
+    ordered = sorted({(a, b) for pair in dual for a in peers[pair] for b in peers[pair] if a != b})
+    for writer, peer in ordered:
         pending = {}
         for pair in dual:
+            if writer not in peers[pair] or peer not in peers[pair]:
+                continue
             prefix = pair.split("+")[0]
             initial = issued[writer][f"first:{prefix}"]
             if "xml" not in initial:

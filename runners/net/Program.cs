@@ -11,6 +11,7 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var inputs = JsonSerializer.Deserialize<Dictionary<string, string>>(Console.In.ReadToEnd())!;
 var results = new Dictionary<string, object>();
 var adapter = args.Contains("--adapter");
+var edAdapter = args.Contains("--ed-adapter");
 var provider = args.Contains("--portable") ? CompositeSignatureProvider.Portable : CompositeSignatureProvider.DotNet;
 foreach (var (name, input) in inputs)
 {
@@ -29,8 +30,8 @@ foreach (var (name, input) in inputs)
         if (args.Contains("--sign") || args.Contains("--verify"))
         {
             results[name] = args.Contains("--sign")
-                ? SignatureTests.Sign(name, input, adapter, provider)
-                : SignatureTests.Verify(input, adapter, provider);
+                ? SignatureTests.Sign(name, input, adapter, edAdapter, provider)
+                : SignatureTests.Verify(input, adapter, edAdapter, provider);
             continue;
         }
         if (args.Contains("--decode"))

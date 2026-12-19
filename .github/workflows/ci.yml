@@ -129,9 +129,12 @@ jobs:
         run: |
           python conformance.py --export ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
       - name: Exchange signed DCCs with Chromium, Firefox and WebKit
-        if: runner.os == 'Windows'
         run: |
-          node runners/node_modules/playwright/cli.js install chromium firefox webkit
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            node runners/node_modules/playwright/cli.js install --with-deps chromium firefox webkit
+          else
+            node runners/node_modules/playwright/cli.js install chromium firefox webkit
+          fi
           node runners/browser.mjs
       - name: Summarize checks
         if: always() && hashFiles('results/report.json') != ''
@@ -156,10 +159,11 @@ jobs:
                   print(f"| {profile} | {paths['passed']} / {paths['expected']} | {provider} |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
-                  print("\n| Browser | RFC vectors | XML profiles with Node | XML profiles with .NET |", file=out)
-                  print("| --- | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | RFC vectors | XML profiles with Node | XML profiles with .NET | Errors |", file=out)
+                  print("| --- | ---: | ---: | ---: | ---: |", file=out)
                   for engine, row in json.loads(browser.read_text()).items():
-                      print(f"| {engine} {row['version']} | {row['rfcVectors']} | {len(row['node'])} | {len(row['dotnet'])} |", file=out)
+                      errs = len(row.get("errors", []))
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} | {len(row['node'])} | {len(row['dotnet'])} | {errs} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

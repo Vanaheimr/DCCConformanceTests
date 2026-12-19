@@ -12,7 +12,7 @@ internal static class SignatureTests
         _ => throw new ArgumentException(name)
     });
 
-    internal static object Sign(string profile, string xml, bool adapter, CompositeSignatureProvider provider)
+    internal static object Sign(string profile, string xml, bool adapter, bool edAdapter, CompositeSignatureProvider provider)
     {
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter ? new PortableComposite(profile).Sign(xml) : CompositeFixtures.Sign(profile, xml, provider);
@@ -70,6 +70,8 @@ internal static class SignatureTests
         string signed;
         if (parts[0] is "ed25519" or "ed448")
         {
+            if (!edAdapter)
+                throw new NotSupportedException("Standalone EdDSA requires --ed-adapter");
             var ed = EdFixtures.Sign(certificate, parts[0], firstOnly || second != null);
             keys.Add(ed.PublicKey);
             signed = second == null ? ed.Xml : DCCXmlSignature.AppendSignatureToXmlString(ed.Xml, second);
@@ -94,7 +96,7 @@ internal static class SignatureTests
 
     private record Request(string profile, string xml, string[] keys, string policy);
 
-    internal static object Verify(string json, bool adapter, CompositeSignatureProvider provider)
+    internal static object Verify(string json, bool adapter, bool edAdapter, CompositeSignatureProvider provider)
     {
         var request = JsonSerializer.Deserialize<Request>(json)!;
         var parts = request.profile.Split('+');
@@ -103,10 +105,14 @@ internal static class SignatureTests
             return new { valid = false };
         if (request.profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter
-                ? new { valid = new PortableComposite(request.profile).Verify(request.xml, request.keys[0]) }
+                ? new { valid = new PortableComposite(request.profile).Verify(request.xml, request.keys[0], policy) }
                 : CompositeFixtures.Verify(request.profile, request.xml, request.keys[0], policy, provider);
         if (parts[0] is "ed25519" or "ed448")
+        {
+            if (!edAdapter)
+                throw new NotSupportedException("Standalone EdDSA requires --ed-adapter");
             return new { valid = EdFixtures.Verify(request.xml, parts, request.keys, policy) };
+        }
 
         using var ec = ECDsa.Create();
         var trusted = new List<DCCVerificationKey>();

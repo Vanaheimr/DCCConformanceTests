@@ -1,6 +1,7 @@
 """Run from the repository root after building both adapters."""
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -23,7 +24,7 @@ NET = Path("libs/DCC.NET/DCC/Schemas/v3.4.0")
 TS = Path("libs/DCC.TS/schemas/v3.4.0")
 PTB = Path("libs/xsd-dcc/dcc.xsd")
 RUNNERS = {
-    signatures.NET: ["dotnet", "runners/net/bin/Debug/net11.0/Runner.dll"],
+    signatures.NET: ["dotnet", "runners/net/bin/Release/net11.0/Runner.dll"],
     "DCC.TS": ["node", "runners/node.mjs"],
     "dcc-js": ["node", "runners/node.mjs", "dcc-js"],
 }
@@ -64,6 +65,8 @@ def run(runner, docs, *options):
         command = [*RUNNERS[signatures.NET], "--portable"]
     elif runner == signatures.ADAPTER:
         command = [*RUNNERS[signatures.NET], "--adapter"]
+    elif runner == signatures.ED_ADAPTER:
+        command = [*RUNNERS[signatures.NET], "--ed-adapter"]
     elif runner == signatures.LIBRARY and any(flag in options for flag in ("--sign", "--verify", "--kat")):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
     elif runner == signatures.TS:
@@ -125,20 +128,32 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
     parser.add_argument("--case", help="Replay one ID, including extended cases")
+    parser.add_argument("--profile", help="Replay one signature or composite profile")
     parser.add_argument("--suite", choices=["all", "xml", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
     parser.add_argument("--export", action="store_true", help="Write selected XML inputs to results/inputs")
     args = parser.parse_args()
+    if args.case and args.profile:
+        parser.error("--case and --profile cannot be combined")
     if args.case and args.suite not in ("all", "xml"):
         parser.error("--case selects an XML vector")
+    if args.profile and args.suite not in ("all", "signatures", "composite"):
+        parser.error("--profile selects a signature or composite profile")
     if args.case:
         args.suite = "xml"
+    if args.profile:
+        if args.suite == "all":
+            args.suite = "signatures"
+        if args.profile not in signatures.all_profiles(args.suite == "composite"):
+            parser.error(f"Unknown profile {args.profile!r}")
     xsd = validator()
     checks = []
     results = Path("results")
     results.mkdir(exist_ok=True)
+    if args.export and args.suite in ("all", "xml"):
+        shutil.rmtree(results / "inputs", ignore_errors=True)
 
     def check(name, passed, detail="", known=None):
         status = "pass" if passed else "known" if known else "fail"
@@ -231,7 +246,7 @@ def main():
     if args.suite in ("all", "signatures", "composite"):
         atomic_only = args.suite == "composite"
         skipped, providers, peers = signatures.exercise(run, check, xsd, content, args.export,
-                                                        args.require_pq, extended, atomic_only)
+                                                        args.require_pq, extended, atomic_only, args.profile)
         signature_paths = signatures.coverage(checks, peers)
         if providers:
             print("Composite .NET providers:", dict(Counter(chain.from_iterable(providers.values()))))
