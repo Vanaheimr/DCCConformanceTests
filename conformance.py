@@ -64,12 +64,14 @@ def run(runner, docs, *options):
         command = [*RUNNERS[signatures.NET], "--portable"]
     elif runner == signatures.ADAPTER:
         command = [*RUNNERS[signatures.NET], "--adapter"]
+    elif runner == signatures.LIBRARY and any(flag in options for flag in ("--sign", "--verify", "--kat")):
+        command = ["node", "runners/dcc-signatures-cli.mjs"]
     elif runner == signatures.TS:
         command = ["node", "runners/signatures.mts"]
     else:
         command = RUNNERS[runner]
     result = subprocess.run([*command, *options], input=json.dumps(docs), stdout=subprocess.PIPE,
-                            encoding="utf8", check=True, timeout=120)
+                            encoding="utf8", check=True, timeout=300)
     output = json.loads(result.stdout)
     if output.keys() != docs.keys():
         raise ValueError(f"Incomplete response from {runner}")
@@ -224,12 +226,13 @@ def main():
         binary(positives, check)
     skipped = []
     signature_paths = {}
+    peers = {}
     providers = {}
     if args.suite in ("all", "signatures", "composite"):
         atomic_only = args.suite == "composite"
-        skipped, providers = signatures.exercise(run, check, xsd, content, args.export, args.require_pq,
-                                                 extended, atomic_only)
-        signature_paths = signatures.coverage(checks, extended, not skipped, providers, atomic_only)
+        skipped, providers, peers = signatures.exercise(run, check, xsd, content, args.export,
+                                                        args.require_pq, extended, atomic_only)
+        signature_paths = signatures.coverage(checks, peers)
         if providers:
             print("Composite .NET providers:", dict(Counter(chain.from_iterable(providers.values()))))
             print("Composite paths:", sum(signature_paths[p]["passed"] for p in providers), "/",
@@ -255,7 +258,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  signaturePaths=signature_paths, compositeProviders=providers,
+                  signaturePaths=signature_paths, signaturePeers=peers, compositeProviders=providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return int(bool(failed or (args.strict and known)))

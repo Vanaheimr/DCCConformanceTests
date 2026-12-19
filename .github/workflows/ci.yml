@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  DCC_DEPENDENCIES: DCC.NET DCC.TS MetrologicalCBOR.NET dcc-js dcclib xsd-dcc
+  DCC_DEPENDENCIES: DCC.NET DCC.TS COSE.NET MetrologicalCBOR.NET dcc-js dcclib xsd-dcc
 
 jobs:
   sources:
@@ -46,7 +46,7 @@ jobs:
           }
           retry git submodule update --init --checkout --jobs 3
           if [[ "$NIGHTLY" == true ]]; then
-            retry git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS \
+            retry git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS libs/COSE.NET \
               libs/MetrologicalCBOR.NET libs/dcc-js libs/dcclib
           fi
           git submodule status
@@ -128,11 +128,17 @@ jobs:
       - name: Check XML, signatures, Schematron and metrology
         run: |
           python conformance.py --export ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
+      - name: Exchange signed DCCs with Chromium, Firefox and WebKit
+        if: runner.os == 'Windows'
+        run: |
+          node runners/node_modules/playwright/cli.js install chromium firefox webkit
+          node runners/browser.mjs
       - name: Summarize checks
         if: always() && hashFiles('results/report.json') != ''
         run: |
           python - <<'PY'
           import json, os
+          from pathlib import Path
           report = json.load(open("results/report.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
@@ -148,6 +154,12 @@ jobs:
                   providers = report["compositeProviders"].get(profile)
                   provider = "" if providers is None else ", ".join(providers) or "unavailable"
                   print(f"| {profile} | {paths['passed']} / {paths['expected']} | {provider} |", file=out)
+              browser = Path("results/browser.json")
+              if browser.exists():
+                  print("\n| Browser | RFC vectors | XML profiles with Node | XML profiles with .NET |", file=out)
+                  print("| --- | ---: | ---: | ---: |", file=out)
+                  for engine, row in json.loads(browser.read_text()).items():
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} | {len(row['node'])} | {len(row['dotnet'])} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

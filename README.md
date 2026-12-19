@@ -12,12 +12,16 @@ release requires updating the schema pin, version guard and fixtures together.
 
 | Implementation | Role |
 | --- | --- |
-| [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate XML, parse and serialize the certificate model |
-| [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate XML, parse and serialize the certificate model |
+| [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify XML |
+| [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify XML in Node and browsers |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and every serialized document against the PTB XSD using lxml |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Read and write valid certificates in both directions with the two Vanaheimr libraries |
 
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
+[COSE.NET](libs/COSE.NET) is checked out for cross-library comparisons. Its revision
+appears in the report. It does not contribute to the DCC verdicts. See the
+[crypto API comparison and recommendations](CRYPTO.md).
+
 The suite compares both bundled DCC schemas with the independent PTB checkout and
 checks that the bundled D-SI and XMLDSig schemas agree across libraries. Validation
 uses local imports. No certificate is sent to a service.
@@ -57,9 +61,10 @@ under the schema's `xs:all` rule.
 ECDSA and ML-DSA. For Ed25519 and Ed448 a [fixture adapter](runners/net/EdFixtures.cs)
 uses Bouncy Castle for EdDSA and .NET for exclusive canonicalization.
 For these dual signatures the adapter checks the EdDSA component and the
-native DCC.NET verifier checks the ML-DSA component. The pinned
-DCC.TS library models signature elements but has no signing API. Its
-[TypeScript test adapter](runners/signatures.mts) uses the DCC.TS certificate
+native DCC.NET verifier checks the ML-DSA component.
+[DCC.TS](runners/dcc-signatures.mjs) exercises the public XMLDSig API and
+the optional `@vanaheimr/dcc/crypto` entry point. The separate
+[DCC.TS+Node adapter](runners/signatures.mts) uses the DCC.TS certificate
 model and validator, xml-crypto for exclusive canonicalization and
 [Node crypto](https://nodejs.org/api/crypto.html) for signing and verification.
 
@@ -72,15 +77,18 @@ model and validator, xml-crypto for exclusive canonicalization and
 | Classical | Ed448 | SHA-512 |
 | Post-quantum | ML-DSA-44 | SHA-256 |
 | Post-quantum | ML-DSA-65 or ML-DSA-87 | SHA-512 |
+| Classical | RSA-3072 with PKCS#1 v1.5 or PSS | SHA-256 in CI, also SHA-384 and SHA-512 in Nightly |
+| Post-quantum | SLH-DSA SHA2-128f in CI, all twelve SHA2 and SHAKE variants in Nightly | SHA-512 |
 
-CI runs the eight profiles above, dual P-256 with ML-DSA-65 and four
+CI runs eleven single profiles, dual P-256 with ML-DSA-65 and four
 [atomic composites](#atomic-composite-ml-dsa).
+The two TypeScript paths exchange all six RSA profiles. DCC.NET joins
+for RSA-SHA256 and, where the runtime supports SLH-DSA, for SLH-DSA.
 Nightly pairs **each of the five classical algorithms with each of the
-three ML-DSA variants**. For each of these 15 pairs, each implementation
-produces both signatures itself and both implementations also co-sign the
-same certificate in both orders. The first signer contributes the classical
-signature and the second contributes ML-DSA. Both readers check all four
-outputs. The report lists these eight paths per pair under `signaturePaths`.
+three ML-DSA variants**. For each of these 15 pairs the three writers
+produce one document each, plus six documents signed by ordered pairs of
+different writers. The first signs with the classical key and the second
+adds ML-DSA. Three readers check all nine outputs for 27 paths per pair.
 
 The EdDSA methods use the pure [RFC 9231 identifiers](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.12).
 The reference digest applies to the XML payload. The adapter signs canonical
@@ -100,6 +108,16 @@ and policies requiring post-quantum or hybrid protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
 `results/signatures/`. The suite does not establish X.509 chain trust.
 
+### Browser interoperability
+
+The Windows CI job runs [Playwright](runners/browser.mjs) in Chromium,
+Firefox and WebKit. Each engine verifies all 18 RFC reference vectors,
+reads signed documents from .NET or the Node adapter and signs fresh XML.
+The browser rejects wrong keys and changed measurements. Node and each
+selected .NET peer verify the browser output. Browser runs sample the
+128f variants of SLH-DSA and include every other selected XML profile.
+The engine versions and successful exchanges are in `results/browser.json`.
+
 ### Atomic Composite ML-DSA
 
 The [composite suite](composite.py) checks one XMLDSig `Signature`, one
@@ -115,17 +133,17 @@ The XML binding is specific to this interoperability profile.
 | 65 | ECDSA P-256 and P-384 | RSA-3072 and RSA-4096 with both paddings, Brainpool P256r1, Ed25519 |
 | 87 | ECDSA P-384 | ECDSA P-521, Brainpool P384r1, Ed448, RSA-3072 and RSA-4096 PSS |
 
-CI pairs [DCC.TS+Node](runners/composite.mts) with one available .NET
-provider per profile. Nightly (`--extended`) runs every available writer
+CI pairs DCC.TS and [DCC.TS+Node](runners/composite.mts) with one available .NET
+provider per profile for 36 paths. Nightly (`--extended`) runs every available writer
 against every available reader, including self-verification. Each reader
 checks hybrid and post-quantum policies, changed measurements, wrong keys
 and corrupt or missing signature components.
 
 | Nightly participants per profile | Intact XML paths |
 | --- | ---: |
-| DCC.TS+Node and DCC.NET-Portable (no platform ML-DSA) | 4 |
-| DCC.TS+Node, DCC.NET-Portable and DCC.NET-Adapter | 9 |
-| All three plus DCC.NET with built-in CompositeMLDsa | 16 |
+| DCC.TS, DCC.TS+Node and DCC.NET-Portable (no platform ML-DSA) | 9 |
+| Those three plus DCC.NET-Adapter | 16 |
+| All four plus DCC.NET with built-in CompositeMLDsa | 25 |
 
 The report lists the selected .NET providers in `compositeProviders` as an
 array per XML profile.
@@ -141,8 +159,17 @@ array per XML profile.
   Nightly runs it on all 18 profiles, including those supported by `dotnet`.
 
 Provider selection precedes signing. Failures never trigger a fallback.
-With .NET ML-DSA available, Nightly expects 162 paths plus seven per profile
-supported by `dotnet`. Four supported profiles give 190 paths and 13 give 253.
+With .NET ML-DSA available, Nightly expects 288 paths plus nine per profile
+supported by `dotnet`. Four supported profiles give 324 paths and 13 give 405.
+
+Before signing, each DCC.NET composite writer exports and imports its
+ephemeral private key in RFC 10073 raw format, then returns it to the
+original provider through encrypted PKCS#8. The intermediate provider is
+the other DCC.NET implementation where available. Each
+`private-key-roundtrip` check compares the algorithm and public SPKI.
+Readers verify the resulting XML against the original public key.
+DCC.TS also signs with an encrypted PKCS#8 reimport after comparing SPKIs.
+Private key bytes and passwords stay inside each runner.
 
 Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
 from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)
@@ -203,6 +230,8 @@ python conformance.py --extended
 python conformance.py --case beyond-js-integer --export
 python conformance.py --suite signatures --require-pq --export
 python conformance.py --suite signatures --extended --require-pq --export
+node runners/node_modules/playwright/cli.js install chromium firefox webkit
+node runners/browser.mjs
 python conformance.py --suite composite --extended --require-pq --export
 python conformance.py --suite schematron
 python conformance.py --suite metrology
@@ -231,7 +260,7 @@ this gap fatal and require `dotnet` for the four core composite profiles.
   for pushes and pull requests to `master`.
   The Linux job uses `--require-pq`.
 - [Nightly](.github/workflows/nightly.yml) runs at 03:37 UTC on both platforms.
-  It updates the five implementation and dependency checkouts to their remote
+  It updates the six implementation and dependency checkouts to their remote
   default branches for that run, keeps the PTB XSD pinned and adds the full
   structural mutation matrix, 32 decimal scale cases and the full composite
   provider matrix. Both Nightly jobs use `--require-pq`.

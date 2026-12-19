@@ -8,11 +8,16 @@ import composite
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
+LIBRARY = "DCC.TS"
+SIGNERS = (NET, TS, LIBRARY)
 PORTABLE = "DCC.NET-Portable"
 ADAPTER = "DCC.NET-Adapter"
 PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
 CLASSICAL = {"p256": 64, "p384": 96, "p521": 132, "ed25519": 64, "ed448": 114}
 POST_QUANTUM = ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87")
+RSA = ("rsa-sha256", "sha256-rsa-MGF1", "rsa-sha384", "rsa-sha512", "sha384-rsa-MGF1", "sha512-rsa-MGF1")
+SLH = tuple(f"slh-dsa-{h}-{bits}{mode}" for h in ("sha2", "shake")
+            for bits in (128, 192, 256) for mode in ("f", "s"))
 ALL = "RequireAllPresentValid"
 PQ = "RequirePostQuantum"
 HYBRID = "RequireHybrid"
@@ -32,22 +37,34 @@ def select_providers(capabilities, extended):
     return selected
 
 
-def participants(profile, dotnet_pq, providers):
+def standalone(extended):
+    return (*CLASSICAL, *POST_QUANTUM, *(RSA if extended else RSA[:2]), *(SLH if extended else SLH[:1]))
+
+
+def participants(profile, dotnet_pq, providers, dotnet_slh=True):
     if profile in composite.REGISTRY:
-        return (TS, *(PROVIDERS[name] for name in providers[profile]))
-    return (NET, TS) if dotnet_pq or profile in CLASSICAL else (TS,)
+        return (TS, LIBRARY, *(PROVIDERS[name] for name in providers[profile]))
+    if profile in RSA:
+        return SIGNERS if profile == "rsa-sha256" else (TS, LIBRARY)
+    if profile in SLH:
+        return SIGNERS if dotnet_slh else (TS, LIBRARY)
+    return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY)
 
 
-def coverage(checks, extended, dotnet_pq, providers, atomic_only=False):
+def matrix(extended, dotnet_pq, providers, atomic_only=False, dotnet_slh=True):
+    standard = () if atomic_only else (*standalone(extended), *hybrids(extended))
+    return {p: participants(p, dotnet_pq, providers, dotnet_slh)
+            for p in (*standard, *composite.profiles(extended))}
+
+
+def coverage(checks, selected):
     """Count successful intact-document paths, including both co-signing orders."""
     passed = {c["name"] for c in checks if c["passed"]}
     counts = {}
-    standard = () if atomic_only else (*CLASSICAL, *POST_QUANTUM, *hybrids(extended))
-    for profile in (*standard, *composite.profiles(extended)):
-        peers = participants(profile, dotnet_pq, providers)
+    for profile, peers in selected.items():
         writers = peers
-        if "+" in profile and dotnet_pq:
-            writers += (f"{NET}-then-{TS}", f"{TS}-then-{NET}")
+        if "+" in profile:
+            writers += tuple(f"{a}-then-{b}" for a in peers for b in peers if a != b)
         paths = {f"signatures/{writer}/{profile}/intact/{reader}"
                  for writer in writers for reader in peers}
         counts[profile] = {"passed": len(paths & passed), "expected": len(paths)}
@@ -58,7 +75,7 @@ def variants(profile, signed, other):
     """Emit the expected policy decision for each independent change."""
     xml, keys = signed["xml"], signed["keys"]
     yield "intact", xml, keys, ALL, True
-    yield "post-quantum", xml, keys, PQ, profile not in CLASSICAL
+    yield "post-quantum", xml, keys, PQ, profile not in CLASSICAL and profile not in RSA
     yield "require-hybrid", xml, keys, HYBRID, "+" in profile or profile in composite.REGISTRY
     yield "wrong-key", xml, other["keys"], ALL, False
     if xml.count(">800.00<") != 1:
@@ -84,12 +101,12 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
     original = ET.fromstring(source.encode())
     dual = () if atomic_only else hybrids(extended)
     atomic = composite.profiles(extended)
-    profiles = atomic if atomic_only else (*CLASSICAL, *POST_QUANTUM, *dual, *atomic)
     first = {f"first:{pair.split('+')[0]}" for pair in dual}
     capabilities = run(NET, dict.fromkeys(composite.REGISTRY, ""), "--providers")
     selected = select_providers(capabilities, extended)
     providers = {profile: selected[profile] for profile in atomic}
     unsupported = not capabilities[atomic[0]]["adapter"]
+    dotnet_slh = capabilities[atomic[0]]["slh"]
     if unsupported:
         print("SKIP .NET ML-DSA unavailable. Running Node and portable composite tests.")
         if require_pq:
@@ -100,6 +117,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         for profile in atomic:
             check(f"signatures/{profile}/portable", "portable" in providers[profile], providers[profile])
     composite.reference_checks(run, check, TS, vectors, composite.REGISTRY)
+    composite.reference_checks(run, check, LIBRARY, vectors, composite.REGISTRY)
     for name, reader in PROVIDERS.items():
         available = [p for p in selected if name in selected[p]]
         composite.reference_checks(run, check, reader, vectors, available)
@@ -107,11 +125,11 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         for profile in composite.CORE:
             check(f"signatures/{profile}/dotnet", "dotnet" in providers[profile], providers[profile])
 
-    peers = {p: participants(p, not unsupported, providers) for p in profiles}
+    peers = matrix(extended, not unsupported, providers, atomic_only, dotnet_slh)
     issued = {}
-    for writer in (TS, *PROVIDERS.values()):
-        inputs = {p: source for p in profiles if writer in peers[p]}
-        if writer in (NET, TS) and not unsupported:
+    for writer in (TS, LIBRARY, *PROVIDERS.values()):
+        inputs = {p: source for p in peers if writer in peers[p]}
+        if writer in SIGNERS and (writer != NET or not unsupported):
             inputs.update(dict.fromkeys(sorted(first), source))
         issued[writer] = run(writer, inputs, "--sign")
 
@@ -133,6 +151,9 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         if not count_ok:
             return
         if profile in composite.REGISTRY:
+            if writer in (NET, PORTABLE, LIBRARY):
+                check(name + "/private-key-roundtrip", signed.get("privateKeyRoundTrip") is True,
+                      "Reimported key does not match the original algorithm and public key")
             composite.envelope(check, name, profile, blocks[0], signed["keys"][0])
         classical = profile.split("+")[0]
         if classical in CLASSICAL:
@@ -157,20 +178,14 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             for reader in peers[profile]:
                 requests[reader][test] = request
 
-    fallback = (run(TS, dict.fromkeys((*POST_QUANTUM, *dual), source), "--sign")
-                if unsupported and not atomic_only else {})
     for profile, writers in peers.items():
         for writer in writers:
-            if len(writers) == 1:
-                other = {"keys": [vectors[profile]["spki"]]} if profile in vectors else fallback[profile]
-            else:
-                peer = next(w for w in writers if w != writer)
-                other = issued[peer][profile]
+            peer = next(w for w in writers if w != writer)
+            other = issued[peer][profile]
             add(writer, profile, issued[writer][profile], other)
 
-    for writer, peer in ((NET, TS), (TS, NET)):
-        if unsupported:
-            continue
+    signers = (TS, LIBRARY) if unsupported else SIGNERS
+    for writer, peer in ((a, b) for a in signers for b in signers if a != b):
         pending = {}
         for pair in dual:
             prefix = pair.split("+")[0]
@@ -189,4 +204,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
     for reader, batch in requests.items():
         for test, result in run(reader, batch, "--verify").items():
             check(f"{test}/{reader}", result.get("valid") is expected[test], result)
-    return (["DCC.NET ML-DSA and hybrid"] if unsupported else []), providers
+    skipped = ["DCC.NET ML-DSA and hybrid"] if unsupported and not atomic_only else []
+    if not dotnet_slh and not atomic_only:
+        skipped.append("DCC.NET SLH-DSA")
+    return skipped, providers, peers

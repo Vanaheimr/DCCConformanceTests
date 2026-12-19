@@ -1,5 +1,5 @@
 // Fixture adapter for the exact DCC.NET profile. No general XPath or URI resolution.
-import { createHash, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import { constants, createHash, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject, type SLHDSAKeyType } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import { ExclusiveCanonicalization } from 'xml-crypto';
@@ -12,13 +12,16 @@ const filter = 'http://www.w3.org/2002/06/xmldsig-filter2';
 const curves = { p256: 'prime256v1', p384: 'secp384r1', p521: 'secp521r1' };
 const classical = ['p256', 'p384', 'p521', 'ed25519', 'ed448'] as const;
 const pq = ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
-type Algorithm = typeof classical[number] | typeof pq[number] | Composite;
+const rsa = ['rsa-sha256', 'rsa-sha384', 'rsa-sha512', 'sha256-rsa-MGF1', 'sha384-rsa-MGF1', 'sha512-rsa-MGF1'] as const;
+type RSA = typeof rsa[number];
+type Algorithm = typeof classical[number] | typeof pq[number] | Composite | RSA | SLHDSAKeyType;
 type Request = { profile: string; xml: string; keys: string[]; policy: string };
 
 function methods(profile: string): Algorithm[] {
     if (isComposite(profile)) return [profile];
     const parts = profile.split('+');
-    if (parts.length === 1 && [...classical, ...pq].some(a => a === parts[0]) ||
+    if (/^slh-dsa-(sha2|shake)-(128|192|256)[sf]$/.test(profile)) return [profile as SLHDSAKeyType];
+    if (parts.length === 1 && [...classical, ...pq, ...rsa].some(a => a === parts[0]) ||
         parts.length === 2 && classical.some(a => a === parts[0]) && pq.some(a => a === parts[1]))
         return parts as Algorithm[];
     throw Error('Unsupported profile');
@@ -28,15 +31,25 @@ function isEC(a: Algorithm): a is keyof typeof curves {
     return Object.hasOwn(curves, a);
 }
 
+function isRSA(a: Algorithm): a is RSA { return rsa.some(id => id === a); }
+
+function rsaOptions(a: RSA, key: KeyObject) {
+    return a.endsWith('MGF1') ? { key, padding: constants.RSA_PKCS1_PSS_PADDING,
+        saltLength: constants.RSA_PSS_SALTLEN_DIGEST } : { key, padding: constants.RSA_PKCS1_PADDING };
+}
+
 function hashFor(a: Algorithm) {
+    if (isRSA(a)) return a.startsWith('rsa-') ? a.slice(4) : a.slice(0, 6);
     if (a === 'p384') return 'sha384';
     return ['p256', 'ed25519', 'ml-dsa-44'].includes(a) ? 'sha256' : 'sha512';
 }
 
 function generate(a: Exclude<Algorithm, Composite>) {
+    if (isRSA(a)) return generateKeyPairSync('rsa', { modulusLength: 3072 });
     if (isEC(a)) return generateKeyPairSync('ec', { namedCurve: curves[a] });
     if (a === 'ed25519') return generateKeyPairSync('ed25519');
     if (a === 'ed448') return generateKeyPairSync('ed448');
+    if (a === 'ml-dsa-44' || a === 'ml-dsa-65' || a === 'ml-dsa-87') return generateKeyPairSync(a);
     return generateKeyPairSync(a);
 }
 
@@ -52,6 +65,7 @@ function canonical(element: Element) {
 function signedInfo(algorithm: Algorithm, hybrid: boolean, payload: string) {
     const hash = hashFor(algorithm);
     const uri = isEC(algorithm) ? 'http://www.w3.org/2001/04/xmldsig-more#ecdsa-' + hash
+        : isRSA(algorithm) ? (algorithm.endsWith('MGF1') ? 'http://www.w3.org/2007/05/' : 'http://www.w3.org/2001/04/') + 'xmldsig-more#' + algorithm
         : algorithm.startsWith('ed') ? 'http://www.w3.org/2021/04/xmldsig-more#eddsa-' + algorithm
         : 'http://www.w3.org/2026/08/xmldsig-more#' + algorithm;
     const digestUri = hash === 'sha384' ? 'http://www.w3.org/2001/04/xmldsig-more#sha384'
@@ -88,6 +102,7 @@ function issue(profile: string, source: string) {
         } else {
             const pair = generate(algorithm);
             signature = isEC(algorithm) ? sign(hashFor(algorithm), bytes, { key: pair.privateKey, dsaEncoding: 'ieee-p1363' })
+                                        : isRSA(algorithm) ? sign(hashFor(algorithm), bytes, rsaOptions(algorithm, pair.privateKey))
                                         : sign(null, bytes, pair.privateKey);
             key = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
         }
@@ -108,7 +123,7 @@ function check({ profile, xml, keys, policy }: Request) {
     const certificate = DigitalCalibrationCertificate.parse(xml);
     if (certificate.signatures?.length !== expected.length || keys.length !== expected.length) return false;
     if (policy === 'RequireHybrid' && expected.length !== 2 && !isComposite(profile)) return false;
-    if (policy === 'RequirePostQuantum' && !expected.some(a => a.startsWith('ml-dsa-') || isComposite(a))) return false;
+    if (policy === 'RequirePostQuantum' && !expected.some(a => a.startsWith('ml-dsa-') || a.startsWith('slh-dsa-') || isComposite(a))) return false;
 
     // Preserve original whitespace for digest verification. Only direct root signatures
     // are in this fixture profile. A hybrid must contain both expected signatures.
@@ -128,6 +143,8 @@ function check({ profile, xml, keys, policy }: Request) {
         const signature = Buffer.from(values[0].textContent!, 'base64');
         if (isComposite(algorithm)) return verifyComposite(algorithm, Buffer.from(actual), keys[i], signature);
         const key = createPublicKey({ key: Buffer.from(keys[i], 'base64'), format: 'der', type: 'spki' });
+        if (isRSA(algorithm))
+            return key.asymmetricKeyType === 'rsa' && verify(hashFor(algorithm), Buffer.from(actual), rsaOptions(algorithm, key), signature);
         if (isEC(algorithm))
             return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === curves[algorithm] &&
                 verify(hashFor(algorithm), Buffer.from(actual), { key, dsaEncoding: 'ieee-p1363' }, signature);

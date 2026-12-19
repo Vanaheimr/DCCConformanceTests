@@ -16,3 +16,6 @@
 [submodule "libs/MetrologicalCBOR.NET"]
 	path = libs/MetrologicalCBOR.NET
 	url = https://github.com/Vanaheimr/MetrologicalCBOR.NET.git
+[submodule "libs/COSE.NET"]
+	path = libs/COSE.NET
+	url = https://github.com/Vanaheimr/COSE.NET.git

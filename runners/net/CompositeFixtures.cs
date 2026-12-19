@@ -33,18 +33,58 @@ internal static class CompositeFixtures
         dotnet = CompositeMLDsa.IsAlgorithmSupported(Resolve(profile)),
         portable = DCCCompositeKey.ResolveProvider(Resolve(profile), CompositeSignatureProvider.Portable)
                    == CompositeSignatureProvider.Portable,
-        adapter = MLDsa.IsSupported
+        adapter = MLDsa.IsSupported,
+        slh = SlhDsa.IsSupported
     };
 
     internal static object Sign(string profile, string xml, CompositeSignatureProvider provider)
     {
         var algorithm = Resolve(profile);
-        using var key = DCCCompositeKey.GenerateKey(algorithm, provider);
+        using var original = DCCCompositeKey.GenerateKey(algorithm, provider);
+        var spki = original.ExportSubjectPublicKeyInfo();
+        var bridge = provider == CompositeSignatureProvider.Portable && CompositeMLDsa.IsAlgorithmSupported(algorithm)
+                         ? CompositeSignatureProvider.DotNet
+                         : CompositeSignatureProvider.Portable;
+        using var key = RoundTrip(original, bridge, provider);
         if (DCCCompositeKey.GetProvider(key) != provider) throw new InvalidOperationException("Unexpected signing provider");
         var certificate = DigitalCalibrationCertificate.Parse(xml);
-        return new { xml = certificate.SignToXmlString(key), keys = new[] {
-            Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())
-        } };
+        return new {
+            xml = certificate.SignToXmlString(key),
+            keys = new[] { Convert.ToBase64String(spki) },
+            privateKeyRoundTrip = key.Algorithm == algorithm && spki.SequenceEqual(key.ExportSubjectPublicKeyInfo())
+        };
+    }
+
+    // Keep all private material inside this process. Verify the final XML against the original SPKI.
+    private static CompositeMLDsa RoundTrip(CompositeMLDsa original, CompositeSignatureProvider bridge,
+                                             CompositeSignatureProvider provider)
+    {
+        var password = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            var raw = original.ExportCompositeMLDsaPrivateKey();
+            CompositeMLDsa imported;
+            try
+            {
+                imported = DCCCompositeKey.ImportCompositeMLDsaPrivateKey(original.Algorithm, raw, bridge);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(raw);
+            }
+            using (imported)
+            {
+                if (DCCCompositeKey.GetProvider(imported) != bridge)
+                    throw new InvalidOperationException("Unexpected private key import provider");
+                var pbe = new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 1000);
+                var encrypted = imported.ExportEncryptedPkcs8PrivateKey(password, pbe);
+                return DCCCompositeKey.ImportEncryptedPkcs8PrivateKey(password, encrypted, provider);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(password);
+        }
     }
 
     private record Vector(byte[] m, byte[] ctx, byte[] spki, byte[] s, byte[] sWithContext);

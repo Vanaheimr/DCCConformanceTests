@@ -1,3 +1,4 @@
+#pragma warning disable SYSLIB5006 // SLH-DSA is experimental in .NET 11.
 using System.Security.Cryptography;
 using System.Text.Json;
 using org.GraphDefined.Vanaheimr.DCC;
@@ -26,6 +27,34 @@ internal static class SignatureTests
                          keys = new[] { Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) } };
         }
         var certificate = DigitalCalibrationCertificate.Parse(xml);
+        if (profile == "rsa-sha256")
+        {
+            using var rsaKey = RSA.Create(3072);
+            return new { xml = certificate.SignToXmlString(rsaKey),
+                         keys = new[] { Convert.ToBase64String(rsaKey.ExportSubjectPublicKeyInfo()) } };
+        }
+        if (profile.StartsWith("slh-dsa-"))
+        {
+            var algorithm = profile switch
+            {
+                "slh-dsa-sha2-128s" => SlhDsaAlgorithm.SlhDsaSha2_128s,
+                "slh-dsa-sha2-128f" => SlhDsaAlgorithm.SlhDsaSha2_128f,
+                "slh-dsa-sha2-192s" => SlhDsaAlgorithm.SlhDsaSha2_192s,
+                "slh-dsa-sha2-192f" => SlhDsaAlgorithm.SlhDsaSha2_192f,
+                "slh-dsa-sha2-256s" => SlhDsaAlgorithm.SlhDsaSha2_256s,
+                "slh-dsa-sha2-256f" => SlhDsaAlgorithm.SlhDsaSha2_256f,
+                "slh-dsa-shake-128s" => SlhDsaAlgorithm.SlhDsaShake128s,
+                "slh-dsa-shake-128f" => SlhDsaAlgorithm.SlhDsaShake128f,
+                "slh-dsa-shake-192s" => SlhDsaAlgorithm.SlhDsaShake192s,
+                "slh-dsa-shake-192f" => SlhDsaAlgorithm.SlhDsaShake192f,
+                "slh-dsa-shake-256s" => SlhDsaAlgorithm.SlhDsaShake256s,
+                "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
+                _ => throw new ArgumentException(profile)
+            };
+            using var slhKey = SlhDsa.GenerateKey(algorithm);
+            return new { xml = certificate.SignToXmlString(slhKey),
+                         keys = new[] { Convert.ToBase64String(slhKey.ExportSubjectPublicKeyInfo()) } };
+        }
         var firstOnly = profile.StartsWith("first:");
         var parts = (firstOnly ? profile[6..] : profile).Split('+');
         if (parts[0].StartsWith("ml-dsa-"))
@@ -81,6 +110,16 @@ internal static class SignatureTests
 
         using var ec = ECDsa.Create();
         var trusted = new List<DCCVerificationKey>();
+        using var rsa = parts[0] == "rsa-sha256" ? RSA.Create() : null;
+        if (rsa != null)
+        {
+            rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(request.keys[0]), out _);
+            trusted.Add(DCCVerificationKey.FromRSA(rsa));
+        }
+        using var slh = parts[0].StartsWith("slh-dsa-") ?
+            SlhDsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(request.keys[0])) : null;
+        if (slh != null)
+            trusted.Add(DCCVerificationKey.FromSlhDsa(slh));
         if (parts[0].StartsWith('p'))
         {
             ec.ImportSubjectPublicKeyInfo(Convert.FromBase64String(request.keys[0]), out _);
