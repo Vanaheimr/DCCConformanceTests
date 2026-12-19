@@ -1,4 +1,4 @@
-# Digital Calibration Certificate conformance tests
+# Digital Calibration Certificate Conformance Tests
 
 [![CI](https://github.com/Vanaheimr/DCCConformanceTests/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/DCCConformanceTests/actions/workflows/ci.yml)
 [![Nightly](https://github.com/Vanaheimr/DCCConformanceTests/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/DCCConformanceTests/actions/workflows/nightly.yml)
