@@ -1,4 +1,5 @@
 """Interoperate on intact signed XML. Only public SPKI bytes cross process boundaries."""
+import base64
 import json
 from pathlib import Path
 
@@ -6,18 +7,40 @@ from lxml import etree as ET
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
-PROFILES = ("p256", "ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "hybrid")
+CLASSICAL = {"p256": 64, "p384": 96, "p521": 132, "ed25519": 64, "ed448": 114}
+POST_QUANTUM = ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87")
 ALL = "RequireAllPresentValid"
 PQ = "RequirePostQuantum"
 HYBRID = "RequireHybrid"
+
+
+def hybrids(extended):
+    if not extended:
+        return ("p256+ml-dsa-65",)
+    return tuple(f"{classic}+{pq}" for classic in CLASSICAL for pq in POST_QUANTUM)
+
+
+def coverage(checks, extended, native_pq):
+    """Count successful intact-document paths, including both co-signing orders."""
+    passed = {c["name"] for c in checks if c["passed"]}
+    counts = {}
+    for profile in (*CLASSICAL, *POST_QUANTUM, *hybrids(extended)):
+        peers = (NET, TS) if native_pq or profile in CLASSICAL else (TS,)
+        writers = peers
+        if "+" in profile and native_pq:
+            writers += (f"{NET}-then-{TS}", f"{TS}-then-{NET}")
+        paths = {f"signatures/{writer}/{profile}/intact/{reader}"
+                 for writer in writers for reader in peers}
+        counts[profile] = {"passed": len(paths & passed), "expected": len(paths)}
+    return counts
 
 
 def variants(profile, signed, other):
     """Emit the expected policy decision for each independent change."""
     xml, keys = signed["xml"], signed["keys"]
     yield "intact", xml, keys, ALL, True
-    yield "post-quantum", xml, keys, PQ, profile != "p256"
-    yield "require-hybrid", xml, keys, HYBRID, profile == "hybrid"
+    yield "post-quantum", xml, keys, PQ, profile not in CLASSICAL
+    yield "require-hybrid", xml, keys, HYBRID, "+" in profile
     yield "wrong-key", xml, other["keys"], ALL, False
     if xml.count(">800.00<") != 1:
         raise ValueError("Signature fixture must contain one voltage reading")
@@ -29,19 +52,22 @@ def variants(profile, signed, other):
         value = block.find(DS + "SignatureValue")
         value.text = ("A" if value.text[0] != "A" else "B") + value.text[1:]
         yield f"changed-signature-{i}", ET.tostring(doc, encoding="unicode"), keys, ALL, False
-        if profile == "hybrid":
+        if "+" in profile:
             doc.remove(block)
             yield f"missing-part-{i}", ET.tostring(doc, encoding="unicode"), keys, HYBRID, False
 
 
-def exercise(run, check, xsd, content, export, require_pq):
+def exercise(run, check, xsd, content, export, require_pq, extended=False):
     source = Path("vectors/certificate.xml").read_text("utf8")
     original = ET.fromstring(source.encode())
-    issued = {writer: run(writer, dict.fromkeys((*PROFILES, "first"), source), "--sign")
+    dual = hybrids(extended)
+    profiles = (*CLASSICAL, *POST_QUANTUM, *dual)
+    first = {f"first:{pair.split('+')[0]}" for pair in dual}
+    issued = {writer: run(writer, dict.fromkeys((*profiles, *sorted(first)), source), "--sign")
               for writer in (NET, TS)}
     unsupported = issued[NET]["ml-dsa-44"].get("unsupported", False)
     if unsupported:
-        print("SKIP .NET ML-DSA provider unavailable. Running Node PQ tests and cross-platform ECDSA.")
+        print("SKIP .NET ML-DSA provider unavailable. Running Node PQ tests and all classical profiles.")
         if require_pq:
             check("signatures/provider", False, "MLDsa.IsSupported is false")
 
@@ -58,7 +84,14 @@ def exercise(run, check, xsd, content, export, require_pq):
         verdict = xsd.validate_tree(doc)
         check(name + "/xsd", verdict.is_valid, verdict.errors)
         blocks = doc.findall(DS + "Signature")
-        check(name + "/count", len(blocks) == len(signed["keys"]) == (2 if profile == "hybrid" else 1))
+        count_ok = len(blocks) == len(signed["keys"]) == len(profile.split("+"))
+        check(name + "/count", count_ok, "Unexpected number of signatures or keys")
+        if not count_ok:
+            return
+        classical = profile.split("+")[0]
+        if classical in CLASSICAL:
+            size = len(base64.b64decode(blocks[0].findtext(DS + "SignatureValue"), validate=True))
+            check(name + "/signature-length", size == CLASSICAL[classical], size)
         for block in blocks:
             doc.remove(block)
         check(name + "/payload", content(doc) == content(original))
@@ -76,29 +109,36 @@ def exercise(run, check, xsd, content, export, require_pq):
             expected[test] = valid
             request = json.dumps(dict(xml=text, profile=profile, keys=keys, policy=policy))
             for reader in requests:
-                if reader == NET and unsupported and profile != "p256":
+                if reader == NET and unsupported and profile not in CLASSICAL:
                     continue
                 requests[reader][test] = request
 
     for writer, peer in ((NET, TS), (TS, NET)):
-        for profile in PROFILES:
-            if unsupported and profile != "p256":
+        fallback = run(TS, dict.fromkeys((*POST_QUANTUM, *dual), source), "--sign") if unsupported and writer == TS else {}
+        for profile in profiles:
+            if unsupported and profile not in CLASSICAL:
                 if writer == NET:
                     continue
-                other = run(TS, {profile: source}, "--sign")[profile]
+                other = fallback[profile]
             else:
                 other = issued[peer][profile]
             add(writer, profile, issued[writer][profile], other)
         if unsupported:
             continue
-        first = issued[writer]["first"]
-        if "xml" not in first:
-            check(f"signatures/{writer}/first", False, first)
-            continue
-        second = run(peer, {"append": first["xml"]}, "--sign")["append"]
-        if "keys" in second:
-            second["keys"] = first["keys"] + second["keys"]
-        add(f"{writer}-then-{peer}", "hybrid", second, issued[peer]["hybrid"])
+        pending = {}
+        for pair in dual:
+            prefix = pair.split("+")[0]
+            initial = issued[writer][f"first:{prefix}"]
+            if "xml" not in initial:
+                check(f"signatures/{writer}/first/{pair}", False, initial)
+                continue
+            pending[f"append:{pair}"] = initial["xml"]
+        for name, second in run(peer, pending, "--sign").items():
+            pair = name.removeprefix("append:")
+            initial = issued[writer]["first:" + pair.split("+")[0]]
+            if "keys" in second:
+                second["keys"] = initial["keys"] + second["keys"]
+            add(f"{writer}-then-{peer}", pair, second, issued[peer][pair])
 
     for reader, batch in requests.items():
         for test, result in run(reader, batch, "--verify").items():

@@ -6,11 +6,29 @@ from itertools import chain
 
 from lxml import etree as ET
 
+import signatures
 from conformance import content, known_city_loss, projection, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
 
 
 class SuiteTests(unittest.TestCase):
+    def test_signature_profiles(self):
+        classics = {"p256", "p384", "p521", "ed25519", "ed448"}
+        pq = {"ml-dsa-44", "ml-dsa-65", "ml-dsa-87"}
+        self.assertEqual(set(signatures.CLASSICAL), classics)
+        self.assertEqual(signatures.hybrids(False), ("p256+ml-dsa-65",))
+        pairs = signatures.hybrids(True)
+        self.assertEqual(len(pairs), 15)
+        self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics for b in pq})
+        paths = signatures.coverage([], extended=True, native_pq=True)
+        for profile in classics | pq | set(pairs):
+            self.assertEqual(paths[profile], {"passed": 0, "expected": 8 if "+" in profile else 4})
+
+    def test_missing_pq_provider_keeps_classical_interop(self):
+        paths = signatures.coverage([], extended=True, native_pq=False)
+        for profile, counts in paths.items():
+            self.assertEqual(counts["expected"], 1 if "ml-dsa" in profile else 4)
+
     @classmethod
     def setUpClass(cls):
         cls.docs = {k: doc for k, doc, _ in shared()}

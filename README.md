@@ -53,7 +53,11 @@ under the schema's `xs:all` rule.
 ## XML signatures
 
 [Signature tests](signatures.py) exchange signed certificates in both directions.
-[DCC.NET](runners/net/SignatureTests.cs) uses its native XMLDSig API. The pinned
+[DCC.NET](runners/net/SignatureTests.cs) uses its native XMLDSig API for
+ECDSA and ML-DSA. For Ed25519 and Ed448 a [fixture adapter](runners/net/EdFixtures.cs)
+uses Bouncy Castle for EdDSA and .NET for exclusive canonicalization.
+For these dual signatures the adapter checks the EdDSA component and the
+native DCC.NET verifier checks the ML-DSA component. The pinned
 DCC.TS library models signature elements but has no signing API. Its
 [TypeScript test adapter](runners/signatures.mts) uses the DCC.TS certificate
 model and validator, xml-crypto for exclusive canonicalization and
@@ -62,12 +66,27 @@ model and validator, xml-crypto for exclusive canonicalization and
 | Profile | Signature | Reference digest |
 | --- | --- | --- |
 | Classical | ECDSA P-256, SHA-256, IEEE P1363 | SHA-256 |
+| Classical | ECDSA P-384, SHA-384, IEEE P1363 | SHA-384 |
+| Classical | ECDSA P-521, SHA-512, IEEE P1363 | SHA-512 |
+| Classical | Ed25519 | SHA-256 |
+| Classical | Ed448 | SHA-512 |
 | Post-quantum | ML-DSA-44 | SHA-256 |
 | Post-quantum | ML-DSA-65 or ML-DSA-87 | SHA-512 |
-| Dual hybrid | ECDSA P-256 and ML-DSA-65 as two signatures | SHA-256 and SHA-512 |
 
-Both sides also co-sign the same certificate in both orders. The first
-signer contributes ECDSA, the second ML-DSA-65. The hybrid fixture uses
+CI runs all eight single-signature profiles plus P-256 with ML-DSA-65.
+Nightly pairs **each of the five classical algorithms with each of the
+three ML-DSA variants**. For each of these 15 pairs, each implementation
+produces both signatures itself and both implementations also co-sign the
+same certificate in both orders. The first signer contributes the classical
+signature and the second contributes ML-DSA. Both readers check all four
+outputs. The report lists these eight paths per pair under `signaturePaths`.
+
+The EdDSA methods use the pure [RFC 9231 identifiers](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.12).
+The reference digest applies to the XML payload. The adapter signs canonical
+SignedInfo directly with EdDSA. The suite also checks the decoded classical
+signature lengths of 64, 96, 132, 64 and 114 bytes in table order.
+
+The hybrid fixture uses
 XPath Filter 2.0 with `subtract /*/ds:Signature`. The adapter accepts only
 the fixture's exact SignedInfo structure. Its algorithm URIs follow the
 pinned DCC.NET implementation. This is an interop test for that profile,
@@ -132,6 +151,7 @@ python conformance.py
 python conformance.py --extended
 python conformance.py --case beyond-js-integer --export
 python conformance.py --suite signatures --require-pq --export
+python conformance.py --suite signatures --extended --require-pq --export
 python conformance.py --suite schematron
 python conformance.py --suite metrology
 python conformance.py --extended --strict
@@ -149,7 +169,7 @@ to write selected XML files under `results/inputs/`.
 The default run includes all suites. Use `--suite xml` for the XML and
 CBOR matrix alone. On hosts without native .NET ML-DSA support the report
 lists the skipped .NET PQ group. Node still exercises all profiles and
-ECDSA runs in both directions. Use `--require-pq` to make this gap fatal.
+all five classical methods run in both directions. Use `--require-pq` to make this gap fatal.
 
 ## GitHub Actions
 

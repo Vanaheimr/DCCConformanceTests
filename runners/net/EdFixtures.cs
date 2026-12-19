@@ -1,0 +1,122 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.Xml;
+using System.Xml;
+using System.Xml.Linq;
+using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
+using org.GraphDefined.Vanaheimr.DCC;
+
+// Only for the fixed XMLDSig fixtures. DCC.NET has no standalone EdDSA API.
+internal static class EdFixtures
+{
+    private static readonly XNamespace Ds = "http://www.w3.org/2000/09/xmldsig#";
+    private static readonly XNamespace Filter = "http://www.w3.org/2002/06/xmldsig-filter2";
+    private static readonly XNamespace Ds11 = "http://www.w3.org/2009/xmldsig11#";
+    private const string Exc = SignedXml.XmlDsigExcC14NTransformUrl;
+
+    private static byte[] Canonical(XElement element)
+    {
+        var doc = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
+        using var reader = element.CreateReader();
+        doc.Load(reader);
+        var transform = new XmlDsigExcC14NTransform();
+        transform.LoadInput(doc);
+        using var stream = (Stream)transform.GetOutput(typeof(Stream));
+        using var output = new MemoryStream();
+        stream.CopyTo(output);
+        return output.ToArray();
+    }
+
+    private static XElement Info(XElement payload, string algorithm, bool dual)
+    {
+        var hash = algorithm == "ed25519" ? "sha256" : "sha512";
+        var data = Canonical(payload);
+        var digest = hash == "sha256" ? SHA256.HashData(data) : SHA512.HashData(data);
+        var transform = dual
+            ? new XElement(Ds + "Transform", new XAttribute("Algorithm", Filter.NamespaceName),
+                new XElement(Filter + "XPath", new XAttribute(XNamespace.Xmlns + "dsig-xpath", Filter),
+                    new XAttribute(XNamespace.Xmlns + "ds", Ds), new XAttribute("Filter", "subtract"), "/*/ds:Signature"))
+            : new XElement(Ds + "Transform", new XAttribute("Algorithm", SignedXml.XmlDsigEnvelopedSignatureTransformUrl));
+        return new XElement(Ds + "SignedInfo", new XAttribute("xmlns", Ds.NamespaceName),
+            new XElement(Ds + "CanonicalizationMethod", new XAttribute("Algorithm", Exc)),
+            new XElement(Ds + "SignatureMethod", new XAttribute("Algorithm",
+                "http://www.w3.org/2021/04/xmldsig-more#eddsa-" + algorithm)),
+            new XElement(Ds + "Reference", new XAttribute("URI", ""),
+                new XElement(Ds + "Transforms", transform,
+                    new XElement(Ds + "Transform", new XAttribute("Algorithm", Exc))),
+                new XElement(Ds + "DigestMethod", new XAttribute("Algorithm", "http://www.w3.org/2001/04/xmlenc#" + hash)),
+                new XElement(Ds + "DigestValue", Convert.ToBase64String(digest))));
+    }
+
+    private static ISigner Signer(string algorithm) =>
+        algorithm == "ed25519" ? new Ed25519Signer() : new Ed448Signer(Array.Empty<byte>());
+
+    internal static (string Xml, string PublicKey) Sign(DigitalCalibrationCertificate certificate,
+                                                       string algorithm, bool dual)
+    {
+        var random = new SecureRandom();
+        AsymmetricCipherKeyPair pair;
+        if (algorithm == "ed25519")
+        {
+            var key = new Ed25519PrivateKeyParameters(random);
+            pair = new(key.GeneratePublicKey(), key);
+        }
+        else
+        {
+            var key = new Ed448PrivateKeyParameters(random);
+            pair = new(key.GeneratePublicKey(), key);
+        }
+        var root = certificate.ToXDocument().Root!;
+        var info = Info(root, algorithm, dual);
+        var signer = Signer(algorithm);
+        signer.Init(true, pair.Private);
+        var bytes = Canonical(info);
+        signer.BlockUpdate(bytes, 0, bytes.Length);
+        var spki = Convert.ToBase64String(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pair.Public).GetEncoded());
+        root.Add(new XElement(Ds + "Signature", info,
+            new XElement(Ds + "SignatureValue", Convert.ToBase64String(signer.GenerateSignature())),
+            new XElement(Ds + "KeyInfo", new XElement(Ds11 + "DEREncodedKeyValue",
+                new XAttribute(XNamespace.Xmlns + "dsig11", Ds11), spki))));
+        return (root.ToString(SaveOptions.DisableFormatting), spki);
+    }
+
+    internal static bool Verify(string xml, string[] parts, string[] keys, DCCSignaturePolicy policy)
+    {
+        var dual = parts.Length == 2;
+        if (!dual && policy != DCCSignaturePolicy.RequireAllPresentValid) return false;
+        using var reader = XmlReader.Create(new StringReader(xml),
+            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        if (!DCCSchema.Validate(document).IsValid) return false;
+        var root = document.Root!;
+        var blocks = root.Elements(Ds + "Signature").ToArray();
+        if (blocks.Length != parts.Length || root.Descendants(Ds + "Signature").Count() != parts.Length)
+            return false;
+
+        var info = blocks[0].Element(Ds + "SignedInfo")!;
+        var signature = Convert.FromBase64String(blocks[0].Element(Ds + "SignatureValue")!.Value);
+        if (dual && info.Descendants(Filter + "XPath").SingleOrDefault()?.GetNamespaceOfPrefix("ds") != Ds)
+            return false;
+        var actual = Canonical(info);
+        blocks[0].Remove();
+        // Filter 2 subtracts every root signature. Check the remaining ML-DSA
+        // signature with the native DCC.NET verifier and its own trusted key.
+        if (dual)
+        {
+            using var pq = MLDsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(keys[1]));
+            var result = DCCXmlSignature.Verify(root.ToString(SaveOptions.DisableFormatting), pq,
+                validateSchema: true, policy: DCCSignaturePolicy.RequirePostQuantum);
+            if (!result.AllValid || result.Signatures.Single().AlgorithmUri !=
+                "http://www.w3.org/2026/08/xmldsig-more#" + parts[1]) return false;
+            blocks[1].Remove();
+        }
+        if (!actual.SequenceEqual(Canonical(Info(root, parts[0], dual)))) return false;
+        var verifier = Signer(parts[0]);
+        verifier.Init(false, PublicKeyFactory.CreateKey(Convert.FromBase64String(keys[0])));
+        verifier.BlockUpdate(actual, 0, actual.Length);
+        return verifier.VerifySignature(signature);
+    }
+}

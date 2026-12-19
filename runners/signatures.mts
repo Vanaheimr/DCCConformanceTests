@@ -8,15 +8,34 @@ import { DCCSchema, DigitalCalibrationCertificate } from '../libs/DCC.TS/dist/in
 const ds = 'http://www.w3.org/2000/09/xmldsig#';
 const exc = 'http://www.w3.org/2001/10/xml-exc-c14n#';
 const filter = 'http://www.w3.org/2002/06/xmldsig-filter2';
-const algorithms = ['p256', 'ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
-type Algorithm = typeof algorithms[number];
-type Profile = Algorithm | 'hybrid';
-type Request = { profile: Profile; xml: string; keys: string[]; policy: string };
+const curves = { p256: 'prime256v1', p384: 'secp384r1', p521: 'secp521r1' };
+const classical = ['p256', 'p384', 'p521', 'ed25519', 'ed448'] as const;
+const pq = ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
+type Algorithm = typeof classical[number] | typeof pq[number];
+type Request = { profile: string; xml: string; keys: string[]; policy: string };
 
-function methods(profile: Profile): Algorithm[] {
-    if (profile === 'hybrid') return ['p256', 'ml-dsa-65'];
-    if (!algorithms.includes(profile)) throw Error('Unsupported profile');
-    return [profile];
+function methods(profile: string): Algorithm[] {
+    const parts = profile.split('+');
+    if (parts.length === 1 && [...classical, ...pq].some(a => a === parts[0]) ||
+        parts.length === 2 && classical.some(a => a === parts[0]) && pq.some(a => a === parts[1]))
+        return parts as Algorithm[];
+    throw Error('Unsupported profile');
+}
+
+function isEC(a: Algorithm): a is keyof typeof curves {
+    return Object.hasOwn(curves, a);
+}
+
+function hashFor(a: Algorithm) {
+    if (a === 'p384') return 'sha384';
+    return ['p256', 'ed25519', 'ml-dsa-44'].includes(a) ? 'sha256' : 'sha512';
+}
+
+function generate(a: Algorithm) {
+    if (isEC(a)) return generateKeyPairSync('ec', { namedCurve: curves[a] });
+    if (a === 'ed25519') return generateKeyPairSync('ed25519');
+    if (a === 'ed448') return generateKeyPairSync('ed448');
+    return generateKeyPairSync(a);
 }
 
 function parse(xml: string) {
@@ -29,36 +48,39 @@ function canonical(element: Element) {
 }
 
 function signedInfo(algorithm: Algorithm, hybrid: boolean, payload: string) {
-    const uri = algorithm === 'p256' ? 'http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256'
-                                    : 'http://www.w3.org/2026/08/xmldsig-more#' + algorithm;
-    const hash = algorithm === 'p256' || algorithm === 'ml-dsa-44' ? 'sha256' : 'sha512';
+    const hash = hashFor(algorithm);
+    const uri = isEC(algorithm) ? 'http://www.w3.org/2001/04/xmldsig-more#ecdsa-' + hash
+        : algorithm.startsWith('ed') ? 'http://www.w3.org/2021/04/xmldsig-more#eddsa-' + algorithm
+        : 'http://www.w3.org/2026/08/xmldsig-more#' + algorithm;
+    const digestUri = hash === 'sha384' ? 'http://www.w3.org/2001/04/xmldsig-more#sha384'
+                                      : 'http://www.w3.org/2001/04/xmlenc#' + hash;
     const digest = createHash(hash).update(payload).digest('base64');
     const transform = hybrid
         ? `<Transform Algorithm="${filter}"><dsig-xpath:XPath xmlns:dsig-xpath="${filter}" xmlns:ds="${ds}" Filter="subtract">/*/ds:Signature</dsig-xpath:XPath></Transform>`
         : `<Transform Algorithm="${ds}enveloped-signature"/>`;
     return `<SignedInfo xmlns="${ds}"><CanonicalizationMethod Algorithm="${exc}"/>` +
         `<SignatureMethod Algorithm="${uri}"/><Reference URI=""><Transforms>${transform}` +
-        `<Transform Algorithm="${exc}"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#${hash}"/>` +
+        `<Transform Algorithm="${exc}"/></Transforms><DigestMethod Algorithm="${digestUri}"/>` +
         `<DigestValue>${digest}</DigestValue></Reference></SignedInfo>`;
 }
 
-function issue(profile: Profile | 'first' | 'append', source: string) {
+function issue(profile: string, source: string) {
     const certificate = DigitalCalibrationCertificate.parse(source);
-    const append = profile === 'append';
+    const append = profile.startsWith('append:');
+    const first = profile.startsWith('first:');
+    const parts = methods(profile.replace(/^(first|append):/, ''));
     if ((certificate.signatures?.length ?? 0) !== Number(append)) throw Error('Unexpected signature count');
     const xml = append ? source : certificate.toXmlString({ pretty: false });
     const root = parse(xml);
     if (append) root.removeChild(root.getElementsByTagNameNS(ds, 'Signature')[0]);
     const payload = canonical(root);
     const keys: string[] = [];
-    const selected = methods(profile === 'first' ? 'p256' : append ? 'ml-dsa-65' : profile);
+    const selected = append ? parts.slice(1) : parts;
     const blocks = selected.map(algorithm => {
-        const ec = algorithm === 'p256';
-        const pair = ec ? generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
-                        : generateKeyPairSync(algorithm);
-        const info = signedInfo(algorithm, profile === 'hybrid' || profile === 'first' || append, payload);
+        const pair = generate(algorithm);
+        const info = signedInfo(algorithm, first || parts.length === 2, payload);
         const bytes = Buffer.from(canonical(parse(info)));
-        const signature = ec ? sign('sha256', bytes, { key: pair.privateKey, dsaEncoding: 'ieee-p1363' })
+        const signature = isEC(algorithm) ? sign(hashFor(algorithm), bytes, { key: pair.privateKey, dsaEncoding: 'ieee-p1363' })
                              : sign(null, bytes, pair.privateKey);
         const key = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
         keys.push(key);
@@ -77,8 +99,8 @@ function check({ profile, xml, keys, policy }: Request) {
     const expected = methods(profile);
     const certificate = DigitalCalibrationCertificate.parse(xml);
     if (certificate.signatures?.length !== expected.length || keys.length !== expected.length) return false;
-    if (policy === 'RequireHybrid' && profile !== 'hybrid') return false;
-    if (policy === 'RequirePostQuantum' && profile === 'p256') return false;
+    if (policy === 'RequireHybrid' && expected.length !== 2) return false;
+    if (policy === 'RequirePostQuantum' && !expected.some(a => a.startsWith('ml-dsa-'))) return false;
 
     // Preserve original whitespace for digest verification. Only direct root signatures
     // are in this fixture profile. A hybrid must contain both expected signatures.
@@ -92,14 +114,14 @@ function check({ profile, xml, keys, policy }: Request) {
         const values = blocks[i].getElementsByTagNameNS(ds, 'SignatureValue');
         if (info.length !== 1 || values.length !== 1) return false;
         const actual = canonical(info[0]);
-        if (actual !== canonical(parse(signedInfo(algorithm, profile === 'hybrid', payload)))) return false;
-        if (profile === 'hybrid' && info[0].getElementsByTagNameNS(filter, 'XPath')[0]?.lookupNamespaceURI('ds') !== ds)
+        if (actual !== canonical(parse(signedInfo(algorithm, expected.length === 2, payload)))) return false;
+        if (expected.length === 2 && info[0].getElementsByTagNameNS(filter, 'XPath')[0]?.lookupNamespaceURI('ds') !== ds)
             return false;
         const key = createPublicKey({ key: Buffer.from(keys[i], 'base64'), format: 'der', type: 'spki' });
         const signature = Buffer.from(values[0].textContent!, 'base64');
-        if (algorithm === 'p256')
-            return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === 'prime256v1' &&
-                verify('sha256', Buffer.from(actual), { key, dsaEncoding: 'ieee-p1363' }, signature);
+        if (isEC(algorithm))
+            return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === curves[algorithm] &&
+                verify(hashFor(algorithm), Buffer.from(actual), { key, dsaEncoding: 'ieee-p1363' }, signature);
         return key.asymmetricKeyType === algorithm && verify(null, Buffer.from(actual), key, signature);
     });
 }
@@ -108,7 +130,7 @@ const inputs: Record<string, string> = JSON.parse(readFileSync(0, 'utf8'));
 const outputs: Record<string, unknown> = {};
 for (const [name, input] of Object.entries(inputs)) {
     try {
-        outputs[name] = process.argv[2] === '--sign' ? issue(name as Profile, input)
+        outputs[name] = process.argv[2] === '--sign' ? issue(name, input)
                                                      : { valid: check(JSON.parse(input)) };
     } catch (error) {
         outputs[name] = { error: String(error) };

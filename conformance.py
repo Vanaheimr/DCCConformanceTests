@@ -216,8 +216,13 @@ def main():
     if args.suite in ("all", "xml"):
         binary(positives, check)
     skipped = []
+    signature_paths = {}
     if args.suite in ("all", "signatures"):
-        skipped = signatures.exercise(run, check, xsd, content, args.export, args.require_pq)
+        skipped = signatures.exercise(run, check, xsd, content, args.export, args.require_pq, extended)
+        signature_paths = signatures.coverage(checks, extended, not skipped)
+        for profile, paths in signature_paths.items():
+            if paths["passed"] != paths["expected"]:
+                check(f"signatures/coverage/{profile}", False, paths)
     if args.suite in ("all", "schematron"):
         domain_checks.schematron(check, xsd)
     if args.suite in ("all", "metrology"):
@@ -236,6 +241,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
+                  signaturePaths=signature_paths,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return int(bool(failed or (args.strict and known)))
