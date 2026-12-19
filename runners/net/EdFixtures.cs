@@ -17,7 +17,7 @@ internal static class EdFixtures
     private static readonly XNamespace Ds11 = "http://www.w3.org/2009/xmldsig11#";
     private const string Exc = SignedXml.XmlDsigExcC14NTransformUrl;
 
-    private static byte[] Canonical(XElement element)
+    internal static byte[] Canonical(XElement element)
     {
         var doc = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
         using var reader = element.CreateReader();
@@ -30,8 +30,11 @@ internal static class EdFixtures
         return output.ToArray();
     }
 
-    private static XElement Info(XElement payload, string algorithm, bool dual)
+    internal static XElement Info(XElement payload, string algorithm, bool dual)
     {
+        var uri = algorithm.StartsWith("mldsa", StringComparison.Ordinal)
+            ? "http://www.w3.org/2026/08/xmldsig-more#" + algorithm
+            : "http://www.w3.org/2021/04/xmldsig-more#eddsa-" + algorithm;
         var hash = algorithm == "ed25519" ? "sha256" : "sha512";
         var data = Canonical(payload);
         var digest = hash == "sha256" ? SHA256.HashData(data) : SHA512.HashData(data);
@@ -42,8 +45,7 @@ internal static class EdFixtures
             : new XElement(Ds + "Transform", new XAttribute("Algorithm", SignedXml.XmlDsigEnvelopedSignatureTransformUrl));
         return new XElement(Ds + "SignedInfo", new XAttribute("xmlns", Ds.NamespaceName),
             new XElement(Ds + "CanonicalizationMethod", new XAttribute("Algorithm", Exc)),
-            new XElement(Ds + "SignatureMethod", new XAttribute("Algorithm",
-                "http://www.w3.org/2021/04/xmldsig-more#eddsa-" + algorithm)),
+            new XElement(Ds + "SignatureMethod", new XAttribute("Algorithm", uri)),
             new XElement(Ds + "Reference", new XAttribute("URI", ""),
                 new XElement(Ds + "Transforms", transform,
                     new XElement(Ds + "Transform", new XAttribute("Algorithm", Exc))),
@@ -76,11 +78,16 @@ internal static class EdFixtures
         var bytes = Canonical(info);
         signer.BlockUpdate(bytes, 0, bytes.Length);
         var spki = Convert.ToBase64String(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pair.Public).GetEncoded());
+        return (Attach(root, info, signer.GenerateSignature(), spki), spki);
+    }
+
+    internal static string Attach(XElement root, XElement info, byte[] signature, string spki)
+    {
         root.Add(new XElement(Ds + "Signature", info,
-            new XElement(Ds + "SignatureValue", Convert.ToBase64String(signer.GenerateSignature())),
+            new XElement(Ds + "SignatureValue", Convert.ToBase64String(signature)),
             new XElement(Ds + "KeyInfo", new XElement(Ds11 + "DEREncodedKeyValue",
                 new XAttribute(XNamespace.Xmlns + "dsig11", Ds11), spki))));
-        return (root.ToString(SaveOptions.DisableFormatting), spki);
+        return root.ToString(SaveOptions.DisableFormatting);
     }
 
     internal static bool Verify(string xml, string[] parts, string[] keys, DCCSignaturePolicy policy)

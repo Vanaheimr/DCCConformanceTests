@@ -14,6 +14,11 @@ foreach (var (name, input) in inputs)
 {
     try
     {
+        if (args.Contains("--kat"))
+        {
+            results[name] = CompositeFixtures.KnownAnswer(name, input);
+            continue;
+        }
         if (args.Contains("--sign") || args.Contains("--verify"))
         {
             results[name] = args.Contains("--sign")

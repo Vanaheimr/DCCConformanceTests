@@ -142,10 +142,11 @@ jobs:
               for finding, count in report["findings"].items():
                   print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
                   print(f"- {finding} affected {count} check(s)", file=out)
-              print("\n| XMLDSig profile | Intact documents verified by writer and reader |", file=out)
-              print("| --- | ---: |", file=out)
+              print("\n| XMLDSig profile | Intact documents verified by writer and reader | .NET composite provider |", file=out)
+              print("| --- | ---: | --- |", file=out)
               for profile, paths in report["signaturePaths"].items():
-                  print(f"| {profile} | {paths['passed']} / {paths['expected']} |", file=out)
+                  provider = report["compositeProviders"].get(profile, "")
+                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {provider} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

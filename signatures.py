@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from lxml import etree as ET
+import composite
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
@@ -20,11 +21,12 @@ def hybrids(extended):
     return tuple(f"{classic}+{pq}" for classic in CLASSICAL for pq in POST_QUANTUM)
 
 
-def coverage(checks, extended, native_pq):
+def coverage(checks, extended, native_pq, atomic_only=False):
     """Count successful intact-document paths, including both co-signing orders."""
     passed = {c["name"] for c in checks if c["passed"]}
     counts = {}
-    for profile in (*CLASSICAL, *POST_QUANTUM, *hybrids(extended)):
+    standard = () if atomic_only else (*CLASSICAL, *POST_QUANTUM, *hybrids(extended))
+    for profile in (*standard, *composite.profiles(extended)):
         peers = (NET, TS) if native_pq or profile in CLASSICAL else (TS,)
         writers = peers
         if "+" in profile and native_pq:
@@ -40,12 +42,15 @@ def variants(profile, signed, other):
     xml, keys = signed["xml"], signed["keys"]
     yield "intact", xml, keys, ALL, True
     yield "post-quantum", xml, keys, PQ, profile not in CLASSICAL
-    yield "require-hybrid", xml, keys, HYBRID, "+" in profile
+    yield "require-hybrid", xml, keys, HYBRID, "+" in profile or profile in composite.REGISTRY
     yield "wrong-key", xml, other["keys"], ALL, False
     if xml.count(">800.00<") != 1:
         raise ValueError("Signature fixture must contain one voltage reading")
     yield "changed-value", xml.replace(">800.00<", ">800.01<"), keys, ALL, False
     yield "changed-scale", xml.replace(">800.00<", ">800.0<"), keys, ALL, False
+    if profile in composite.REGISTRY:
+        for variant, changed in composite.mutations(profile, xml):
+            yield variant, changed, keys, ALL, False
     for i in range(len(keys)):
         doc = ET.fromstring(xml.encode())
         block = doc.findall(DS + "Signature")[i]
@@ -57,19 +62,32 @@ def variants(profile, signed, other):
             yield f"missing-part-{i}", ET.tostring(doc, encoding="unicode"), keys, HYBRID, False
 
 
-def exercise(run, check, xsd, content, export, require_pq, extended=False):
+def exercise(run, check, xsd, content, export, require_pq, extended=False, atomic_only=False):
     source = Path("vectors/certificate.xml").read_text("utf8")
     original = ET.fromstring(source.encode())
-    dual = hybrids(extended)
-    profiles = (*CLASSICAL, *POST_QUANTUM, *dual)
+    dual = () if atomic_only else hybrids(extended)
+    atomic = composite.profiles(extended)
+    profiles = atomic if atomic_only else (*CLASSICAL, *POST_QUANTUM, *dual, *atomic)
     first = {f"first:{pair.split('+')[0]}" for pair in dual}
     issued = {writer: run(writer, dict.fromkeys((*profiles, *sorted(first)), source), "--sign")
               for writer in (NET, TS)}
-    unsupported = issued[NET]["ml-dsa-44"].get("unsupported", False)
+    unsupported = issued[NET][atomic[0]].get("unsupported", False)
     if unsupported:
-        print("SKIP .NET ML-DSA provider unavailable. Running Node PQ tests and all classical profiles.")
+        print("SKIP .NET ML-DSA provider unavailable. Running Node PQ tests.")
         if require_pq:
             check("signatures/provider", False, "MLDsa.IsSupported is false")
+
+    vectors = composite.reference_inputs()
+    composite.reference_checks(run, check, TS, vectors, composite.REGISTRY)
+    if not unsupported:
+        composite.reference_checks(run, check, NET, vectors, composite.REGISTRY)
+    providers = {}
+    for profile in atomic:
+        result = issued[NET][profile]
+        providers[profile] = ("unavailable" if unsupported else "adapter" if result.get("portable")
+                              else "native" if "xml" in result else "error")
+        if require_pq and profile in composite.CORE:
+            check(f"signatures/{profile}/native", providers[profile] == "native", providers[profile])
 
     requests = {NET: {}, TS: {}}
     expected = {}
@@ -88,6 +106,8 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False):
         check(name + "/count", count_ok, "Unexpected number of signatures or keys")
         if not count_ok:
             return
+        if profile in composite.REGISTRY:
+            composite.envelope(check, name, profile, blocks[0], signed["keys"][0])
         classical = profile.split("+")[0]
         if classical in CLASSICAL:
             size = len(base64.b64decode(blocks[0].findtext(DS + "SignatureValue"), validate=True))
@@ -114,12 +134,13 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False):
                 requests[reader][test] = request
 
     for writer, peer in ((NET, TS), (TS, NET)):
-        fallback = run(TS, dict.fromkeys((*POST_QUANTUM, *dual), source), "--sign") if unsupported and writer == TS else {}
+        fallback = (run(TS, dict.fromkeys((*POST_QUANTUM, *dual), source), "--sign")
+                    if unsupported and writer == TS and not atomic_only else {})
         for profile in profiles:
             if unsupported and profile not in CLASSICAL:
                 if writer == NET:
                     continue
-                other = fallback[profile]
+                other = {"keys": [vectors[profile]["spki"]]} if profile in vectors else fallback[profile]
             else:
                 other = issued[peer][profile]
             add(writer, profile, issued[writer][profile], other)
@@ -143,4 +164,4 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False):
     for reader, batch in requests.items():
         for test, result in run(reader, batch, "--verify").items():
             check(f"{test}/{reader}", result.get("valid") is expected[test], result)
-    return ["DCC.NET ML-DSA and hybrid"] if unsupported else []
+    return (["DCC.NET ML-DSA and hybrid"] if unsupported else []), providers

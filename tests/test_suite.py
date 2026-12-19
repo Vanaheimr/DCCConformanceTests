@@ -6,6 +6,7 @@ from itertools import chain
 
 from lxml import etree as ET
 
+import composite
 import signatures
 from conformance import content, known_city_loss, projection, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
@@ -27,7 +28,26 @@ class SuiteTests(unittest.TestCase):
     def test_missing_pq_provider_keeps_classical_interop(self):
         paths = signatures.coverage([], extended=True, native_pq=False)
         for profile, counts in paths.items():
-            self.assertEqual(counts["expected"], 1 if "ml-dsa" in profile else 4)
+            self.assertEqual(counts["expected"], 4 if profile in signatures.CLASSICAL else 1)
+
+    def test_composite_matrix(self):
+        self.assertEqual(len(composite.CORE), 4)
+        self.assertEqual({name[:7] for name in composite.CORE}, {"mldsa44", "mldsa65", "mldsa87"})
+        self.assertEqual(len(composite.REGISTRY), 18)
+        self.assertEqual({oid for oid, _ in composite.REGISTRY.values()}, set(range(37, 55)))
+        for extended in (False, True):
+            paths = signatures.coverage([], extended, native_pq=True, atomic_only=True)
+            self.assertEqual(set(paths), set(composite.profiles(extended)))
+            for profile, counts in paths.items():
+                self.assertNotIn("+", profile)
+                self.assertEqual(counts, {"passed": 0, "expected": 4})
+
+    def test_composite_reference_vectors_are_public(self):
+        vectors = composite.reference_inputs()
+        self.assertEqual(vectors.keys(), composite.REGISTRY.keys())
+        for row in vectors.values():
+            self.assertEqual(set(row), {"pk", "spki", "m", "ctx", "s", "sWithContext"})
+            self.assertNotEqual(row["s"], row["sWithContext"])
 
     @classmethod
     def setUpClass(cls):

@@ -73,7 +73,8 @@ model and validator, xml-crypto for exclusive canonicalization and
 | Post-quantum | ML-DSA-44 | SHA-256 |
 | Post-quantum | ML-DSA-65 or ML-DSA-87 | SHA-512 |
 
-CI runs all eight single-signature profiles plus P-256 with ML-DSA-65.
+CI runs the eight profiles above, dual P-256 with ML-DSA-65 and four
+[atomic composites](#atomic-composite-ml-dsa).
 Nightly pairs **each of the five classical algorithms with each of the
 three ML-DSA variants**. For each of these 15 pairs, each implementation
 produces both signatures itself and both implementations also co-sign the
@@ -86,7 +87,7 @@ The reference digest applies to the XML payload. The adapter signs canonical
 SignedInfo directly with EdDSA. The suite also checks the decoded classical
 signature lengths of 64, 96, 132, 64 and 114 bytes in table order.
 
-The hybrid fixture uses
+The dual hybrid fixture uses
 XPath Filter 2.0 with `subtract /*/ds:Signature`. The adapter accepts only
 the fixture's exact SignedInfo structure. Its algorithm URIs follow the
 pinned DCC.NET implementation. This is an interop test for that profile,
@@ -97,8 +98,44 @@ XML without reformatting it. Cases cover wrong keys, changed measurement
 values and decimal scale, corrupted signature bytes, missing hybrid components
 and policies requiring post-quantum or hybrid protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
-`results/signatures/`. The suite does not establish X.509 chain trust or
-test atomic composite signatures.
+`results/signatures/`. The suite does not establish X.509 chain trust.
+
+### Atomic Composite ML-DSA
+
+The [composite suite](composite.py) checks one XMLDSig `Signature`, one
+`SignatureValue` and one DER SubjectPublicKeyInfo containing both public
+keys. Each signer uses the DCC.NET algorithm URI and SHA-512 XML reference
+digest. The composite message encoding, pre-hash and component algorithms
+follow [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html).
+The XML binding is specific to this interoperability profile.
+
+| ML-DSA | CI XML profiles | Additional Nightly XML profiles |
+| --- | --- | --- |
+| 44 | ECDSA P-256 | RSA-2048 PSS and PKCS#1 v1.5, Ed25519 |
+| 65 | ECDSA P-256 and P-384 | RSA-3072 and RSA-4096 with both paddings, Brainpool P256r1, Ed25519 |
+| 87 | ECDSA P-384 | ECDSA P-521, Brainpool P384r1, Ed448, RSA-3072 and RSA-4096 PSS |
+
+Each profile has four writer/reader paths when .NET ML-DSA is available.
+Both readers check both writers' output, including the hybrid and
+post-quantum policy verdicts. Negative inputs change the measurement, supply
+a different public key, corrupt either signature component or omit one.
+
+The [TypeScript adapter](runners/composite.mts) uses Node crypto primitives.
+The [.NET adapter](runners/net/CompositeFixtures.cs) selects native DCC.NET
+signing and verification whenever `CompositeMLDsa.IsAlgorithmSupported` is
+true. The native path checks trusted and embedded keys. For unsupported
+profiles the [portable fixture adapter](runners/net/PortableComposite.cs)
+uses .NET ML-DSA and RSA with Bouncy Castle for EC, EdDSA and SHAKE.
+The report's `compositeProviders` field and the Actions summary distinguish
+native, adapter and unavailable profiles. An adapter result only covers the
+test implementation. A native failure never triggers a fallback.
+
+Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
+from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)
+with empty, supplied and mismatched contexts. The data contains only the
+message, context, public keys and signatures. The [registry](runners/composite.json)
+maps each XML algorithm suffix to the final arc of its OID under
+`1.3.6.1.5.5.7.6` and the case-sensitive label following `COMPSIG-`.
 
 ## Schematron and metrology
 
@@ -152,6 +189,7 @@ python conformance.py --extended
 python conformance.py --case beyond-js-integer --export
 python conformance.py --suite signatures --require-pq --export
 python conformance.py --suite signatures --extended --require-pq --export
+python conformance.py --suite composite --extended --require-pq --export
 python conformance.py --suite schematron
 python conformance.py --suite metrology
 python conformance.py --extended --strict
@@ -169,7 +207,8 @@ to write selected XML files under `results/inputs/`.
 The default run includes all suites. Use `--suite xml` for the XML and
 CBOR matrix alone. On hosts without native .NET ML-DSA support the report
 lists the skipped .NET PQ group. Node still exercises all profiles and
-all five classical methods run in both directions. Use `--require-pq` to make this gap fatal.
+all five classical methods run in both directions. Use `--require-pq` to make
+this gap fatal and require native support for the four core composite profiles.
 
 ## GitHub Actions
 

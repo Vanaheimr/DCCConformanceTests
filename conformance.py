@@ -116,9 +116,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
     parser.add_argument("--case", help="Replay one ID, including extended cases")
-    parser.add_argument("--suite", choices=["all", "xml", "signatures", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "signatures", "composite", "schematron", "metrology"],
                         default="all")
-    parser.add_argument("--require-pq", action="store_true", help="Require a native .NET ML-DSA provider")
+    parser.add_argument("--require-pq", action="store_true", help="Require native .NET ML-DSA and the four core composite profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
     parser.add_argument("--export", action="store_true", help="Write selected XML inputs to results/inputs")
     args = parser.parse_args()
@@ -144,7 +144,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "schematron"):
+    elif args.suite in ("signatures", "composite", "schematron"):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -217,9 +217,14 @@ def main():
         binary(positives, check)
     skipped = []
     signature_paths = {}
-    if args.suite in ("all", "signatures"):
-        skipped = signatures.exercise(run, check, xsd, content, args.export, args.require_pq, extended)
-        signature_paths = signatures.coverage(checks, extended, not skipped)
+    providers = {}
+    if args.suite in ("all", "signatures", "composite"):
+        atomic_only = args.suite == "composite"
+        skipped, providers = signatures.exercise(run, check, xsd, content, args.export, args.require_pq,
+                                                 extended, atomic_only)
+        signature_paths = signatures.coverage(checks, extended, not skipped, atomic_only)
+        if providers:
+            print("Composite .NET providers:", dict(Counter(providers.values())))
         for profile, paths in signature_paths.items():
             if paths["passed"] != paths["expected"]:
                 check(f"signatures/coverage/{profile}", False, paths)
@@ -241,7 +246,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  signaturePaths=signature_paths,
+                  signaturePaths=signature_paths, compositeProviders=providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return int(bool(failed or (args.strict and known)))

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import { ExclusiveCanonicalization } from 'xml-crypto';
 import { DCCSchema, DigitalCalibrationCertificate } from '../libs/DCC.TS/dist/index.js';
+import { isComposite, knownAnswer, signComposite, verifyComposite, type Composite } from './composite.mts';
 
 const ds = 'http://www.w3.org/2000/09/xmldsig#';
 const exc = 'http://www.w3.org/2001/10/xml-exc-c14n#';
@@ -11,10 +12,11 @@ const filter = 'http://www.w3.org/2002/06/xmldsig-filter2';
 const curves = { p256: 'prime256v1', p384: 'secp384r1', p521: 'secp521r1' };
 const classical = ['p256', 'p384', 'p521', 'ed25519', 'ed448'] as const;
 const pq = ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
-type Algorithm = typeof classical[number] | typeof pq[number];
+type Algorithm = typeof classical[number] | typeof pq[number] | Composite;
 type Request = { profile: string; xml: string; keys: string[]; policy: string };
 
 function methods(profile: string): Algorithm[] {
+    if (isComposite(profile)) return [profile];
     const parts = profile.split('+');
     if (parts.length === 1 && [...classical, ...pq].some(a => a === parts[0]) ||
         parts.length === 2 && classical.some(a => a === parts[0]) && pq.some(a => a === parts[1]))
@@ -31,7 +33,7 @@ function hashFor(a: Algorithm) {
     return ['p256', 'ed25519', 'ml-dsa-44'].includes(a) ? 'sha256' : 'sha512';
 }
 
-function generate(a: Algorithm) {
+function generate(a: Exclude<Algorithm, Composite>) {
     if (isEC(a)) return generateKeyPairSync('ec', { namedCurve: curves[a] });
     if (a === 'ed25519') return generateKeyPairSync('ed25519');
     if (a === 'ed448') return generateKeyPairSync('ed448');
@@ -77,12 +79,18 @@ function issue(profile: string, source: string) {
     const keys: string[] = [];
     const selected = append ? parts.slice(1) : parts;
     const blocks = selected.map(algorithm => {
-        const pair = generate(algorithm);
         const info = signedInfo(algorithm, first || parts.length === 2, payload);
         const bytes = Buffer.from(canonical(parse(info)));
-        const signature = isEC(algorithm) ? sign(hashFor(algorithm), bytes, { key: pair.privateKey, dsaEncoding: 'ieee-p1363' })
-                             : sign(null, bytes, pair.privateKey);
-        const key = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+        let signature: Buffer;
+        let key: string;
+        if (isComposite(algorithm)) {
+            ({ signature, key } = signComposite(algorithm, bytes));
+        } else {
+            const pair = generate(algorithm);
+            signature = isEC(algorithm) ? sign(hashFor(algorithm), bytes, { key: pair.privateKey, dsaEncoding: 'ieee-p1363' })
+                                        : sign(null, bytes, pair.privateKey);
+            key = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+        }
         keys.push(key);
         return `<Signature xmlns="${ds}">${info}<SignatureValue>${signature.toString('base64')}</SignatureValue>` +
             `<KeyInfo><dsig11:DEREncodedKeyValue xmlns:dsig11="http://www.w3.org/2009/xmldsig11#">${key}</dsig11:DEREncodedKeyValue></KeyInfo></Signature>`;
@@ -99,8 +107,8 @@ function check({ profile, xml, keys, policy }: Request) {
     const expected = methods(profile);
     const certificate = DigitalCalibrationCertificate.parse(xml);
     if (certificate.signatures?.length !== expected.length || keys.length !== expected.length) return false;
-    if (policy === 'RequireHybrid' && expected.length !== 2) return false;
-    if (policy === 'RequirePostQuantum' && !expected.some(a => a.startsWith('ml-dsa-'))) return false;
+    if (policy === 'RequireHybrid' && expected.length !== 2 && !isComposite(profile)) return false;
+    if (policy === 'RequirePostQuantum' && !expected.some(a => a.startsWith('ml-dsa-') || isComposite(a))) return false;
 
     // Preserve original whitespace for digest verification. Only direct root signatures
     // are in this fixture profile. A hybrid must contain both expected signatures.
@@ -117,8 +125,9 @@ function check({ profile, xml, keys, policy }: Request) {
         if (actual !== canonical(parse(signedInfo(algorithm, expected.length === 2, payload)))) return false;
         if (expected.length === 2 && info[0].getElementsByTagNameNS(filter, 'XPath')[0]?.lookupNamespaceURI('ds') !== ds)
             return false;
-        const key = createPublicKey({ key: Buffer.from(keys[i], 'base64'), format: 'der', type: 'spki' });
         const signature = Buffer.from(values[0].textContent!, 'base64');
+        if (isComposite(algorithm)) return verifyComposite(algorithm, Buffer.from(actual), keys[i], signature);
+        const key = createPublicKey({ key: Buffer.from(keys[i], 'base64'), format: 'der', type: 'spki' });
         if (isEC(algorithm))
             return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === curves[algorithm] &&
                 verify(hashFor(algorithm), Buffer.from(actual), { key, dsaEncoding: 'ieee-p1363' }, signature);
@@ -130,7 +139,8 @@ const inputs: Record<string, string> = JSON.parse(readFileSync(0, 'utf8'));
 const outputs: Record<string, unknown> = {};
 for (const [name, input] of Object.entries(inputs)) {
     try {
-        outputs[name] = process.argv[2] === '--sign' ? issue(name, input)
+        outputs[name] = process.argv[2] === '--kat' ? knownAnswer(name, input)
+                      : process.argv[2] === '--sign' ? issue(name, input)
                                                      : { valid: check(JSON.parse(input)) };
     } catch (error) {
         outputs[name] = { error: String(error) };
