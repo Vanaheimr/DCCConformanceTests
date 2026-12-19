@@ -9,7 +9,7 @@ able to sign XML without installing a COSE message implementation.
 
 This comparison covers the DCC.NET working tree including private key
 support, [COSE.NET at cac66df](https://github.com/Vanaheimr/COSE.NET/tree/cac66df89661a51774527b2435dc101c68240e9f),
-the [DCC.TS working tree](libs/DCC.TS/src/crypto.ts)
+the published [@vanaheimr/dcc 0.2.0](https://www.npmjs.com/package/@vanaheimr/dcc/v/0.2.0)
 and the published [@vanaheimr/cose 0.17.0](https://www.npmjs.com/package/@vanaheimr/cose/v/0.17.0).
 The counts below refer to [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html)
 profiles at the byte-signature layer. Protocol identifiers have separate registries.
