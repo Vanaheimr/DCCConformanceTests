@@ -1,0 +1,5 @@
+# Imports required by dcclib.validation
+lxml==6.2.1
+platformdirs==4.16.0
+requests==2.34.2
+saxonche==13.1.1

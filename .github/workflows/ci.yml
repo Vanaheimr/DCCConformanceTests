@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      nightly:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dcc-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  conformance:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+      PYTHONUTF8: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Track upstream implementations while keeping the PTB schema pinned
+        if: inputs.nightly
+        run: |
+          git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS \
+            libs/MetrologicalCBOR.NET libs/dcc-js libs/dcclib
+
+      - name: Record revisions
+        run: git submodule status
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: |
+            libs/DCC.TS/package-lock.json
+            libs/dcc-js/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies and build adapters
+        run: python build.py
+
+      - name: Check DCC XML and cross-read serialized certificates
+        run: |
+          python conformance.py ${{ inputs.nightly && '--extended' || '' }}
+      - name: Summarize checks
+        if: always() && hashFiles('results/report.json') != ''
+        run: |
+          python -c "import json; print(json.load(open('results/report.json'))['summary'])" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dcc-${{ matrix.os }}
+          path: results/report.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,18 @@
+[submodule "libs/xsd-dcc"]
+	path = libs/xsd-dcc
+	url = https://gitlab1.ptb.de/d-ptb/dcc/xsd-dcc.git
+[submodule "libs/dcc-js"]
+	path = libs/dcc-js
+	url = https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js.git
+[submodule "libs/dcclib"]
+	path = libs/dcclib
+	url = https://gitlab1.ptb.de/d-ptb/dcc/dcclib.git
+[submodule "libs/DCC.TS"]
+	path = libs/DCC.TS
+	url = https://github.com/Vanaheimr/DCC.TS.git
+[submodule "libs/DCC.NET"]
+	path = libs/DCC.NET
+	url = https://github.com/Vanaheimr/DCC.NET.git
+[submodule "libs/MetrologicalCBOR.NET"]
+	path = libs/MetrologicalCBOR.NET
+	url = https://github.com/Vanaheimr/MetrologicalCBOR.NET.git
