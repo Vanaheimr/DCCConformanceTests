@@ -31,13 +31,16 @@ internal static class CompositeFixtures
     internal static object Providers(string profile) => new
     {
         dotnet = CompositeMLDsa.IsAlgorithmSupported(Resolve(profile)),
+        portable = DCCCompositeKey.ResolveProvider(Resolve(profile), CompositeSignatureProvider.Portable)
+                   == CompositeSignatureProvider.Portable,
         adapter = MLDsa.IsSupported
     };
 
-    internal static object Sign(string profile, string xml)
+    internal static object Sign(string profile, string xml, CompositeSignatureProvider provider)
     {
         var algorithm = Resolve(profile);
-        using var key = CompositeMLDsa.GenerateKey(algorithm);
+        using var key = DCCCompositeKey.GenerateKey(algorithm, provider);
+        if (DCCCompositeKey.GetProvider(key) != provider) throw new InvalidOperationException("Unexpected signing provider");
         var certificate = DigitalCalibrationCertificate.Parse(xml);
         return new { xml = certificate.SignToXmlString(key), keys = new[] {
             Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())
@@ -46,19 +49,19 @@ internal static class CompositeFixtures
 
     private record Vector(byte[] m, byte[] ctx, byte[] spki, byte[] s, byte[] sWithContext);
 
-    internal static object KnownAnswer(string profile, string input, bool portable)
+    internal static object KnownAnswer(string profile, string input, bool adapter, CompositeSignatureProvider provider)
     {
         var vector = JsonSerializer.Deserialize<Vector>(input)!;
-        if (portable)
+        if (adapter)
         {
-            var adapter = new PortableComposite(profile);
+            var fixture = new PortableComposite(profile);
             return new {
-                empty = adapter.VerifyData(vector.m, vector.spki, vector.s, []),
-                context = adapter.VerifyData(vector.m, vector.spki, vector.sWithContext, vector.ctx),
-                mismatch = adapter.VerifyData(vector.m, vector.spki, vector.sWithContext, [])
+                empty = fixture.VerifyData(vector.m, vector.spki, vector.s, []),
+                context = fixture.VerifyData(vector.m, vector.spki, vector.sWithContext, vector.ctx),
+                mismatch = fixture.VerifyData(vector.m, vector.spki, vector.sWithContext, [])
             };
         }
-        using var key = CompositeMLDsa.ImportSubjectPublicKeyInfo(vector.spki);
+        using var key = DCCCompositeKey.ImportSubjectPublicKeyInfo(vector.spki, provider);
         if (key.Algorithm != Resolve(profile)) throw new FormatException("Unexpected composite OID");
         return new {
             empty = key.VerifyData(vector.m, vector.s),
@@ -67,12 +70,14 @@ internal static class CompositeFixtures
         };
     }
 
-    internal static object Verify(string profile, string xml, string spki, DCCSignaturePolicy policy)
+    internal static object Verify(string profile, string xml, string spki, DCCSignaturePolicy policy,
+                                  CompositeSignatureProvider provider)
     {
-        using var key = CompositeMLDsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spki));
+        using var key = DCCCompositeKey.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spki), provider);
+        if (DCCCompositeKey.GetProvider(key) != provider) throw new InvalidOperationException("Unexpected verification provider");
         if (key.Algorithm != Resolve(profile)) return new { valid = false };
         var result = DCCXmlSignature.Verify(xml, key, validateSchema: true, policy: policy);
-        var embedded = result.AllValid && DCCXmlSignature.Verify(xml, validateSchema: true, policy: policy).AllValid;
+        var embedded = result.AllValid && DCCCompositeKey.VerifyEmbedded(xml, provider, validateSchema: true, policy: policy).AllValid;
         return new { valid = result.AllValid && result.Signatures.Count == 1
                             && result.IsHybridProtected && result.IsQuantumResistant && embedded,
                      errors = result.Errors };

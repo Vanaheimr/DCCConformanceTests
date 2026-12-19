@@ -10,7 +10,8 @@ Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var inputs = JsonSerializer.Deserialize<Dictionary<string, string>>(Console.In.ReadToEnd())!;
 var results = new Dictionary<string, object>();
-var portable = args.Contains("--portable");
+var adapter = args.Contains("--adapter");
+var provider = args.Contains("--portable") ? CompositeSignatureProvider.Portable : CompositeSignatureProvider.DotNet;
 foreach (var (name, input) in inputs)
 {
     try
@@ -22,14 +23,14 @@ foreach (var (name, input) in inputs)
         }
         if (args.Contains("--kat"))
         {
-            results[name] = CompositeFixtures.KnownAnswer(name, input, portable);
+            results[name] = CompositeFixtures.KnownAnswer(name, input, adapter, provider);
             continue;
         }
         if (args.Contains("--sign") || args.Contains("--verify"))
         {
             results[name] = args.Contains("--sign")
-                ? SignatureTests.Sign(name, input, portable)
-                : SignatureTests.Verify(input, portable);
+                ? SignatureTests.Sign(name, input, adapter, provider)
+                : SignatureTests.Verify(input, adapter, provider);
             continue;
         }
         if (args.Contains("--decode"))

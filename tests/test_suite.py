@@ -26,18 +26,19 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(paths[profile], {"passed": 0, "expected": 8 if "+" in profile else 4})
 
     def test_missing_pq_provider_keeps_classical_interop(self):
-        paths = signatures.coverage([], True, False, dict.fromkeys(composite.REGISTRY, []))
+        paths = signatures.coverage([], True, False, dict.fromkeys(composite.REGISTRY, ["portable"]))
         for profile, counts in paths.items():
-            self.assertEqual(counts["expected"], 4 if profile in signatures.CLASSICAL else 1)
+            paired = profile in signatures.CLASSICAL or profile in composite.REGISTRY
+            self.assertEqual(counts["expected"], 4 if paired else 1)
 
     def test_composite_matrix(self):
         self.assertEqual(len(composite.CORE), 4)
         self.assertEqual({name[:7] for name in composite.CORE}, {"mldsa44", "mldsa65", "mldsa87"})
         self.assertEqual(len(composite.REGISTRY), 18)
         self.assertEqual({oid for oid, _ in composite.REGISTRY.values()}, set(range(37, 55)))
-        for supported, total in ((4, 92), (13, 137), (18, 162)):
+        for supported, total in ((4, 190), (13, 253), (18, 288)):
             profiles = sorted(composite.REGISTRY, key=lambda p: p not in composite.CORE)
-            capabilities = {p: dict(dotnet=i < supported, adapter=True) for i, p in enumerate(profiles)}
+            capabilities = {p: dict(dotnet=i < supported, portable=True, adapter=True) for i, p in enumerate(profiles)}
             for extended in (False, True):
                 providers = signatures.select_providers(capabilities, extended)
                 paths = signatures.coverage([], extended, True, providers, atomic_only=True)
@@ -45,22 +46,23 @@ class SuiteTests(unittest.TestCase):
                 self.assertEqual(sum(row["expected"] for row in paths.values()), total if extended else 16)
                 for profile, counts in paths.items():
                     self.assertNotIn("+", profile)
-                    both = extended and capabilities[profile]["dotnet"]
-                    self.assertEqual(counts, {"passed": 0, "expected": 9 if both else 4})
+                    expected = (16 if capabilities[profile]["dotnet"] else 9) if extended else 4
+                    self.assertEqual(counts, {"passed": 0, "expected": expected})
                     self.assertEqual("adapter" in providers[profile], extended)
+                    self.assertEqual("portable" in providers[profile], extended)
 
     def test_composite_paths_require_distinct_providers(self):
         profile = composite.CORE[0]
-        providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "adapter"])
-        peers = ("DCC.NET", "DCC.NET-Portable", "DCC.TS+Node")
+        providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "portable", "adapter"])
+        peers = ("DCC.NET", "DCC.NET-Portable", "DCC.NET-Adapter", "DCC.TS+Node")
         checks = [dict(name=f"signatures/{writer}/{profile}/intact/{reader}", passed=True)
                   for writer in peers for reader in peers]
         def counts():
             return signatures.coverage(checks, True, True, providers, atomic_only=True)[profile]
-        self.assertEqual(counts(), {"passed": 9, "expected": 9})
+        self.assertEqual(counts(), {"passed": 16, "expected": 16})
         checks[1]["passed"] = False
         checks.append(checks[0])
-        self.assertEqual(counts(), {"passed": 8, "expected": 9})
+        self.assertEqual(counts(), {"passed": 15, "expected": 16})
 
     def test_composite_reference_vectors_are_public(self):
         vectors = composite.reference_inputs()

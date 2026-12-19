@@ -62,6 +62,8 @@ def run(runner, docs, *options):
         return {}
     if runner == signatures.PORTABLE:
         command = [*RUNNERS[signatures.NET], "--portable"]
+    elif runner == signatures.ADAPTER:
+        command = [*RUNNERS[signatures.NET], "--adapter"]
     elif runner == signatures.TS:
         command = ["node", "runners/signatures.mts"]
     else:

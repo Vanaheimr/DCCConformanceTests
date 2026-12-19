@@ -123,22 +123,26 @@ and corrupt or missing signature components.
 
 | Nightly participants per profile | Intact XML paths |
 | --- | ---: |
-| DCC.TS+Node and DCC.NET-Portable | 4 |
-| DCC.TS+Node, DCC.NET-Portable and DCC.NET | 9 |
+| DCC.TS+Node and DCC.NET-Portable (no platform ML-DSA) | 4 |
+| DCC.TS+Node, DCC.NET-Portable and DCC.NET-Adapter | 9 |
+| All three plus DCC.NET with built-in CompositeMLDsa | 16 |
 
 The report lists the selected .NET providers in `compositeProviders` as an
-array per XML profile. An empty array indicates Node-only coverage.
+array per XML profile.
 
 - `dotnet` uses [DCC.NET](runners/net/CompositeFixtures.cs) with the built-in
   `CompositeMLDsa` API and checks trusted and embedded keys. CI prefers this
   provider whenever `CompositeMLDsa.IsAlgorithmSupported` is true.
-- `adapter` uses the [portable test implementation](runners/net/PortableComposite.cs)
-  with .NET ML-DSA and RSA with Bouncy Castle for EC, EdDSA and SHAKE.
+- `portable` uses [DCC.NET-Portable](libs/DCC.NET/DCC.Portable) with Bouncy Castle
+  ML-DSA through the same DCC.NET XML signing and verification API. Nightly
+  requires this provider on all 18 profiles, including embedded key checks.
+- `adapter` uses the [independent test implementation](runners/net/PortableComposite.cs)
+  with .NET ML-DSA and RSA and Bouncy Castle for EC, EdDSA and SHAKE.
   Nightly runs it on all 18 profiles, including those supported by `dotnet`.
 
 Provider selection precedes signing. Failures never trigger a fallback.
-With .NET ML-DSA available, Nightly expects 72 paths plus five per profile
-supported by `dotnet`. Four supported profiles give 92 paths and 13 give 137.
+With .NET ML-DSA available, Nightly expects 162 paths plus seven per profile
+supported by `dotnet`. Four supported profiles give 190 paths and 13 give 253.
 
 Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
 from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)
@@ -216,7 +220,8 @@ to write selected XML files under `results/inputs/`.
 
 The default run includes all suites. Use `--suite xml` for the XML and
 CBOR matrix alone. On hosts without .NET ML-DSA support the report
-lists the skipped .NET PQ group. Node still exercises all profiles and
+lists the skipped .NET PQ group. Node and DCC.NET-Portable still exercise
+the selected composite profiles and
 all five classical methods run in both directions. Use `--require-pq` to make
 this gap fatal and require `dotnet` for the four core composite profiles.
 

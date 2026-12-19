@@ -11,10 +11,10 @@ internal static class SignatureTests
         _ => throw new ArgumentException(name)
     });
 
-    internal static object Sign(string profile, string xml, bool portable)
+    internal static object Sign(string profile, string xml, bool adapter, CompositeSignatureProvider provider)
     {
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))
-            return portable ? new PortableComposite(profile).Sign(xml) : CompositeFixtures.Sign(profile, xml);
+            return adapter ? new PortableComposite(profile).Sign(xml) : CompositeFixtures.Sign(profile, xml, provider);
         if (profile.Contains("ml-dsa-") && !MLDsa.IsSupported)
             return new { unsupported = true };
 
@@ -65,7 +65,7 @@ internal static class SignatureTests
 
     private record Request(string profile, string xml, string[] keys, string policy);
 
-    internal static object Verify(string json, bool portable)
+    internal static object Verify(string json, bool adapter, CompositeSignatureProvider provider)
     {
         var request = JsonSerializer.Deserialize<Request>(json)!;
         var parts = request.profile.Split('+');
@@ -73,9 +73,9 @@ internal static class SignatureTests
         if (request.keys.Length != parts.Length)
             return new { valid = false };
         if (request.profile.StartsWith("mldsa", StringComparison.Ordinal))
-            return portable
+            return adapter
                 ? new { valid = new PortableComposite(request.profile).Verify(request.xml, request.keys[0]) }
-                : CompositeFixtures.Verify(request.profile, request.xml, request.keys[0], policy);
+                : CompositeFixtures.Verify(request.profile, request.xml, request.keys[0], policy, provider);
         if (parts[0] is "ed25519" or "ed448")
             return new { valid = EdFixtures.Verify(request.xml, parts, request.keys, policy) };
 

@@ -9,7 +9,8 @@ import composite
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
 PORTABLE = "DCC.NET-Portable"
-PROVIDERS = {"dotnet": NET, "adapter": PORTABLE}
+ADAPTER = "DCC.NET-Adapter"
+PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
 CLASSICAL = {"p256": 64, "p384": 96, "p521": 132, "ed25519": 64, "ed448": 114}
 POST_QUANTUM = ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87")
 ALL = "RequireAllPresentValid"
@@ -90,11 +91,14 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
     providers = {profile: selected[profile] for profile in atomic}
     unsupported = not capabilities[atomic[0]]["adapter"]
     if unsupported:
-        print("SKIP .NET ML-DSA provider unavailable. Running Node PQ tests.")
+        print("SKIP .NET ML-DSA unavailable. Running Node and portable composite tests.")
         if require_pq:
             check("signatures/provider", False, "MLDsa.IsSupported is false")
 
     vectors = composite.reference_inputs()
+    if extended:
+        for profile in atomic:
+            check(f"signatures/{profile}/portable", "portable" in providers[profile], providers[profile])
     composite.reference_checks(run, check, TS, vectors, composite.REGISTRY)
     for name, reader in PROVIDERS.items():
         available = [p for p in selected if name in selected[p]]
@@ -105,9 +109,9 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
 
     peers = {p: participants(p, not unsupported, providers) for p in profiles}
     issued = {}
-    for writer in (NET, TS, PORTABLE):
+    for writer in (TS, *PROVIDERS.values()):
         inputs = {p: source for p in profiles if writer in peers[p]}
-        if writer != PORTABLE and not unsupported:
+        if writer in (NET, TS) and not unsupported:
             inputs.update(dict.fromkeys(sorted(first), source))
         issued[writer] = run(writer, inputs, "--sign")
 
