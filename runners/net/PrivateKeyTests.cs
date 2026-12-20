@@ -13,7 +13,7 @@ internal static partial class SignatureTests
 
     // Windows CNG can re-export the same RSA private exponent in a different representation.
     // Report the input tag separately, and only if every other field survived unchanged.
-    private static string? RsaInputTag(Exchange request, byte[] exported, byte[] challenge)
+    private static string? RsaInputTag(Exchange request, byte[] exported, byte[] challenge, bool composite)
     {
         var pem = request.pem.AsSpan();
         var encrypted = Convert.FromBase64String(pem[PemEncoding.Find(pem).Base64Data].ToString());
@@ -21,21 +21,30 @@ internal static partial class SignatureTests
         try
         {
             var output = Pkcs8PrivateKeyInfo.Decode(exported, out var read, skipCopy: true);
+            static bool ParametersValid(Pkcs8PrivateKeyInfo key, bool composite) =>
+                composite ? !key.AlgorithmParameters.HasValue :
+                key.AlgorithmId.Value == "1.2.840.113549.1.1.1" &&
+                key.AlgorithmParameters is { } parameters && parameters.Span.SequenceEqual("\x05\0"u8);
             if (read != exported.Length || input.AlgorithmId.Value != output.AlgorithmId.Value ||
-                input.AlgorithmParameters.HasValue || output.AlgorithmParameters.HasValue ||
+                !ParametersValid(input, composite) || !ParametersValid(output, composite) ||
                 input.Attributes.Count != 0 || output.Attributes.Count != 0)
-                throw new CryptographicException("Unexpected composite PKCS#8 envelope.");
+                throw new CryptographicException("Unexpected RSA PKCS#8 envelope.");
 
             var before = input.PrivateKeyBytes;
             var after = output.PrivateKeyBytes;
             if (CryptographicOperations.FixedTimeEquals(before.Span, after.Span))
                 return null;
-            if (!CryptographicOperations.FixedTimeEquals(before.Span[..32], after.Span[..32]))
-                throw new CryptographicException("ML-DSA seed changed.");
+            if (composite)
+            {
+                if (!CryptographicOperations.FixedTimeEquals(before.Span[..32], after.Span[..32]))
+                    throw new CryptographicException("ML-DSA seed changed.");
+                before = before[32..];
+                after = after[32..];
+            }
 
             static AsnReader RsaFields(ReadOnlyMemory<byte> key)
             {
-                var reader = new AsnReader(key[32..], AsnEncodingRules.DER);
+                var reader = new AsnReader(key, AsnEncodingRules.DER);
                 var fields = reader.ReadSequence();
                 reader.ThrowIfNotEmpty();
                 return fields;
@@ -55,11 +64,11 @@ internal static partial class SignatureTests
 
             // Require the complete re-export, including d, to match the platform's own encoding.
             using var rsa = RSA.Create();
-            rsa.ImportRSAPrivateKey(before.Span[32..], out var consumed);
+            rsa.ImportRSAPrivateKey(before.Span, out var consumed);
             var normalized = rsa.ExportRSAPrivateKey();
             try
             {
-                if (consumed != before.Length - 32 || !CryptographicOperations.FixedTimeEquals(normalized, after.Span[32..]))
+                if (consumed != before.Length || !CryptographicOperations.FixedTimeEquals(normalized, after.Span))
                     throw new CryptographicException("Unexpected RSA re-export.");
             }
             finally { CryptographicOperations.ZeroMemory(normalized); }
@@ -87,14 +96,61 @@ internal static partial class SignatureTests
             {
                 var challenge = Convert.FromBase64String(request.challenge);
                 var tag = HMACSHA256.HashData(challenge, der);
-                var rsaInputTag = importing && OperatingSystem.IsWindows() && profile.Contains("-rsa", StringComparison.Ordinal)
-                    ? RsaInputTag(request, der, challenge) : null;
+                // Encrypt the same portable DER that we compare. Windows CNG's direct encrypted
+                // ECDSA export adds a KeyUsage attribute and repeats the curve in ECPrivateKey.
+                if (!importing && pem == null)
+                {
+                    var pkcs8 = Pkcs8PrivateKeyInfo.Decode(der, out var read, skipCopy: true);
+                    if (read != der.Length) throw new CryptographicException("Trailing private key data.");
+                    pem = PemEncoding.WriteString("ENCRYPTED PRIVATE KEY", pkcs8.Encrypt(request.password, pbe));
+                }
+                var rsaInputTag = importing && OperatingSystem.IsWindows() && profile.Contains("rsa", StringComparison.Ordinal)
+                    ? RsaInputTag(request, der, challenge, profile.StartsWith("mldsa", StringComparison.Ordinal)) : null;
                 return new { spki = Convert.ToBase64String(spki), tag = Convert.ToBase64String(tag), rsaInputTag, pem, xml };
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(der);
             }
+        }
+
+        if (profile.StartsWith("ml-dsa-", StringComparison.Ordinal))
+        {
+            using var key = importing
+                ? MLDsa.ImportFromEncryptedPem(request.pem!, request.password)
+                : GenerateMLDsa(profile);
+            if (key.Algorithm != MLAlgorithm(profile))
+                throw new CryptographicException("Unexpected ML-DSA parameter set.");
+            return Result(key.ExportSubjectPublicKeyInfo(),
+                importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
+                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+        }
+
+        if (profile is "p256" or "p384" or "p521")
+        {
+            using var key = importing ? ECDsa.Create() : GenerateECDsa(profile);
+            if (importing) key.ImportFromEncryptedPem(request.pem, request.password);
+            if (key.ExportParameters(false).Curve.Oid.Value != EcCurve(profile).Oid.Value)
+                throw new CryptographicException("Unexpected ECDSA curve.");
+            return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+        }
+
+        if (profile is "ed25519" or "ed448")
+        {
+            var ed = EdFixtures.ExchangeKey(profile, certificate, request.pem, request.password);
+            return Result(ed.Spki, null, ed.Xml, ed.Der);
+        }
+
+        if (profile.StartsWith("rsa-", StringComparison.Ordinal) || profile.EndsWith("-rsa-MGF1", StringComparison.Ordinal))
+        {
+            using var key = importing ? RSA.Create() : RSA.Create(3072);
+            if (importing) key.ImportFromEncryptedPem(request.pem, request.password);
+            if (key.KeySize != 3072) throw new CryptographicException("Expected RSA-3072.");
+            var xml = certificate == null ? null : profile == "rsa-sha256"
+                ? certificate.SignToXmlString(key) : RsaFixtures.Sign(certificate, profile, key);
+            return Result(key.ExportSubjectPublicKeyInfo(),
+                importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
+                xml, key.ExportPkcs8PrivateKey());
         }
 
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))

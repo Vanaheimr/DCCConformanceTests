@@ -15,6 +15,7 @@ NET, TS = "DCC.NET", "DCC.TS+Node"
 LIBRARY = "DCC.TS"
 SIGNERS = (NET, TS, LIBRARY)
 ED_ADAPTER = "DCC.NET-EdAdapter"
+RSA_ADAPTER = "DCC.NET-RsaAdapter"
 PORTABLE = "DCC.NET-Portable"
 ADAPTER = "DCC.NET-Adapter"
 PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
@@ -127,11 +128,15 @@ def coverage(checks, selected):
 def private_key_pairs(peers):
     """Bidirectional DCC.TS exchanges with each selected .NET provider."""
     for profile, readers in peers.items():
-        if profile in SLH or profile in PREHASH or profile in composite.REGISTRY:
-            for provider in (NET, PORTABLE):
-                if provider in readers:
-                    yield profile, provider, LIBRARY
-                    yield profile, LIBRARY, provider
+        if LIBRARY not in readers or "+" in profile:
+            continue
+        # Five RSA profiles need a dedicated XML fixture on the .NET side.
+        if profile in RSA and NET not in readers:
+            readers = (*readers, RSA_ADAPTER)
+        for provider in (NET, PORTABLE, ED_ADAPTER, RSA_ADAPTER):
+            if provider in readers:
+                yield profile, provider, LIBRARY
+                yield profile, LIBRARY, provider
 
 
 def private_key_coverage(checks, peers):
@@ -144,13 +149,38 @@ def private_key_coverage(checks, peers):
     return counts
 
 
+def private_key_rejections(run, check, writer, reader, batch):
+    """Require these imports to fail without returning any key or signed XML."""
+    # RSA encryption keys are shared across hash and padding profiles.
+    other = {"p256": "p384", "p384": "p521", "p521": "p256",
+             "ed25519": "ed448", "ed448": "ed25519",
+             "ml-dsa-44": "ml-dsa-65", "ml-dsa-65": "ml-dsa-87", "ml-dsa-87": "ml-dsa-44"}
+    wrong_password = {}
+    wrong_profile = {}
+    for profile, encoded in batch.items():
+        if profile in other or profile in RSA:
+            request = json.loads(encoded)
+            request["password"] += "-incorrect"
+            wrong_password[profile] = json.dumps(request)
+        if profile in other:
+            wrong_profile[other[profile]] = encoded
+
+    original = {target: source for source, target in other.items()}
+    for test, inputs in (("wrong-password", wrong_password), ("wrong-profile", wrong_profile)):
+        if not inputs:
+            continue
+        for target, result in run(reader, inputs, "--import-key").items():
+            profile = original[target] if test == "wrong-profile" else target
+            rejected = set(result) == {"error"} and bool(result["error"])
+            check(f"private-keys/{profile}/{writer}-to-{reader}/{test}", rejected,
+                  "Expected private key import rejection")
+
+
 def private_key_checks(run, check, source, peers):
     # Never include the request, encrypted PEM, tags or raw runner responses in check details.
     pairs = list(private_key_pairs(peers))
-    for writer in (NET, PORTABLE, LIBRARY):
+    for writer in dict.fromkeys(w for _, w, _ in pairs):
         targets = [(p, r) for p, w, r in pairs if w == writer]
-        if not targets:
-            continue
         requests = {p: dict(password="µ-" + secrets.token_urlsafe(32),
                             challenge=base64.b64encode(secrets.token_bytes(32)).decode())
                     for p in dict.fromkeys(p for p, _ in targets)}
@@ -166,6 +196,7 @@ def private_key_checks(run, check, source, peers):
                 check(name + "/export", valid, "Encrypted PKCS#8 export failed")
                 if valid:
                     batch[profile] = json.dumps(dict(**requests[profile], pem=original["pem"], xml=source))
+            private_key_rejections(run, check, writer, reader, batch)
             verify = {}
             for profile, result in run(reader, batch, "--import-key").items():
                 name = f"private-keys/{profile}/{writer}-to-{reader}"
@@ -173,7 +204,8 @@ def private_key_checks(run, check, source, peers):
                 spki = original.get("spki")
                 same_public = bool(spki) and spki == result.get("spki")
                 same_private = bool(original.get("tag")) and secrets.compare_digest(original["tag"], result.get("tag", ""))
-                if (not same_private and profile in composite.REGISTRY and "-rsa" in profile
+                rsa = profile in RSA or (profile in composite.REGISTRY and "-rsa" in profile)
+                if (not same_private and rsa
                         and writer == LIBRARY and original.get("tag") and result.get("rsaInputTag")):
                     same_private = secrets.compare_digest(original["tag"], result["rsaInputTag"])
                     check(name + "/rsa-exponent-normalized", same_private, "Unexpected RSA input key")
@@ -181,6 +213,8 @@ def private_key_checks(run, check, source, peers):
                 check(name + "/pkcs8", same_private, "PKCS#8 encoding changed during exchange")
                 if same_public and same_private and result.get("xml"):
                     policy = HYBRID if profile in composite.REGISTRY else PQ
+                    if profile in CLASSICAL or profile in RSA:
+                        policy = ALL
                     verify[profile] = json.dumps(dict(profile=profile, xml=result["xml"], keys=[spki], policy=policy))
                 else:
                     check(name + "/verified", False, "Private key import or signing failed")

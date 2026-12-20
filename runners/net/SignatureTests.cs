@@ -34,19 +34,23 @@ internal static partial class SignatureTests
                      mismatch = key.VerifyData(message, signature) };
     }
 
-    private static MLDsa GenerateMLDsa(string name) => MLDsa.GenerateKey(name switch {
+    private static MLDsa GenerateMLDsa(string name) => MLDsa.GenerateKey(MLAlgorithm(name));
+
+    private static MLDsaAlgorithm MLAlgorithm(string name) => name switch {
         "ml-dsa-44" => MLDsaAlgorithm.MLDsa44,
         "ml-dsa-65" => MLDsaAlgorithm.MLDsa65,
         "ml-dsa-87" => MLDsaAlgorithm.MLDsa87,
         _ => throw new ArgumentException(name)
-    });
+    };
 
-    private static ECDsa GenerateECDsa(string name) => ECDsa.Create(name switch {
+    private static ECDsa GenerateECDsa(string name) => ECDsa.Create(EcCurve(name));
+
+    private static ECCurve EcCurve(string name) => name switch {
         "p256" => ECCurve.NamedCurves.nistP256,
         "p384" => ECCurve.NamedCurves.nistP384,
         "p521" => ECCurve.NamedCurves.nistP521,
         _ => throw new ArgumentException(name)
-    });
+    };
 
     private static XDocument ParseXml(string xml)
     {
@@ -212,6 +216,9 @@ internal static partial class SignatureTests
         var policy = Enum.Parse<DCCSignaturePolicy>(request.policy);
         if (!request.embedded && request.keys.Length != parts.Length)
             return new { valid = false };
+        if (RsaFixtures.Supports(request.profile))
+            return new { valid = !request.embedded && policy == DCCSignaturePolicy.RequireAllPresentValid &&
+                                 RsaFixtures.Verify(ParseXml(request.xml), request.profile, request.keys[0]) };
         if (request.profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter
                 ? new { valid = request.embedded

@@ -128,19 +128,52 @@ provider. The importer signs a DCC and the exporter verifies the XML against
 the original public key. Both sides must produce identical public SPKI.
 The runners compare plaintext PKCS#8 DER through HMAC-SHA256 tags with an
 independent, random comparison key per exported key. The only permitted
-encoding difference is documented below for composite RSA keys on Windows.
+encoding difference applies to the private RSA exponent on Windows.
 
 | Family | CI profiles | Nightly profiles | Private key payload |
 | --- | ---: | ---: | --- |
+| ECDSA | 3 | 3 | ECPrivateKey for P-256, P-384 or P-521 |
+| EdDSA | 2 | 2 | Ed25519 or Ed448 seed in an OCTET STRING |
+| RSA-3072 | 2 | 6 | PKCS#1 RSAPrivateKey, PKCS#1 v1.5 or PSS signatures |
+| ML-DSA | 3 | 3 | 32-byte seed tagged `[0]` for ML-DSA-44, -65 or -87 |
 | SLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
 | HashSLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
 | HashML-DSA | 3 | 3 | 32-byte seed tagged `[0]` |
 | Composite ML-DSA | 4 | 18 | 32-byte ML-DSA seed followed by the traditional private key |
 
-CI checks 18 directed exchanges. Nightly covers all 45 profiles through
-`portable` and adds two exchanges for each profile supported by `dotnet`.
-The report lists these separately in `privateKeyPaths`. Replay one profile
-with `python conformance.py --extended --profile mldsa87-ed448-shake256`.
+With platform ML-DSA available, CI checks 38 directed exchanges for 19
+profiles. Nightly covers 59 profiles, including both .NET providers where
+available. See `privateKeyPaths` for the expected and completed exchanges
+per profile. Replay one with `python conformance.py --profile ml-dsa-65`
+or `python conformance.py --extended --profile sha384-rsa-MGF1`.
+
+The exporter requires `RequireAllPresentValid` for classical signatures,
+`RequirePostQuantum` for pure and prehashed PQ signatures and `RequireHybrid`
+for atomic composites. The suite also requires both importers to reject
+wrong passwords for classical and pure ML-DSA keys, and mismatched curves
+or parameter sets for ECDSA, EdDSA and pure ML-DSA. RSA keys can be used
+with different hashes and paddings. Dual signatures reuse the standalone
+key formats.
+
+- ECDSA, RSA-SHA256 and pure ML-DSA use the DCC.NET XML API. For ECDSA,
+  the runner encrypts the DER from `ExportPkcs8PrivateKey()` with
+  `Pkcs8PrivateKeyInfo.Encrypt`. The direct Windows CNG encrypted export
+  adds a KeyUsage attribute and repeats the curve inside ECPrivateKey.
+  The pinned DCC.TS importer rejects that encoding.
+- [DCC.NET-EdAdapter](runners/net/EdPrivateKeyTests.cs) uses
+  `DCCPortableEdDsa` for key exchange when present and Bouncy Castle on
+  the pinned revision. The EdDSA XML binding stays in the fixture adapter.
+- [DCC.NET-RsaAdapter](runners/net/RsaFixtures.cs) uses .NET RSA and
+  a fixed XML fixture for SHA-384/512 with PKCS#1 v1.5 and all three PSS
+  profiles. These paths apply only to private key exchange.
+
+On Windows, [CNG can export a different representation of the RSA private exponent](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob#remarks).
+For standalone and composite RSA keys imported from DCC.TS, the runner
+checks the original PKCS#8 input tag, the algorithm identifier, every
+other PKCS#1 field and the ML-DSA seed when present. The entire RSA encoding
+must match an independent export by the Windows RSA provider. The report
+records these cases as `rsa-exponent-normalized`. Public key equality and
+successful signature verification remain mandatory.
 
 The harness passes encrypted keys, random Unicode passwords and comparison
 data through local process pipes. Reports and `--export` artifacts omit them.
@@ -297,14 +330,6 @@ with `portable` plus two per supported `dotnet` profile, giving 44 with
 four platform profiles and 62 with thirteen. The independent adapters
 only participate in public-key and signature tests. Run all 18 profiles
 with `python conformance.py --suite composite --extended`.
-
-On Windows, [CNG can export a different representation of the RSA private exponent](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob#remarks).
-For a DCC.TS key imported into DCC.NET, the runner accepts this difference
-only after comparing the original PKCS#8 input tag, the algorithm identifier,
-the ML-DSA seed and every other PKCS#1 field. The entire RSA encoding must
-also match an independent export by the Windows RSA provider. The report records these cases
-as `rsa-exponent-normalized`. Public key equality and successful hybrid
-signature verification remain mandatory.
 
 Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
 from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)

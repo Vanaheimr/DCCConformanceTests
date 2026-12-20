@@ -115,8 +115,8 @@ class SuiteTests(unittest.TestCase):
     def test_private_key_matrix(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])
         for extended, ml, slh, profiles, paths in (
-            (False, True, True, 9, 18), (False, False, False, 9, 18),
-            (True, False, False, 45, 90), (True, True, False, 45, 96), (True, True, True, 45, 144)
+            (False, True, True, 19, 38), (False, False, False, 16, 32),
+            (True, False, False, 56, 112), (True, True, False, 59, 124), (True, True, True, 59, 172)
         ):
             peers = signatures.matrix(extended, ml, providers, dotnet_slh=slh)
             pairs = set(signatures.private_key_pairs(peers))
@@ -128,7 +128,68 @@ class SuiteTests(unittest.TestCase):
                 self.assertIn((profile, reader, writer), pairs)
                 self.assertIn(signatures.LIBRARY, (writer, reader))
                 self.assertNotIn(signatures.TS, (writer, reader))
-                self.assertIn(profile, (*signatures.SLH, *signatures.PREHASH, *composite.REGISTRY))
+                self.assertIn(profile, (*signatures.standalone(extended), *composite.REGISTRY))
+
+    def test_classical_and_pure_ml_private_key_pairs(self):
+        for profile in (*signatures.CLASSICAL, *signatures.POST_QUANTUM, *signatures.RSA):
+            provider = signatures.NET
+            if profile in signatures.EDDSA:
+                provider = signatures.ED_ADAPTER
+            elif profile in signatures.RSA and profile != "rsa-sha256":
+                provider = signatures.RSA_ADAPTER
+            peers = signatures.matrix(False, True, {}, profile_filter=profile)
+            self.assertEqual(set(signatures.private_key_pairs(peers)), {
+                (profile, signatures.LIBRARY, provider), (profile, provider, signatures.LIBRARY)
+            })
+            unavailable = signatures.matrix(False, False, {}, profile_filter=profile)
+            self.assertEqual(len(list(signatures.private_key_pairs(unavailable))),
+                             0 if profile in signatures.POST_QUANTUM else 2)
+        for profile in signatures.hybrids(True):
+            peers = signatures.matrix(True, True, {}, profile_filter=profile)
+            self.assertEqual(list(signatures.private_key_pairs(peers)), [])
+
+    def test_private_key_proof_binds_policy_and_original_spki(self):
+        profiles = (*signatures.CLASSICAL, *signatures.RSA, *signatures.POST_QUANTUM)
+        peers = {p: signatures.participants(p, True, {}) for p in profiles}
+        checks = []
+
+        def check(name, passed, detail):
+            checks.append(dict(name=name, passed=passed))
+
+        def run(runner, docs, mode):
+            if mode == "--export-key":
+                return {p: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----" + p, tag=p, spki=p) for p in docs}
+            if mode == "--import-key":
+                return {p: dict(error="rejected") if json.loads(doc)["password"].endswith("-incorrect")
+                        or json.loads(doc)["pem"] != "-----BEGIN ENCRYPTED PRIVATE KEY-----" + p
+                        else dict(tag=p, spki=p, xml="signed") for p, doc in docs.items()}
+            self.assertEqual(mode, "--verify")
+            for profile, doc in docs.items():
+                policy = signatures.PQ if profile in signatures.POST_QUANTUM else signatures.ALL
+                self.assertEqual(json.loads(doc), dict(profile=profile, keys=[profile], xml="signed", policy=policy))
+            return {p: dict(valid=runner == signatures.LIBRARY) for p in docs}
+
+        signatures.private_key_checks(run, check, "xml", peers)
+        rejected = [c for c in checks if "/wrong-" in c["name"]]
+        self.assertEqual(len(rejected), 44)
+        self.assertTrue(all(c["passed"] for c in rejected))
+        self.assertEqual(signatures.private_key_coverage(checks, peers),
+                         {p: {"expected": 2, "passed": 1} for p in profiles})
+
+    def test_key_rejection_requires_an_error_without_key_material(self):
+        results = []
+
+        def check(name, passed, detail):
+            results.append((name, passed, detail))
+
+        def run(runner, docs, mode):
+            return {p: dict(error="secret", xml="secret") for p in docs}
+
+        signatures.private_key_rejections(run, check, signatures.NET, signatures.LIBRARY,
+                                          {"p256": json.dumps({"password": "secret"})})
+        self.assertEqual(len(results), 2)
+        self.assertFalse(any(row[1] for row in results))
+        self.assertNotIn("secret", str(results))
 
     def test_composite_private_key_providers(self):
         for supported in (0, 4, 13, 18):

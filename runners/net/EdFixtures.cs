@@ -9,8 +9,8 @@ using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
 using org.GraphDefined.Vanaheimr.DCC;
 
-// Only for the fixed XMLDSig fixtures. DCC.NET has no standalone EdDSA API.
-internal static class EdFixtures
+// Only for the fixed XMLDSig fixtures. DCC.NET has no standalone EdDSA XML binding.
+internal static partial class EdFixtures
 {
     private static readonly XNamespace Ds = "http://www.w3.org/2000/09/xmldsig#";
     private static readonly XNamespace Filter = "http://www.w3.org/2002/06/xmldsig-filter2";
@@ -35,9 +35,19 @@ internal static class EdFixtures
         var uri = algorithm.StartsWith("mldsa", StringComparison.Ordinal)
             ? "http://www.w3.org/2026/08/xmldsig-more#" + algorithm
             : "http://www.w3.org/2021/04/xmldsig-more#eddsa-" + algorithm;
-        var hash = algorithm == "ed25519" ? "sha256" : "sha512";
+        return Info(payload, uri, algorithm == "ed25519" ? HashAlgorithmName.SHA256 : HashAlgorithmName.SHA512, dual);
+    }
+
+    internal static XElement Info(XElement payload, string uri, HashAlgorithmName hash, bool dual)
+    {
         var data = Canonical(payload);
-        var digest = hash == "sha256" ? SHA256.HashData(data) : SHA512.HashData(data);
+        var (digestUri, digest) = hash.Name switch
+        {
+            "SHA256" => ("http://www.w3.org/2001/04/xmlenc#sha256", SHA256.HashData(data)),
+            "SHA384" => ("http://www.w3.org/2001/04/xmldsig-more#sha384", SHA384.HashData(data)),
+            "SHA512" => ("http://www.w3.org/2001/04/xmlenc#sha512", SHA512.HashData(data)),
+            _ => throw new ArgumentException(nameof(hash))
+        };
         var transform = dual
             ? new XElement(Ds + "Transform", new XAttribute("Algorithm", Filter.NamespaceName),
                 new XElement(Filter + "XPath", new XAttribute(XNamespace.Xmlns + "dsig-xpath", Filter),
@@ -49,7 +59,7 @@ internal static class EdFixtures
             new XElement(Ds + "Reference", new XAttribute("URI", ""),
                 new XElement(Ds + "Transforms", transform,
                     new XElement(Ds + "Transform", new XAttribute("Algorithm", Exc))),
-                new XElement(Ds + "DigestMethod", new XAttribute("Algorithm", "http://www.w3.org/2001/04/xmlenc#" + hash)),
+                new XElement(Ds + "DigestMethod", new XAttribute("Algorithm", digestUri)),
                 new XElement(Ds + "DigestValue", Convert.ToBase64String(digest))));
     }
 
