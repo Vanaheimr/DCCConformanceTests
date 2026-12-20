@@ -1,33 +1,56 @@
 # DCC 3.4.0-rc.4 interoperability findings
 
-These active differences were reproduced locally with PTB schema `d14a3dc`,
-DCC.NET `0e8743a`, DCC.TS `d3db3d4` (`v0.2.0`), dcc-js `3794475` and dcclib
-`14cb81a`. Run the commands after [building](README.md#run-locally).
-Each command exports its XML input and returns a failing status while the
-difference persists. Multiple writer and reader paths can expose one finding.
+Two upstream issues affect three checks with PTB schema `d14a3dc`,
+DCC.NET `3267aa4`, DCC.TS `0bb39d3`, dcc-js `3794475` and dcclib
+`14cb81a`. The suite runs the original inputs first. It records the
+unmodified failures in `results/report.json` under `upstreamDeviations`
+and checks the adapted paths separately. A future upstream fix removes
+the corresponding entry automatically. Neither PTB checkout is modified.
+
+After [building](README.md#run-locally), compare the adapted and raw runs.
+The second command currently fails with three known deviations.
+
+```sh
+python conformance.py --suite xml --extended --strict
+python conformance.py --suite xml --extended --strict --raw-ptb
+```
 
 ## JS-01 — unbound namespace prefix after rewriting
 
 ```sh
-python conformance.py --case prefix-aliases --strict --export
-python conformance.py --case prefix-default --strict --export
+python conformance.py --case prefix-aliases --raw-ptb --strict --export
+python conformance.py --case prefix-default --raw-ptb --strict --export
 ```
 
-The input binds DCC to a different prefix or the default namespace.
-DCC.TS and DCC.NET read and exchange both inputs. dcc-js writes a root
-element with an undeclared `dcc` prefix. The XML parser reports namespace
-error 201. This invalid output cannot enter the second reader stage.
+The inputs bind DCC and D-SI to `cert` and `unit`, or DCC to the default
+namespace. [XML namespace identity](https://www.w3.org/TR/xml-names/#ns-qualnames)
+is independent of prefix spelling. [DCCDocument.fromXml](libs/dcc-js/src/DCCDocument.ts)
+strips only literal `dcc:` and `si:`. With aliases it loses certificate data.
+In both cases the writer emits an undeclared `dcc` prefix (parser error 201).
+
+Only this specific error on these two unsigned inputs triggers a retry.
+`dcc-js+namespaces` binds the expected prefixes on a copy before parsing.
+The suite compares the expanded names and values with the original, checks
+the output against the schema and sends it to DCC.NET and DCC.TS. Other
+errors and failures on the retry fail the run.
 
 ## XML-01 — invalid Base64 accepted by the reference validator
 
 ```sh
-python conformance.py --case mut-base64-2 --strict --export
+python conformance.py --case mut-base64-2 --raw-ptb --strict --export
 ```
 
 The attachment's `dataBase64` is `%%%!`, outside the Base64 alphabet.
 DCC.TS and both DCC.NET validation paths reject it. The pinned dcclib
-validator using lxml 6.2.1 accepts this case. This observation concerns the
-combined validation stack. The expected verdict remains invalid.
+validator using lxml 6.2.1 accepts this case. The same issue reproduces
+with a single `xs:base64Binary` element in lxml alone.
+
+After XSD success the suite checks each DCC `dataBase64` against the
+[Base64 lexical rules](https://www.w3.org/TR/xmlschema-2/#base64Binary).
+It removes only XML whitespace, decodes strictly and re-encodes to check
+padding and unused bits. The `dcclib+base64` verdict is invalid. If dcclib
+accepts a different explicitly invalid vector, the raw disagreement still
+fails the run.
 
 ## Resolved findings
 

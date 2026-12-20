@@ -1,10 +1,14 @@
 """Run from the repository root after building both adapters."""
 import argparse
+import base64
+import binascii
 import json
 import shutil
 import subprocess
 import sys
 from collections import Counter
+from copy import deepcopy
+from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 
@@ -30,7 +34,33 @@ RUNNERS = {
 }
 
 
-def validator():
+def valid_base64(text):
+    # xs:base64Binary allows only XML whitespace and requires zero unused bits.
+    compact = text.translate(str.maketrans("", "", " \t\r\n"))
+    try:
+        decoded = base64.b64decode(compact, validate=True)
+    except (ValueError, binascii.Error):
+        return False
+    return base64.b64encode(decoded).decode("ascii") == compact
+
+
+@dataclass
+class InvalidAttachment:
+    errors: list[str]
+    is_valid: bool = False
+
+
+class DccValidator(XsdValidator):
+    def validate_tree(self, tree):
+        result = super().validate_tree(tree)
+        if result.is_valid:
+            for node in tree.iter(DCC + "dataBase64"):
+                if not valid_base64("".join(node.itertext())):
+                    return InvalidAttachment([f"{node.getroottree().getpath(node)} is not xs:base64Binary"])
+        return result
+
+
+def validator(raw_ptb=False):
     for name in ("dcc.xsd", "SI_Format.xsd", "xmldsig-core-schema.xsd"):
         reference = PTB if name == "dcc.xsd" else NET / name
         for folder in (TS, NET):
@@ -45,7 +75,23 @@ def validator():
     }
     for item in schema.findall("{http://www.w3.org/2001/XMLSchema}import"):
         item.set("schemaLocation", imports[item.get("schemaLocation")].resolve().as_uri())
-    return XsdValidator.from_tree(schema.getroot())
+    return (XsdValidator if raw_ptb else DccValidator).from_tree(schema.getroot())
+
+
+def dcc_js_input(doc):
+    """Rebind expanded element names for dcc-js on an unsigned copy only."""
+    namespaces = {"dcc": DCC[1:-1], "si": SI[1:-1]}
+    if any(doc.nsmap.get(prefix, uri) != uri for prefix, uri in namespaces.items()):
+        raise ValueError("Conflicting dcc-js namespace binding")
+    if doc.find(".//" + signatures.DS + "Signature") is not None:
+        raise ValueError("Cannot rebind namespaces on signed XML")
+    root = ET.Element(doc.tag, attrib=doc.attrib, nsmap=namespaces | doc.nsmap)
+    root.text = doc.text
+    root.extend(deepcopy(doc))
+    xml = ET.tostring(root, encoding="unicode")
+    if content(ET.fromstring(xml.encode())) != content(doc):
+        raise ValueError("Rebinding namespaces changed the certificate")
+    return xml
 
 
 def content(node):
@@ -233,6 +279,7 @@ def main():
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
+    parser.add_argument("--raw-ptb", action="store_true", help="Disable the Base64 guard and dcc-js namespace retry")
     parser.add_argument("--export", action="store_true", help="Write selected XML inputs to results/inputs")
     args = parser.parse_args()
     if args.case and args.profile:
@@ -248,8 +295,9 @@ def main():
             args.suite = "signatures"
         if args.profile not in signatures.all_profiles(args.suite == "composite"):
             parser.error(f"Unknown profile {args.profile!r}")
-    xsd = validator()
+    xsd = validator(args.raw_ptb)
     checks = []
+    upstream = []
     results = Path("results")
     results.mkdir(exist_ok=True)
     if args.export and args.suite in ("all", "xml"):
@@ -261,6 +309,10 @@ def main():
                        "detail": "" if passed else str(detail), "finding": known if not passed else None})
         if not passed:
             print(status.upper(), name, known or str(detail)[:300])
+
+    def record_upstream(name, finding, detail):
+        upstream.append(dict(name=name, finding=finding, passed=False, detail=str(detail)))
+        print("UPSTREAM", name, finding)
 
     extended = args.extended or bool(args.case)
     cases = {}
@@ -281,8 +333,16 @@ def main():
         else:
             known = "XML-01" if (key == "mut-base64-2" and not expected and
                                  doc.findtext(".//" + DCC + "dataBase64") == "%%%!") else None
-            check(f"dcclib/{key}", verdict.is_valid == expected,
-                  verdict.errors or f"expected {expected}, got {verdict.is_valid}", known)
+            path = "dcclib"
+            if isinstance(verdict, InvalidAttachment):
+                # The lexical check must never cover up a new dcclib disagreement.
+                if known:
+                    record_upstream(f"dcclib/{key}", known, "Accepted invalid xs:base64Binary")
+                elif not expected:
+                    check(f"dcclib/{key}", False, "Accepted invalid xs:base64Binary")
+                path = "dcclib+base64"
+            check(f"{path}/{key}", verdict.is_valid == expected,
+                  verdict.errors or f"expected {expected}, got {verdict.is_valid}", known if args.raw_ptb else None)
         cases[key] = (doc, expected)
         docs[key] = ET.tostring(doc, encoding="unicode")
         if args.export:
@@ -293,6 +353,8 @@ def main():
 
     positives = {k: xml for k, xml in docs.items() if cases[k][1] and not k.startswith("lexical-")}
     validation_only = {k: xml for k, xml in docs.items() if k not in positives}
+
+    retries = {}
 
     def verify(path, key, result):
         original = cases[key][0]
@@ -308,7 +370,11 @@ def main():
             known = "JS-01" if (path == "dcc-js" and key in ("prefix-aliases", "prefix-default")
                                 and exc.code == 201 and "Namespace prefix dcc on digitalCalibrationCertificate"
                                 in str(exc)) else None
-            check(f"{path}/{key}/syntax", False, exc, known)
+            if known and not args.raw_ptb:
+                record_upstream(f"{path}/{key}/syntax", known, exc)
+                retries[key] = dcc_js_input(original)
+            else:
+                check(f"{path}/{key}/syntax", False, exc, known)
             return
         verdict = xsd.validate_tree(doc)
         check(f"{path}/{key}/xsd", verdict.is_valid, verdict.errors)
@@ -329,10 +395,15 @@ def main():
         for key in positives:
             if verify(writer, key, outputs[key]):
                 serialized[key] = outputs[key]["xml"]
+        if writer == "dcc-js":
+            for key, result in run(writer, retries).items():
+                if verify("dcc-js+namespaces", key, result):
+                    serialized[key] = result["xml"]
         for reader in RUNNERS:
             if writer != reader:
                 for key, result in run(reader, serialized).items():
-                    verify(f"{writer}->{reader}", key, result)
+                    source = "dcc-js+namespaces" if writer == "dcc-js" and key in retries else writer
+                    verify(f"{source}->{reader}", key, result)
     if args.suite in ("all", "xml"):
         binary(positives, check)
     skipped = []
@@ -391,15 +462,18 @@ def main():
     failed = sum(c["status"] == "fail" for c in checks)
     known = sum(c["status"] == "known" for c in checks)
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
+    ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     summary = (f"DCC {VERSION} | {args.suite} | {len(cases)} XML vectors | {len(mutations_valid)} mutations "
                f"({sum(mutations_valid.values())} valid) | {len(checks)} checks | "
-               f"{known} known deviations | {len(skipped)} skipped groups | {failed} unexpected failures")
+               f"{known} known deviations | {ptb_summary} | "
+               f"{len(skipped)} skipped groups | {failed} unexpected failures")
     print(summary)
     revisions = {p.name: subprocess.check_output(["git", "-C", str(p), "rev-parse", "HEAD"],
                                                 text=True).strip()
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
+                  rawPtb=args.raw_ptb, upstreamDeviations=upstream,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths, privateKeyPaths=private_paths,
                   signaturePeers=peers, compositeProviders=providers,
                   slhProviders=slh_providers, hashSlhProviders=hash_slh_providers, hashMlProviders=hash_ml_providers,

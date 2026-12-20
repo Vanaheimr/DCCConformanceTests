@@ -131,7 +131,7 @@ jobs:
 
       - name: Check XML, signatures, Schematron and metrology
         run: |
-          python conformance.py --export ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
+          python conformance.py --strict --export ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
       - name: Exchange signed DCCs with Chromium, Firefox and WebKit
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -155,6 +155,10 @@ jobs:
               for finding, count in report["findings"].items():
                   print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
                   print(f"- {finding} affected {count} check(s)", file=out)
+              if report["upstreamDeviations"]:
+                  print("\n**Unmodified PTB results before adaptation** (see FINDINGS.md)\n", file=out)
+                  for row in report["upstreamDeviations"]:
+                      print(f"- {row['finding']} · `{row['name']}` failed", file=out)
               print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
               print("| --- | ---: | ---: | ---: | --- |", file=out)
               selections = report["compositeProviders"] | report["slhProviders"] | report["hashSlhProviders"] | report["hashMlProviders"]

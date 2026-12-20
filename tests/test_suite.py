@@ -9,7 +9,7 @@ from lxml import etree as ET
 import composite
 import mcbor_suite
 import signatures
-from conformance import content, projection, validator
+from conformance import content, dcc_js_input, projection, valid_base64, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
 
 
@@ -365,6 +365,52 @@ class SuiteTests(unittest.TestCase):
         value.text = "800.00"
         value.tag = DCC + "value"
         self.assertNotEqual(content(original), content(doc))
+
+    def test_dcc_js_namespace_rebinding_preserves_certificate(self):
+        for key in ("prefix-aliases", "prefix-default"):
+            with self.subTest(key=key):
+                original = deepcopy(self.docs[key])
+                original.find(".//" + DCC + "content").text = "cert:abc unit:123 dcc:xyz si:123"
+                before = ET.tostring(original)
+                rebound = ET.fromstring(dcc_js_input(original).encode())
+                self.assertEqual(ET.tostring(original), before)
+                self.assertEqual(content(rebound), content(original))
+                self.assertEqual(projection(rebound), projection(original))
+                prefixes = {DCC[1:-1]: "dcc", SI[1:-1]: "si"}
+                for node in rebound.iter():
+                    self.assertEqual(node.prefix, prefixes[ET.QName(node).namespace])
+
+    def test_dcc_js_rebinding_rejects_signed_and_conflicting_inputs(self):
+        signed = deepcopy(self.docs["prefix-default"])
+        ET.SubElement(signed, signatures.DS + "Signature")
+        with self.assertRaisesRegex(ValueError, "signed XML"):
+            dcc_js_input(signed)
+        conflicting = ET.XML(b'<cert:root xmlns:cert="https://ptb.de/dcc" xmlns:dcc="urn:other"/>')
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            dcc_js_input(conflicting)
+
+    def test_attachment_base64_lexical_space(self):
+        for value in ("", " \r\n\t", "AAEC/f7/", "YQ==", "Y Q\r\n=\t=", "YWI="):
+            self.assertTrue(valid_base64(value), repr(value))
+        for value in ("A", "A===", "%%%!", "YQ==YQ==", "YQ==!", "Y\u00a0Q==", "AB==", "AAB=", "AAAA="):
+            self.assertFalse(valid_base64(value), repr(value))
+
+    def test_attachment_validation_checks_all_elements_and_comment_tails(self):
+        xsd = validator()
+        for key, doc, expected in shared():
+            if key == "attachment" or key.startswith("mut-base64-"):
+                self.assertEqual(xsd.validate_tree(doc).is_valid, expected, key)
+        doc = deepcopy(self.docs["attachment"])
+        data = doc.find(".//" + DCC + "data")
+        data.append(deepcopy(data[0]))
+        value = data[-1].find(DCC + "dataBase64")
+        value.text = "YQ"
+        comment = ET.Comment("separator")
+        value.append(comment)
+        comment.tail = "=="
+        self.assertTrue(xsd.validate_tree(doc).is_valid)
+        comment.tail = "==!"
+        self.assertFalse(xsd.validate_tree(doc).is_valid)
 
     def test_expanded_domain_projection(self):
         complex_model = projection(self.docs["complex"])

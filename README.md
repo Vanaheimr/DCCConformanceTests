@@ -14,8 +14,8 @@ release requires updating the schema pin, version guard and fixtures together.
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and lossless binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and lossless binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
-| [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and every serialized document against the PTB XSD using lxml |
-| [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Read and write valid certificates in both directions with the two Vanaheimr libraries |
+| [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
+| [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
 [COSE.NET](libs/COSE.NET) is checked out for cross-library comparisons. Its revision
@@ -418,8 +418,11 @@ adjacent elements and adds unexpected attributes. For structural edits whose
 legality depends on occurrence and order rules, dcclib evaluates the pinned
 PTB schema first. Legal mutations also enter the round-trip matrix.
 
-See [observed differences](FINDINGS.md) for reproduction commands and the
-exact cases that currently disagree.
+The [PTB compatibility checks](FINDINGS.md) retain the original upstream
+verdicts. The suite checks attachment Base64 independently and retries the
+two affected unsigned certificates with the prefixes expected by dcc-js.
+The retry must pass XSD, content and cross-reader checks against the original
+input. Use `--raw-ptb` to disable both adaptations.
 
 ## Run locally
 
@@ -451,13 +454,16 @@ python conformance.py --suite schematron
 python conformance.py --suite metrology
 python conformance.py --suite mcbor --export
 python conformance.py --extended --strict
+python conformance.py --suite xml --raw-ptb --strict
 ```
 
 The build installs Python dependencies, runs `npm ci` in each Node project
 and builds the .NET adapter. Repeat it after changing submodule revisions.
-Once built, both profiles run offline. New failures exit nonzero. Known
-deviations remain visible with `passed: false` and status `known`. Use
-`--strict` to fail on them as well. Each completed run replaces
+Once built, both profiles run offline. New failures exit nonzero. In the
+default mode, `upstreamDeviations` records the unmodified PTB failures with
+`passed: false`. Adapted checks have separate names. `--strict` fails on
+known deviations in the selected mode. The last command above checks raw
+upstream conformance and currently exits nonzero. Each completed run replaces
 `results/report.json` with revisions, vector IDs, expected validity, verdicts
 and details. Use `--case ID` to replay even an extended XML case, or
 `--profile NAME` to replay one signature or composite profile. Use `--export`
@@ -484,8 +490,9 @@ this gap fatal and require `dotnet` for the four core composite profiles.
 Each run resolves submodule commits once on Ubuntu and transfers them to both
 test jobs as Git bundles. Windows needs no direct connection to the PTB GitLab
 server. Both jobs check the pinned revisions, including the PTB XSD on Nightly.
-Both workflows support manual dispatch, annotate known deviations and retain
-JSON reports and XML inputs for 14 days.
+Both workflows support manual dispatch, run the adapted suite with `--strict`,
+list the original PTB failures in the job summary and retain JSON reports
+and XML inputs for 14 days.
 
 ## Other readers considered
 
