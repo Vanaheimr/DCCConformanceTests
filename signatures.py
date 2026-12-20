@@ -57,7 +57,7 @@ HYBRID = "RequireHybrid"
 def hybrids(extended):
     if not extended:
         return ("p256+ml-dsa-65", "ml-dsa-65+p256")
-    return (*tuple(f"{classic}+{pq}" for classic in CLASSICAL for pq in POST_QUANTUM), *REVERSE_HYBRIDS)
+    return tuple(f"{classic}+{pq}" for classic in (*CLASSICAL, *RSA) for pq in POST_QUANTUM) + REVERSE_HYBRIDS
 
 
 def select_providers(capabilities, extended):
@@ -248,13 +248,22 @@ def hash_references(run, check, readers, profiles, vector_file):
             check(f"signatures/{reader}/{profile}/missing-context", result.get("mismatch") is False, result)
 
 
+def wrong_keys(keys, other):
+    """For dual signatures also replace just one trusted key at a time."""
+    yield "wrong-key", other
+    if len(keys) == len(other) == 2:
+        yield "wrong-key-0", [other[0], keys[1]]
+        yield "wrong-key-1", [keys[0], other[1]]
+
+
 def variants(profile, signed, other):
     """Emit the expected policy decision for each independent change."""
     xml, keys = signed["xml"], signed["keys"]
     yield "intact", xml, keys, ALL, False, True
     yield "post-quantum", xml, keys, PQ, False, profile not in CLASSICAL and profile not in RSA
     yield "require-hybrid", xml, keys, HYBRID, False, "+" in profile or profile in composite.REGISTRY
-    yield "wrong-key", xml, other["keys"], ALL, False, False
+    for label, wrong in wrong_keys(keys, other["keys"]):
+        yield label, xml, wrong, ALL, False, False
     if xml.count(">800.00<") != 1:
         raise ValueError("Signature fixture must contain one voltage reading")
     yield "changed-value", xml.replace(">800.00<", ">800.01<"), keys, ALL, False, False
@@ -276,21 +285,23 @@ def variants(profile, signed, other):
 
     # Embedded <dsig11:DEREncodedKeyValue> verification & KeyInfo tampering
     key_doc = ET.fromstring(xml.encode())
-    der_keys = key_doc.findall(f"{DS}Signature/{DS}KeyInfo/{DS11}DEREncodedKeyValue")
-    if profile in RSA and not der_keys:
-        # DCC.NET emits XMLDSig 1.0 RSAKeyValue. Exercise its native reader
-        # and exchange the same public key as XMLDSig 1.1 SPKI with all peers.
-        key_info = key_doc.find(f"{DS}Signature/{DS}KeyInfo")
-        rsa = key_info.find(f"{DS}KeyValue/{DS}RSAKeyValue")
-        if rsa is None:
+    key_blocks = key_doc.findall(DS + "Signature")
+    embedded_xml = xml
+    for i, part in enumerate(profile.split("+")):
+        if part not in RSA:
+            continue
+        # A .NET RSAKeyValue can coexist with a DER-encoded ML-DSA key.
+        # Convert only the RSA block for the cross-reader embedded-key checks.
+        key_info = key_blocks[i].find(DS + "KeyInfo")
+        if key_info is not None and key_info.find(DS11 + "DEREncodedKeyValue") is not None:
+            continue
+        if key_info is None or key_info.find(f"{DS}KeyValue/{DS}RSAKeyValue") is None:
             raise ValueError("Missing embedded RSA public key")
         yield "rsa-keyvalue", xml, [], ALL, True, True
-        key_info.clear()
-        der_keys = [ET.SubElement(key_info, DS11 + "DEREncodedKeyValue")]
-        der_keys[0].text = keys[0]
+        key_info.replace(key_info.find(DS + "KeyValue"), ET.Element(DS11 + "DEREncodedKeyValue"))
+        key_info.find(DS11 + "DEREncodedKeyValue").text = keys[i]
         embedded_xml = ET.tostring(key_doc, encoding="unicode")
-    else:
-        embedded_xml = xml
+    der_keys = key_doc.findall(f"{DS}Signature/{DS}KeyInfo/{DS11}DEREncodedKeyValue")
     if len(der_keys) == len(keys):
         yield "embedded-intact", embedded_xml, [], ALL, True, True
         if profile in PREHASH:
@@ -434,8 +445,11 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
                       "Reimported key does not match the original algorithm and public key")
             composite.envelope(check, name, profile, blocks[0], signed["keys"][0])
         for i, part in enumerate(profile.split("+")):
-            if part in RSA or part in EDDSA:
-                if part in EDDSA:
+            if part in RSA or part in EDDSA or part in POST_QUANTUM:
+                if part in POST_QUANTUM:
+                    method = "http://www.w3.org/2026/08/xmldsig-more#" + part
+                    digest = "sha256" if part == "ml-dsa-44" else "sha512"
+                elif part in EDDSA:
                     method = "http://www.w3.org/2021/04/xmldsig-more#eddsa-" + part
                     digest = "sha256" if part == "ed25519" else "sha512"
                 else:
@@ -446,8 +460,9 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
                 info = blocks[i].find(DS + "SignedInfo")
                 actual = info.find(DS + "SignatureMethod").get("Algorithm")
                 reference = info.find(f"{DS}Reference/{DS}DigestMethod").get("Algorithm")
-                check(name + "/method", actual == method, actual)
-                check(name + "/reference-digest", reference == f"http://www.w3.org/2001/04/{namespace}#{digest}", reference)
+                label = f"{name}/{part}" if len(blocks) == 2 else name
+                check(label + "/method", actual == method, actual)
+                check(label + "/reference-digest", reference == f"http://www.w3.org/2001/04/{namespace}#{digest}", reference)
             if part in CLASSICAL or part in RSA:
                 size = len(base64.b64decode(blocks[i].findtext(DS + "SignatureValue"), validate=True))
                 check(name + "/signature-length", size == (384 if part in RSA else CLASSICAL[part]), size)

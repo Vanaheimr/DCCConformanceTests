@@ -94,11 +94,28 @@ profile, giving nine intact XML paths per profile. DCC.NET reads both
 `RSAKeyValue` and `DEREncodedKeyValue`. For embedded-key checks across all
 three readers, the suite also encodes the .NET public key as SPKI in
 `DEREncodedKeyValue`. The original signed XML is used for trusted-key checks.
-Nightly pairs **each of the five classical algorithms with each of the
-three ML-DSA variants**, plus reverse PQ-first pairs (`ml-dsa-65+p256` and
-`ml-dsa-87+ed448`). For each dual pair the three writers
-produce one document each, plus six documents signed by ordered pairs of
-different writers. Three readers check all nine outputs for 27 paths per pair.
+
+Nightly runs **35 dual-hybrid profiles** in XMLDSig and mCBOR-DCC.
+Each of the eleven classical profiles signs alongside ML-DSA-44, -65 and -87.
+Two additional profiles start with ML-DSA (`ml-dsa-65+p256` and `ml-dsa-87+ed448`).
+
+| Classical signature | Hash or curve | Pairs with ML-DSA |
+| --- | --- | ---: |
+| ECDSA | P-256, P-384, P-521 | 9 |
+| EdDSA | Ed25519, Ed448 | 6 |
+| RSA-3072 PKCS#1 v1.5 | SHA-256, SHA-384, SHA-512 | 9 |
+| RSA-3072 PSS | SHA-256, SHA-384, SHA-512 | 9 |
+
+For each pair the three XML writers produce one document each, plus six
+documents signed by ordered pairs of different writers. Three readers check
+all nine outputs for 27 paths per pair. For `COSE_Sign`, DCC.NET and DCC.TS
+each verify four outputs, including both directions of cross-signing.
+The 18 RSA pairs therefore add 486 intact XML paths and 144 intact COSE
+paths. Both suites also replace each trusted key independently and require
+verification to fail when only one key matches.
+
+Replay a single RSA pair with `python conformance.py --suite signatures --profile rsa-sha256+ml-dsa-44`
+or `python conformance.py --suite mcbor --profile sha512-rsa-MGF1+ml-dsa-87`.
 
 The EdDSA methods use the pure [RFC 9231 identifiers](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.12).
 EdDSA signs canonical `SignedInfo` directly. The reference digest applies
@@ -265,7 +282,9 @@ DCC.NET XMLDSig-signed XML through browser `COSE_Sign` `mCBOR-DCC` back to
 reconstructed XML verified by DCC.NET, reads signed XML documents from
 .NET or the Node adapter and signs fresh XML.
 The browser rejects wrong keys and changed measurements. The selected
-peers verify the browser output. Each browser signs and verifies all three
+peers verify the browser output. Nightly exchanges all 18 RSA/ML-DSA dual
+profiles with each browser in both XMLDSig and `COSE_Sign`.
+Each browser signs and verifies all three
 HashML-DSA variants in CI and Nightly. Each browser verifies all twelve HashSLH-DSA
 XML profiles in Nightly. Browser key generation and signing sample the 128f
 variants of pure SLH-DSA and HashSLH-DSA and include every other selected profile.
@@ -448,7 +467,7 @@ The default run includes all suites. Use `--suite xml` for the XML and
 CBOR matrix alone. On hosts without .NET ML-DSA support the report
 lists the skipped .NET PQ group. Node and DCC.NET-Portable still exercise
 the selected composite profiles and
-all five classical methods run in both directions. Use `--require-pq` to make
+all selected standalone classical profiles run in both directions. Use `--require-pq` to make
 this gap fatal and require `dotnet` for the four core composite profiles.
 
 ## GitHub Actions
@@ -459,8 +478,8 @@ this gap fatal and require `dotnet` for the four core composite profiles.
 - [Nightly](.github/workflows/nightly.yml) runs at 03:37 UTC on both platforms.
   It updates the six implementation and dependency checkouts to their remote
   default branches for that run, keeps the PTB XSD pinned and adds the full
-  structural mutation matrix, 32 decimal scale cases and the full composite
-  provider matrix. Both Nightly jobs use `--require-pq`.
+  structural mutation matrix, 32 decimal scale cases, all 35 dual-hybrid profiles
+  and the full composite provider matrix. Both Nightly jobs use `--require-pq`.
 
 Each run resolves submodule commits once on Ubuntu and transfers them to both
 test jobs as Git bundles. Windows needs no direct connection to the PTB GitLab

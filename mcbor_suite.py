@@ -79,7 +79,8 @@ def _cose_mutations(profile, hex_str, keys, other):
     yield "embedded-intact", hex_str, [], ALL, True, True
 
     if other is not None and "keys" in other:
-        yield "wrong-key", hex_str, other["keys"], ALL, False, False
+        for label, wrong in signatures.wrong_keys(keys, other["keys"]):
+            yield label, hex_str, wrong, ALL, False, False
         own_spki = base64.b64decode(keys[0])
         other_spki = base64.b64decode(other["keys"][0])
         if len(own_spki) == len(other_spki) and own_spki in raw:

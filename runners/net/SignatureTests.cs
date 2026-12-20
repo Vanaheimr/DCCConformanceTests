@@ -159,13 +159,6 @@ internal static partial class SignatureTests
                          keys = new[] { Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo()) } };
         }
         var certificate = DigitalCalibrationCertificate.Parse(xml);
-        if (IsRsa(profile))
-        {
-            var (hash, padding) = RsaParameters(profile);
-            using var rsaKey = RSA.Create(3072);
-            return new { xml = certificate.SignToXmlString(rsaKey, hash, padding),
-                         keys = new[] { Convert.ToBase64String(rsaKey.ExportSubjectPublicKeyInfo()) } };
-        }
         var prehash = profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal);
         if (prehash || profile.StartsWith("slh-dsa-", StringComparison.Ordinal))
         {
@@ -208,7 +201,16 @@ internal static partial class SignatureTests
         using var second = pq == null ? null : DCCSigningCredential.FromMLDsa(pq, signatureId: "postquantum");
         var keys = new List<string>();
         string signed;
-        if (parts[0] is "ed25519" or "ed448")
+        if (IsRsa(parts[0]))
+        {
+            var (hash, padding) = RsaParameters(parts[0]);
+            using var rsa = RSA.Create(3072);
+            keys.Add(Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()));
+            using var first = DCCSigningCredential.FromRSA(rsa, hash, padding, signatureId: "classical");
+            signed = second == null ? certificate.SignToXmlString(rsa, hash, padding, allowCoSignatures: firstOnly)
+                                    : certificate.SignHybridDualToXmlString(first, second);
+        }
+        else if (parts[0] is "ed25519" or "ed448")
         {
             using var ed = DCCPortableEdDsa.GenerateKey(EdAlgorithm(parts[0]));
             keys.Add(Convert.ToBase64String(ed.ExportSubjectPublicKeyInfo()));

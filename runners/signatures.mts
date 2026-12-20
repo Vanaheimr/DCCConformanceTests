@@ -11,18 +11,18 @@ const ds11 = 'http://www.w3.org/2009/xmldsig11#';
 const exc = 'http://www.w3.org/2001/10/xml-exc-c14n#';
 const filter = 'http://www.w3.org/2002/06/xmldsig-filter2';
 const curves = { p256: 'prime256v1', p384: 'secp384r1', p521: 'secp521r1' };
-const classical = ['p256', 'p384', 'p521', 'ed25519', 'ed448'] as const;
 const pq = ['ml-dsa-44', 'ml-dsa-65', 'ml-dsa-87'] as const;
 const rsa = ['rsa-sha256', 'rsa-sha384', 'rsa-sha512', 'sha256-rsa-MGF1', 'sha384-rsa-MGF1', 'sha512-rsa-MGF1'] as const;
+const classical = ['p256', 'p384', 'p521', 'ed25519', 'ed448', ...rsa] as const;
 type RSA = typeof rsa[number];
-type Algorithm = typeof classical[number] | typeof pq[number] | Composite | RSA | SLHDSAKeyType;
+type Algorithm = typeof classical[number] | typeof pq[number] | Composite | SLHDSAKeyType;
 type Request = { profile: string; xml: string; keys: string[]; policy: string; embedded?: boolean };
 
 function methods(profile: string): Algorithm[] {
     if (isComposite(profile)) return [profile];
     const parts = profile.split('+');
     if (/^slh-dsa-(sha2|shake)-(128|192|256)[sf]$/.test(profile)) return [profile as SLHDSAKeyType];
-    if (parts.length === 1 && [...classical, ...pq, ...rsa].some(a => a === parts[0]) ||
+    if (parts.length === 1 && [...classical, ...pq].some(a => a === parts[0]) ||
         parts.length === 2 && (
             classical.some(a => a === parts[0]) && pq.some(a => a === parts[1]) ||
             pq.some(a => a === parts[0]) && classical.some(a => a === parts[1])))

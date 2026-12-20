@@ -20,12 +20,13 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(set(signatures.CLASSICAL), classics)
         self.assertEqual(signatures.hybrids(False), ("p256+ml-dsa-65", "ml-dsa-65+p256"))
         pairs = signatures.hybrids(True)
-        self.assertEqual(len(pairs), 17)
-        self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics for b in pq} | set(signatures.REVERSE_HYBRIDS))
+        self.assertEqual(len(pairs), 35)
+        self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics | set(signatures.RSA) for b in pq}
+                         | set(signatures.REVERSE_HYBRIDS))
         paths = signatures.coverage([], signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"])))
         self.assertEqual(len(signatures.standalone(False)), 15)
         self.assertEqual(len(signatures.standalone(True)), 41)
-        self.assertEqual(len(paths), 76)
+        self.assertEqual(len(paths), 94)
         for profile in signatures.SLH:
             self.assertEqual(paths[profile]["expected"], 16)
         for profile in signatures.RSA:
@@ -35,6 +36,49 @@ class SuiteTests(unittest.TestCase):
         peers = signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"]))
         for profile in (*classics, *pq, *pairs, *signatures.RSA):
             self.assertEqual(peers[profile], signatures.SIGNERS)
+
+    def test_nightly_rsa_ml_dsa_duals(self):
+        providers = dict.fromkeys(composite.REGISTRY, ["portable"])
+        rsa = {name for bits in (256, 384, 512) for name in (f"rsa-sha{bits}", f"sha{bits}-rsa-MGF1")}
+        pairs = {f"{name}+ml-dsa-{level}" for name in rsa for level in (44, 65, 87)}
+        self.assertEqual(len(pairs), 18)
+        for matrix, coverage, readers, expected in (
+            (signatures.matrix, signatures.coverage, signatures.SIGNERS, 27),
+            (mcbor_suite.mcbor_profiles, mcbor_suite.coverage, (signatures.NET, signatures.LIBRARY), 8),
+        ):
+            compact = matrix(False, True, providers)
+            extended = matrix(True, True, providers)
+            self.assertTrue(pairs.isdisjoint(compact))
+            self.assertEqual({p for p in extended if "+" in p and "rsa" in p}, pairs)
+            counts = coverage([], extended)
+            for profile in pairs:
+                with self.subTest(matrix=matrix.__name__, profile=profile):
+                    self.assertEqual(extended[profile], readers)
+                    self.assertEqual(counts[profile]["expected"], expected)
+                    self.assertEqual(matrix(False, True, providers, profile_filter=profile), {profile: readers})
+
+    def test_rsa_dual_embedded_and_trusted_keys(self):
+        ds, ds11 = signatures.DS, signatures.DS11
+        root = ET.Element(DCC + "digitalCalibrationCertificate")
+        ET.SubElement(root, DCC + "measurementResults").text = "800.00"
+        for key in ("rsa", "ml"):
+            block = ET.SubElement(root, ds + "Signature")
+            ET.SubElement(block, ds + "SignatureValue").text = "AA=="
+            info = ET.SubElement(block, ds + "KeyInfo")
+            if key == "rsa":
+                ET.SubElement(ET.SubElement(info, ds + "KeyValue"), ds + "RSAKeyValue")
+            else:
+                ET.SubElement(info, ds11 + "DEREncodedKeyValue").text = "ml"
+        xml = ET.tostring(root, encoding="unicode")
+        signed = {"xml": xml, "keys": ["rsa", "ml"]}
+        other = {"keys": ["other-rsa", "other-ml"]}
+        cases = {name: (text, keys, embedded, valid) for name, text, keys, _, embedded, valid
+                 in signatures.variants("sha384-rsa-MGF1+ml-dsa-65", signed, other)}
+        self.assertEqual(cases["rsa-keyvalue"], (xml, [], True, True))
+        converted = ET.fromstring(cases["embedded-intact"][0])
+        self.assertEqual([k.text for k in converted.iter(ds11 + "DEREncodedKeyValue")], ["rsa", "ml"])
+        self.assertEqual(cases["wrong-key-0"], (xml, ["other-rsa", "ml"], False, False))
+        self.assertEqual(cases["wrong-key-1"], (xml, ["rsa", "other-ml"], False, False))
 
     def test_profile_filter(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])
@@ -384,7 +428,7 @@ class SuiteTests(unittest.TestCase):
 
         ext_providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "portable"])
         ext_peers = mcbor_suite.mcbor_profiles(True, True, ext_providers)
-        self.assertEqual(len(ext_peers), 5 + 6 + 3 + 12 + 17 + 18)
+        self.assertEqual(len(ext_peers), 5 + 6 + 3 + 12 + 35 + 18)
         self.assertEqual(ext_peers[composite.CORE[0]], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
         single = mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="ed448+ml-dsa-87")
         self.assertEqual(list(single), ["ed448+ml-dsa-87"])

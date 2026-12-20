@@ -350,6 +350,11 @@ async function exercise(engine) {
             if ((report.mcborSignaturePaths?.['p256+ml-dsa-65']?.expected ?? 0) > 1) {
                 coseProfiles.push({ profile: 'p256+ml-dsa-65', policy: 'RequireHybrid', peer: 'DCC.NET', portableFlag: false });
             }
+            for (const [profile, paths] of Object.entries(report.mcborSignaturePaths ?? {})) {
+                if (paths.expected > 1 && /^(?:rsa-sha\d+|sha\d+-rsa-MGF1)\+ml-dsa-/.test(profile)) {
+                    coseProfiles.push({ profile, policy: 'RequireHybrid', peer: 'DCC.NET', portableFlag: false });
+                }
+            }
 
             /** @type {Record<string, string>} */
             const coseForNet = {};
