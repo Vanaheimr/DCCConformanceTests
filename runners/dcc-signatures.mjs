@@ -89,3 +89,20 @@ export async function knownAnswer(profile, input) {
         mismatch: await publicKey.verify(message, base64ToBytes(sWithContext)),
     };
 }
+
+/** @typedef {{ pk: string, spki?: string, signature: string, context: string, message: string }} HashVector */
+
+/**
+ * @param {DCCSignatureAlgorithm} profile
+ * @param {HashVector} input
+ */
+export async function hashKnownAnswer(profile, input) {
+    const key = input.spki ? await DCCKey.importSubjectPublicKeyInfo(profile, base64ToBytes(input.spki))
+        : await DCCKey.importRawPublicKey(profile, base64ToBytes(input.pk));
+    const message = base64ToBytes(input.message);
+    const signature = base64ToBytes(input.signature);
+    return {
+        valid: await key.verify(message, signature, base64ToBytes(input.context)),
+        mismatch: await key.verify(message, signature),
+    };
+}

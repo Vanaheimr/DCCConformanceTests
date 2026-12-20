@@ -151,19 +151,20 @@ jobs:
               for finding, count in report["findings"].items():
                   print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
                   print(f"- {finding} affected {count} check(s)", file=out)
-              print("\n| XMLDSig profile | Intact documents verified by writer and reader | .NET composite or SLH-DSA providers |", file=out)
+              print("\n| XMLDSig profile | Intact documents verified by writer and reader | .NET composite, SLH-DSA or HashSLH-DSA providers |", file=out)
               print("| --- | ---: | --- |", file=out)
+              selections = report["compositeProviders"] | report["slhProviders"] | report["hashSlhProviders"]
               for profile, paths in report["signaturePaths"].items():
-                  providers = report["compositeProviders"].get(profile, report["slhProviders"].get(profile))
+                  providers = selections.get(profile)
                   provider = "" if providers is None else ", ".join(providers) or "unavailable"
                   print(f"| {profile} | {paths['passed']} / {paths['expected']} | {provider} |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
-                  print("\n| Browser | RFC vectors | Signatures (Node / .NET) | XML | Units | CBOR | Errors |", file=out)
-                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | RFC / NIST vectors | HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | CBOR | Errors |", file=out)
+                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
                   for engine, row in json.loads(browser.read_text()).items():
                       errs = len(row.get("errors", []))
-                      print(f"| {engine} {row['version']} | {row['rfcVectors']} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('mcbor', 0)} | {errs} |", file=out)
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('mcbor', 0)} | {errs} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

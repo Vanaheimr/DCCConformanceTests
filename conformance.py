@@ -331,6 +331,7 @@ def main():
     skipped = []
     signature_paths = {}
     slh_providers = {}
+    hash_slh_providers = {}
     peers = {}
     providers = {}
     if args.suite in ("all", "signatures", "composite"):
@@ -338,16 +339,15 @@ def main():
         skipped, providers, peers = signatures.exercise(run, check, xsd, content, args.export,
                                                         args.require_pq, extended, atomic_only, args.profile)
         signature_paths = signatures.coverage(checks, peers)
-        slh_providers = {p: [name for name in ("dotnet", "portable") if signatures.PROVIDERS[name] in peers[p]]
-                         for p in signatures.SLH if p in peers}
-        if slh_providers:
-            print("SLH-DSA .NET providers:", dict(Counter(chain.from_iterable(slh_providers.values()))))
-            print("SLH-DSA paths:", sum(signature_paths[p]["passed"] for p in slh_providers), "/",
-                  sum(signature_paths[p]["expected"] for p in slh_providers))
-        if providers:
-            print("Composite .NET providers:", dict(Counter(chain.from_iterable(providers.values()))))
-            print("Composite paths:", sum(signature_paths[p]["passed"] for p in providers), "/",
-                  sum(signature_paths[p]["expected"] for p in providers))
+        for profile in peers:
+            if profile in signatures.SLH or profile in signatures.HASH_SLH:
+                group = slh_providers if profile in signatures.SLH else hash_slh_providers
+                group[profile] = [name for name in ("dotnet", "portable") if signatures.PROVIDERS[name] in peers[profile]]
+        for label, group in (("SLH-DSA", slh_providers), ("HashSLH-DSA", hash_slh_providers), ("Composite", providers)):
+            if group:
+                print(label, ".NET providers:", dict(Counter(chain.from_iterable(group.values()))))
+                print(label, "paths:", sum(signature_paths[p]["passed"] for p in group), "/",
+                      sum(signature_paths[p]["expected"] for p in group))
         for profile, paths in signature_paths.items():
             if paths["passed"] != paths["expected"]:
                 check(f"signatures/coverage/{profile}", False, paths)
@@ -369,7 +369,8 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  signaturePaths=signature_paths, signaturePeers=peers, compositeProviders=providers, slhProviders=slh_providers,
+                  signaturePaths=signature_paths, signaturePeers=peers, compositeProviders=providers,
+                  slhProviders=slh_providers, hashSlhProviders=hash_slh_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return int(bool(failed or (args.strict and known)))

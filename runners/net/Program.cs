@@ -24,7 +24,9 @@ foreach (var (name, input) in inputs)
         }
         if (args.Contains("--kat"))
         {
-            results[name] = CompositeFixtures.KnownAnswer(name, input, adapter, provider);
+            results[name] = name.StartsWith("hash-slh-dsa-", StringComparison.Ordinal)
+                ? SignatureTests.HashKnownAnswer(input, provider)
+                : CompositeFixtures.KnownAnswer(name, input, adapter, provider);
             continue;
         }
         if (args.Contains("--sign") || args.Contains("--verify"))

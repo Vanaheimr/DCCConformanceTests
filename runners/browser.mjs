@@ -9,10 +9,14 @@ import { chromium, firefox, webkit } from 'playwright';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, node: string[], dotnet: string[], xml: number, units: number, mcbor: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, mcbor: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
+/** @typedef {import('./dcc-signatures.mjs').HashVector} HashVector */
+/** @type {{tests: Record<string, HashVector>}} */
+const hashVectorsFile = JSON.parse(read('vectors/hash-slh-dsa.json'));
+assert.equal(Object.keys(hashVectorsFile.tests).length, 12);
 const source = read('vectors/certificate.xml');
 /** @type {{ m: string, ctx: string, tests: Record<string, { pk: string, s: string, sWithContext: string }> }} */
 const vectors = JSON.parse(read('vectors/rfc10073.json'));
@@ -24,7 +28,7 @@ const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
 /** @type {{ signaturePaths: Record<string, unknown>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
-// Sample both SLH-DSA hash families here. The Node matrix covers all twelve parameter sets.
+// Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 const bundle = await build({
@@ -158,6 +162,21 @@ async function exercise(engine) {
             }
         }
 
+        let hashVectors = 0;
+        for (const [profile, row] of Object.entries(hashVectorsFile.tests)) {
+            try {
+                const result = await page.evaluate(
+                    /** @param {[DCCSignatureAlgorithm, HashVector]} args */
+                    ([id, input]) => /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.hashKnownAnswer(id, input),
+                    /** @type {[DCCSignatureAlgorithm, HashVector]} */ ([profile, row]),
+                );
+                if (result.valid === true && result.mismatch === false) hashVectors++;
+                else errors.push(`NIST KAT failed for ${profile}: ${JSON.stringify(result)}`);
+            } catch (error) {
+                errors.push(`NIST KAT threw for ${profile}: ${String(error)}`);
+            }
+        }
+
         // 2. XML Schema validation and round-trip (cross-checked by DCC.NET)
         let xmlPassed = 0;
         /** @type {Record<string, string>} */
@@ -225,6 +244,8 @@ async function exercise(engine) {
         }
 
         // 4. XMLDSig interoperability
+        /** @type {string[]} */
+        const hashXmlVerified = [];
         /** @type {Record<string, string>} */
         const node = {};
         /** @type {Record<string, string>} */
@@ -256,6 +277,12 @@ async function exercise(engine) {
                         const { profile, policy } = incoming;
                         const received = await suite.check(incoming);
                         if (!received.valid) throw Error(profile + ': ' + received.errors);
+                        if (profile.startsWith('hash-slh-dsa-') && !profile.includes('-128f-')) {
+                            const changed = incoming.xml.replace('>800.00<', '>800.01<');
+                            if ((await suite.check({ ...incoming, xml: changed })).valid)
+                                throw Error('Accepted changed measurement for ' + profile);
+                            return null;
+                        }
                         const issued = await suite.issue(profile, source);
                         const own = { ...issued, profile, policy };
                         if (!(await suite.check(own)).valid) throw Error('Self-check failed for ' + profile);
@@ -266,10 +293,13 @@ async function exercise(engine) {
                     },
                     { incoming, source },
                 );
-                node[profile] = JSON.stringify(signed);
-                if (netPeer === 'DCC.NET-Portable') portable[profile] = node[profile];
-                else if (netPeer === 'DCC.NET-EdAdapter') edAdapter[profile] = node[profile];
-                else if (netPeer === 'DCC.NET') dotnet[profile] = node[profile];
+                if (profile.startsWith('hash-slh-dsa-')) hashXmlVerified.push(profile);
+                if (!signed) continue;
+                const serialized = JSON.stringify(signed);
+                if (report.signaturePeers[profile].includes('DCC.TS+Node')) node[profile] = serialized;
+                if (netPeer === 'DCC.NET-Portable') portable[profile] = serialized;
+                else if (netPeer === 'DCC.NET-EdAdapter') edAdapter[profile] = serialized;
+                else if (netPeer === 'DCC.NET') dotnet[profile] = serialized;
             } catch (error) {
                 errors.push(`${profile}: ${String(error)}`);
             }
@@ -281,6 +311,8 @@ async function exercise(engine) {
         return {
             version: browser.version(),
             rfcVectors,
+            hashVectors,
+            hashXmlVerified,
             node: verifiedNode,
             dotnet: [...verifiedNet, ...verifiedPortable, ...verifiedEd],
             xml: xmlPassed,
@@ -303,6 +335,8 @@ for (const engine of [chromium, firefox, webkit]) {
         results[engine.name()] = {
             version: 'unavailable',
             rfcVectors: 0,
+            hashVectors: 0,
+            hashXmlVerified: [],
             node: [],
             dotnet: [],
             xml: 0,

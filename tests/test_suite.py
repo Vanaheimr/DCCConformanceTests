@@ -22,9 +22,9 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(len(pairs), 17)
         self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics for b in pq} | set(signatures.REVERSE_HYBRIDS))
         paths = signatures.coverage([], signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"])))
-        self.assertEqual(len(signatures.standalone(False)), 11)
-        self.assertEqual(len(signatures.standalone(True)), 26)
-        self.assertEqual(len(paths), 61)
+        self.assertEqual(len(signatures.standalone(False)), 12)
+        self.assertEqual(len(signatures.standalone(True)), 38)
+        self.assertEqual(len(paths), 73)
         for profile in signatures.SLH:
             self.assertEqual(paths[profile]["expected"], 16)
         for profile in signatures.RSA:
@@ -71,6 +71,23 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(set(ci) & set(signatures.SLH), {"slh-dsa-sha2-128f"})
             expected = signatures.NET if supported else signatures.PORTABLE
             self.assertEqual(ci["slh-dsa-sha2-128f"], (expected, signatures.TS, signatures.LIBRARY))
+
+    def test_hash_slh_matrix(self):
+        providers = dict.fromkeys(composite.REGISTRY, ["portable"])
+        vectors = json.loads((ROOT / "hash-slh-dsa.json").read_text("utf8"))["tests"]
+        self.assertEqual(set(vectors), set(signatures.HASH_SLH))
+        self.assertEqual(set(signatures.HASH_SLH.values()), set(range(35, 47)))
+        for supported, total in ((False, 48), (True, 108)):
+            peers = signatures.matrix(True, True, providers, dotnet_slh=supported)
+            counts = signatures.coverage([], peers)
+            self.assertEqual(sum(counts[p]["expected"] for p in vectors), total)
+            for profile in vectors:
+                self.assertIn(signatures.LIBRARY, peers[profile])
+                self.assertIn(signatures.PORTABLE, peers[profile])
+                self.assertEqual(signatures.NET in peers[profile], supported)
+                self.assertNotIn(signatures.TS, peers[profile])
+            ci = signatures.matrix(False, True, providers, dotnet_slh=supported)
+            self.assertEqual(set(ci) & set(vectors), set(signatures.HASH_CORE))
 
     def test_composite_matrix(self):
         self.assertEqual(len(composite.CORE), 4)

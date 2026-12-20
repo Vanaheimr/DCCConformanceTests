@@ -14,6 +14,17 @@ internal static class SignatureTests
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 
+    internal static object HashKnownAnswer(string input, CompositeSignatureProvider provider)
+    {
+        using var doc = JsonDocument.Parse(input);
+        byte[] Field(string name) => doc.RootElement.GetProperty(name).GetBytesFromBase64();
+        using var key = DCCSlhDsaKey.ImportHashSubjectPublicKeyInfo(Field("spki"), SlhProvider(provider));
+        var message = Field("message");
+        var signature = Field("signature");
+        return new { valid = key.VerifyData(message, signature, Field("context")),
+                     mismatch = key.VerifyData(message, signature) };
+    }
+
     private static MLDsa GenerateMLDsa(string name) => MLDsa.GenerateKey(name switch {
         "ml-dsa-44" => MLDsaAlgorithm.MLDsa44,
         "ml-dsa-65" => MLDsaAlgorithm.MLDsa65,
@@ -82,9 +93,11 @@ internal static class SignatureTests
             return new { xml = certificate.SignToXmlString(rsaKey),
                          keys = new[] { Convert.ToBase64String(rsaKey.ExportSubjectPublicKeyInfo()) } };
         }
-        if (profile.StartsWith("slh-dsa-", StringComparison.Ordinal))
+        var prehash = profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal);
+        if (prehash || profile.StartsWith("slh-dsa-", StringComparison.Ordinal))
         {
-            var algorithm = profile switch
+            var parameterSet = prehash ? profile[5..].Split("-with-")[0] : profile;
+            var algorithm = parameterSet switch
             {
                 "slh-dsa-sha2-128s" => SlhDsaAlgorithm.SlhDsaSha2_128s,
                 "slh-dsa-sha2-128f" => SlhDsaAlgorithm.SlhDsaSha2_128f,
@@ -100,6 +113,13 @@ internal static class SignatureTests
                 "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
                 _ => throw new ArgumentException(profile)
             };
+            if (prehash)
+            {
+                using var hashKey = DCCSlhDsaKey.GenerateHashKey(algorithm, SlhProvider(provider));
+                return new { xml = certificate.SignToXmlString(hashKey),
+                             provider = DCCSlhDsaKey.GetProvider(hashKey).ToString().ToLowerInvariant(),
+                             keys = new[] { Convert.ToBase64String(hashKey.ExportSubjectPublicKeyInfo()) } };
+            }
             using var slhKey = DCCSlhDsaKey.GenerateKey(algorithm, SlhProvider(provider));
             return new { xml = certificate.SignToXmlString(slhKey),
                          provider = DCCSlhDsaKey.GetProvider(slhKey).ToString().ToLowerInvariant(),
@@ -177,7 +197,8 @@ internal static class SignatureTests
 
         if (request.embedded)
         {
-            var embeddedResult = request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal)
+            var embeddedResult = request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal) ||
+                                 request.profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal)
                 ? DCCSlhDsaKey.VerifyEmbedded(request.xml, SlhProvider(provider), policy: policy)
                 : DCCXmlSignature.Verify(request.xml, trustedKeys: null, validateSchema: true, policy: policy);
             return new { valid = embeddedResult.AllValid && embeddedResult.Signatures.Count == parts.Length,
@@ -199,6 +220,12 @@ internal static class SignatureTests
                     disposables.Add(rsa);
                     rsa.ImportSubjectPublicKeyInfo(spki, out _);
                     trusted.Add(DCCVerificationKey.FromRSA(rsa));
+                }
+                else if (part.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
+                {
+                    var hashKey = DCCSlhDsaKey.ImportHashSubjectPublicKeyInfo(spki, SlhProvider(provider));
+                    disposables.Add(hashKey);
+                    trusted.Add(DCCVerificationKey.FromHashSlhDsa(hashKey));
                 }
                 else if (part.StartsWith("slh-dsa-", StringComparison.Ordinal))
                 {
