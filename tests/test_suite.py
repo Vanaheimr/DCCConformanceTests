@@ -28,22 +28,18 @@ class SuiteTests(unittest.TestCase):
         for profile in signatures.SLH:
             self.assertEqual(paths[profile]["expected"], 16)
         for profile in signatures.RSA:
-            self.assertEqual(paths[profile]["expected"], 9 if profile == "rsa-sha256" else 4)
+            self.assertEqual(paths[profile]["expected"], 9)
         for profile in classics | pq | set(pairs):
             self.assertEqual(paths[profile], {"passed": 0, "expected": 27 if "+" in profile else 9})
         peers = signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"]))
-        for profile in ("ed25519", "ed448", "ed25519+ml-dsa-65", "ed448+ml-dsa-87", "ml-dsa-87+ed448"):
-            self.assertIn(signatures.ED_ADAPTER, peers[profile])
-            self.assertNotIn(signatures.NET, peers[profile])
-        for profile in ("p256", "p384", "p521", "rsa-sha256", "ml-dsa-65", "p256+ml-dsa-65", "ml-dsa-65+p256"):
-            self.assertIn(signatures.NET, peers[profile])
-            self.assertNotIn(signatures.ED_ADAPTER, peers[profile])
+        for profile in (*classics, *pq, *pairs, *signatures.RSA):
+            self.assertEqual(peers[profile], signatures.SIGNERS)
 
     def test_profile_filter(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])
         single = signatures.matrix(False, True, providers, profile_filter="ed448+ml-dsa-87")
         self.assertEqual(list(single), ["ed448+ml-dsa-87"])
-        self.assertEqual(single["ed448+ml-dsa-87"], (signatures.ED_ADAPTER, signatures.TS, signatures.LIBRARY))
+        self.assertEqual(single["ed448+ml-dsa-87"], signatures.SIGNERS)
         atomic = signatures.matrix(False, True, providers, atomic_only=True, profile_filter="mldsa87-ed448-shake256")
         self.assertEqual(list(atomic), ["mldsa87-ed448-shake256"])
         with self.assertRaises(ValueError):
@@ -54,7 +50,7 @@ class SuiteTests(unittest.TestCase):
     def test_missing_pq_provider_keeps_classical_interop(self):
         paths = signatures.coverage([], signatures.matrix(True, False, dict.fromkeys(composite.REGISTRY, ["portable"]), dotnet_slh=False))
         for profile, counts in paths.items():
-            paired = profile in (*signatures.CLASSICAL, *signatures.SLH, *composite.REGISTRY, "rsa-sha256")
+            paired = profile in (*signatures.CLASSICAL, *signatures.SLH, *composite.REGISTRY, *signatures.RSA)
             self.assertEqual(counts["expected"], 9 if paired else (8 if "+" in profile else 4))
 
     def test_slh_provider_matrix(self):
@@ -133,10 +129,6 @@ class SuiteTests(unittest.TestCase):
     def test_classical_and_pure_ml_private_key_pairs(self):
         for profile in (*signatures.CLASSICAL, *signatures.POST_QUANTUM, *signatures.RSA):
             provider = signatures.NET
-            if profile in signatures.EDDSA:
-                provider = signatures.ED_ADAPTER
-            elif profile in signatures.RSA and profile != "rsa-sha256":
-                provider = signatures.RSA_ADAPTER
             peers = signatures.matrix(False, True, {}, profile_filter=profile)
             self.assertEqual(set(signatures.private_key_pairs(peers)), {
                 (profile, signatures.LIBRARY, provider), (profile, provider, signatures.LIBRARY)

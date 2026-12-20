@@ -1,5 +1,6 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Xml;
 using System.Text;
 using System.Text.Json;
 using System.Xml;
@@ -22,6 +23,48 @@ internal sealed class PortableComposite
     private readonly byte[] label;
     private readonly MLDsaAlgorithm pq;
     private readonly int pqKeySize, pqSignatureSize;
+
+    private static readonly XNamespace Ds = "http://www.w3.org/2000/09/xmldsig#";
+    private static readonly XNamespace Ds11 = "http://www.w3.org/2009/xmldsig11#";
+    private const string Exc = SignedXml.XmlDsigExcC14NTransformUrl;
+
+    private static byte[] Canonical(XElement element)
+    {
+        var doc = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
+        using var reader = element.CreateReader();
+        doc.Load(reader);
+        var transform = new XmlDsigExcC14NTransform();
+        transform.LoadInput(doc);
+        using var stream = (Stream)transform.GetOutput(typeof(Stream));
+        using var output = new MemoryStream();
+        stream.CopyTo(output);
+        return output.ToArray();
+    }
+
+    private XElement Info(XElement payload)
+    {
+        var uri = "http://www.w3.org/2026/08/xmldsig-more#" + profile;
+        const string digestUri = "http://www.w3.org/2001/04/xmlenc#sha512";
+        var digest = SHA512.HashData(Canonical(payload));
+        var transform = new XElement(Ds + "Transform", new XAttribute("Algorithm", SignedXml.XmlDsigEnvelopedSignatureTransformUrl));
+        return new XElement(Ds + "SignedInfo", new XAttribute("xmlns", Ds.NamespaceName),
+            new XElement(Ds + "CanonicalizationMethod", new XAttribute("Algorithm", Exc)),
+            new XElement(Ds + "SignatureMethod", new XAttribute("Algorithm", uri)),
+            new XElement(Ds + "Reference", new XAttribute("URI", ""),
+                new XElement(Ds + "Transforms", transform,
+                    new XElement(Ds + "Transform", new XAttribute("Algorithm", Exc))),
+                new XElement(Ds + "DigestMethod", new XAttribute("Algorithm", digestUri)),
+                new XElement(Ds + "DigestValue", Convert.ToBase64String(digest))));
+    }
+
+    private static string Attach(XElement root, XElement info, byte[] signature, string spki)
+    {
+        root.Add(new XElement(Ds + "Signature", info,
+            new XElement(Ds + "SignatureValue", Convert.ToBase64String(signature)),
+            new XElement(Ds + "KeyInfo", new XElement(Ds11 + "DEREncodedKeyValue",
+                new XAttribute(XNamespace.Xmlns + "dsig11", Ds11), spki))));
+        return root.ToString(SaveOptions.DisableFormatting);
+    }
 
     internal PortableComposite(string profile)
     {
@@ -119,12 +162,12 @@ internal sealed class PortableComposite
     internal object Sign(string xml)
     {
         var root = DigitalCalibrationCertificate.Parse(xml).ToXDocument().Root!;
-        var info = EdFixtures.Info(root, profile, false);
-        var message = Representative(EdFixtures.Canonical(info), []);
+        var info = Info(root);
+        var message = Representative(Canonical(info), []);
         using var key = MLDsa.GenerateKey(pq);
         var trad = TraditionalSign(message);
         var spki = Convert.ToBase64String(Spki([.. key.ExportMLDsaPublicKey(), .. trad.Key]));
-        var signed = EdFixtures.Attach(root, info, [.. key.SignData(message, label), .. trad.Signature], spki);
+        var signed = Attach(root, info, [.. key.SignData(message, label), .. trad.Signature], spki);
         return new { xml = signed, keys = new[] { spki }, portable = true };
     }
 
@@ -185,10 +228,10 @@ internal sealed class PortableComposite
         XNamespace ds = SignedXmlNamespace;
         var blocks = root.Descendants(ds + "Signature").ToArray();
         if (blocks.Length != 1 || blocks[0].Parent != root) return false;
-        var info = EdFixtures.Canonical(blocks[0].Element(ds + "SignedInfo")!);
+        var info = Canonical(blocks[0].Element(ds + "SignedInfo")!);
         var signature = Convert.FromBase64String(blocks[0].Element(ds + "SignatureValue")!.Value);
         blocks[0].Remove();
-        return info.SequenceEqual(EdFixtures.Canonical(EdFixtures.Info(root, profile, false))) &&
+        return info.SequenceEqual(Canonical(Info(root))) &&
                VerifyData(info, Convert.FromBase64String(spki), signature, []);
     }
 

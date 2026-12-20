@@ -14,8 +14,6 @@ DCC = "{https://ptb.de/dcc}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
 LIBRARY = "DCC.TS"
 SIGNERS = (NET, TS, LIBRARY)
-ED_ADAPTER = "DCC.NET-EdAdapter"
-RSA_ADAPTER = "DCC.NET-RsaAdapter"
 PORTABLE = "DCC.NET-Portable"
 ADAPTER = "DCC.NET-Adapter"
 PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
@@ -79,7 +77,7 @@ def participants(profile, dotnet_pq, providers, dotnet_slh=True, extended=False)
     if profile in composite.REGISTRY:
         return (TS, LIBRARY, *(PROVIDERS[name] for name in providers[profile]))
     if profile in RSA:
-        return SIGNERS if profile == "rsa-sha256" else (TS, LIBRARY)
+        return SIGNERS
     if profile in PREHASH:
         # The independent node:crypto adapter implements only the pure modes.
         supported = dotnet_pq if profile in HASH_ML else dotnet_slh
@@ -90,8 +88,6 @@ def participants(profile, dotnet_pq, providers, dotnet_slh=True, extended=False)
         if not dotnet_slh:
             return (PORTABLE, TS, LIBRARY)
         return (*SIGNERS, PORTABLE) if extended else SIGNERS
-    if any(p in EDDSA for p in profile.split("+")):
-        return (ED_ADAPTER, TS, LIBRARY) if dotnet_pq or profile in EDDSA else (TS, LIBRARY)
     return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY)
 
 
@@ -130,10 +126,7 @@ def private_key_pairs(peers):
     for profile, readers in peers.items():
         if LIBRARY not in readers or "+" in profile:
             continue
-        # Five RSA profiles need a dedicated XML fixture on the .NET side.
-        if profile in RSA and NET not in readers:
-            readers = (*readers, RSA_ADAPTER)
-        for provider in (NET, PORTABLE, ED_ADAPTER, RSA_ADAPTER):
+        for provider in (NET, PORTABLE):
             if provider in readers:
                 yield profile, provider, LIBRARY
                 yield profile, LIBRARY, provider
@@ -284,8 +277,22 @@ def variants(profile, signed, other):
     # Embedded <dsig11:DEREncodedKeyValue> verification & KeyInfo tampering
     key_doc = ET.fromstring(xml.encode())
     der_keys = key_doc.findall(f"{DS}Signature/{DS}KeyInfo/{DS11}DEREncodedKeyValue")
+    if profile in RSA and not der_keys:
+        # DCC.NET emits XMLDSig 1.0 RSAKeyValue. Exercise its native reader
+        # and exchange the same public key as XMLDSig 1.1 SPKI with all peers.
+        key_info = key_doc.find(f"{DS}Signature/{DS}KeyInfo")
+        rsa = key_info.find(f"{DS}KeyValue/{DS}RSAKeyValue")
+        if rsa is None:
+            raise ValueError("Missing embedded RSA public key")
+        yield "rsa-keyvalue", xml, [], ALL, True, True
+        key_info.clear()
+        der_keys = [ET.SubElement(key_info, DS11 + "DEREncodedKeyValue")]
+        der_keys[0].text = keys[0]
+        embedded_xml = ET.tostring(key_doc, encoding="unicode")
+    else:
+        embedded_xml = xml
     if len(der_keys) == len(keys):
-        yield "embedded-intact", xml, [], ALL, True, True
+        yield "embedded-intact", embedded_xml, [], ALL, True, True
         if profile in PREHASH:
             raw = base64.b64decode(keys[0])[-prehash_key_size(profile):]
             arc = PREHASH[profile]
@@ -378,7 +385,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         if selected_profiles:
             hash_references(run, check, peers[selected_profiles[0]], selected_profiles if profile_filter else family, vector_file)
     issued = {}
-    for writer in (TS, LIBRARY, ED_ADAPTER, *PROVIDERS.values()):
+    for writer in (TS, LIBRARY, *PROVIDERS.values()):
         inputs = {p: source for p in peers if writer in peers[p]}
         for pair in dual:
             if writer in peers[pair]:
@@ -427,9 +434,23 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
                       "Reimported key does not match the original algorithm and public key")
             composite.envelope(check, name, profile, blocks[0], signed["keys"][0])
         for i, part in enumerate(profile.split("+")):
-            if part in CLASSICAL:
+            if part in RSA or part in EDDSA:
+                if part in EDDSA:
+                    method = "http://www.w3.org/2021/04/xmldsig-more#eddsa-" + part
+                    digest = "sha256" if part == "ed25519" else "sha512"
+                else:
+                    date = "2007/05" if part.endswith("MGF1") else "2001/04"
+                    method = f"http://www.w3.org/{date}/xmldsig-more#{part}"
+                    digest = part.split("-")[1] if part.startswith("rsa-") else part.split("-")[0]
+                namespace = "xmldsig-more" if digest == "sha384" else "xmlenc"
+                info = blocks[i].find(DS + "SignedInfo")
+                actual = info.find(DS + "SignatureMethod").get("Algorithm")
+                reference = info.find(f"{DS}Reference/{DS}DigestMethod").get("Algorithm")
+                check(name + "/method", actual == method, actual)
+                check(name + "/reference-digest", reference == f"http://www.w3.org/2001/04/{namespace}#{digest}", reference)
+            if part in CLASSICAL or part in RSA:
                 size = len(base64.b64decode(blocks[i].findtext(DS + "SignatureValue"), validate=True))
-                check(name + "/signature-length", size == CLASSICAL[part], size)
+                check(name + "/signature-length", size == (384 if part in RSA else CLASSICAL[part]), size)
         for block in blocks:
             doc.remove(block)
         check(name + "/payload", content(doc) == content(original))
@@ -446,7 +467,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             test = f"{name}/{variant}"
             expected[test] = valid
             request = json.dumps(dict(xml=text, profile=profile, keys=keys, policy=policy, embedded=embedded))
-            for reader in peers[profile]:
+            for reader in ((NET,) if variant == "rsa-keyvalue" else peers[profile]):
                 requests[reader][test] = request
 
     for profile, writers in peers.items():

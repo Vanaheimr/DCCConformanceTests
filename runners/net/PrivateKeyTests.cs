@@ -84,6 +84,25 @@ internal static partial class SignatureTests
         }
     }
 
+    private static byte[] DecryptEdPkcs8(string pem, string password)
+    {
+        var fields = PemEncoding.Find(pem);
+        if (pem[fields.Label] != "ENCRYPTED PRIVATE KEY") throw new CryptographicException("Expected encrypted PKCS#8.");
+        var encrypted = Convert.FromBase64String(pem[fields.Base64Data]);
+        var info = Pkcs8PrivateKeyInfo.DecryptAndDecode(password, encrypted, out var read);
+        try
+        {
+            if (read != encrypted.Length || info.AlgorithmParameters.HasValue || info.Attributes.Count != 0)
+                throw new CryptographicException("Unexpected EdDSA PKCS#8 envelope.");
+            return info.Encode();
+        }
+        finally
+        {
+            if (MemoryMarshal.TryGetArray(info.PrivateKeyBytes, out var bytes))
+                CryptographicOperations.ZeroMemory(bytes.AsSpan());
+        }
+    }
+
     internal static object ExchangePrivateKey(string profile, string input, CompositeSignatureProvider provider, bool importing)
     {
         var request = JsonSerializer.Deserialize<Exchange>(input)!;
@@ -137,17 +156,27 @@ internal static partial class SignatureTests
 
         if (profile is "ed25519" or "ed448")
         {
-            var ed = EdFixtures.ExchangeKey(profile, certificate, request.pem, request.password);
-            return Result(ed.Spki, null, ed.Xml, ed.Der);
+            var algorithm = EdAlgorithm(profile);
+            var der = importing ? DecryptEdPkcs8(request.pem!, request.password) : null;
+            try
+            {
+                using var key = der == null ? DCCPortableEdDsa.GenerateKey(algorithm) : DCCPortableEdDsa.ImportPkcs8PrivateKey(der);
+                if (key.Algorithm != algorithm) throw new CryptographicException("Unexpected EdDSA algorithm.");
+                return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+            }
+            finally
+            {
+                if (der != null) CryptographicOperations.ZeroMemory(der);
+            }
         }
 
-        if (profile.StartsWith("rsa-", StringComparison.Ordinal) || profile.EndsWith("-rsa-MGF1", StringComparison.Ordinal))
+        if (IsRsa(profile))
         {
             using var key = importing ? RSA.Create() : RSA.Create(3072);
             if (importing) key.ImportFromEncryptedPem(request.pem, request.password);
             if (key.KeySize != 3072) throw new CryptographicException("Expected RSA-3072.");
-            var xml = certificate == null ? null : profile == "rsa-sha256"
-                ? certificate.SignToXmlString(key) : RsaFixtures.Sign(certificate, profile, key);
+            var (hash, padding) = RsaParameters(profile);
+            var xml = certificate?.SignToXmlString(key, hash, padding);
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
                 xml, key.ExportPkcs8PrivateKey());

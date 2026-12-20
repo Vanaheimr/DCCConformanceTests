@@ -61,12 +61,10 @@ under the schema's `xs:all` rule.
 ## XML signatures
 
 [Signature tests](signatures.py) exchange signed certificates in both directions.
-[DCC.NET](runners/net/SignatureTests.cs) uses its native XMLDSig API for
-ECDSA, RSA-SHA256, ML-DSA, HashML-DSA, SLH-DSA and HashSLH-DSA. For Ed25519 and Ed448 a
-[fixture adapter](runners/net/EdFixtures.cs) (reported as `DCC.NET-EdAdapter`)
-uses Bouncy Castle for EdDSA and .NET for exclusive canonicalization.
-For these dual signatures the adapter checks the EdDSA component and the
-native DCC.NET verifier checks the ML-DSA component.
+[DCC.NET](runners/net/SignatureTests.cs) uses its XMLDSig API for ECDSA,
+Ed25519, Ed448, all six RSA profiles, ML-DSA, HashML-DSA, SLH-DSA and
+HashSLH-DSA. `DCC.Portable` supplies EdDSA keys. DCC.NET signs and verifies
+both components of dual signatures, including EdDSA with ML-DSA.
 [DCC.TS](runners/dcc-signatures.mjs) exercises the public XMLDSig API and
 the optional `@vanaheimr/dcc/crypto` entry point. The separate
 [DCC.TS+Node adapter](runners/signatures.mts) uses the DCC.TS certificate
@@ -91,8 +89,11 @@ CI runs fifteen single profiles, dual P-256 with ML-DSA-65 in both signing
 orders (`p256+ml-dsa-65` and `ml-dsa-65+p256`), four raw XML signing variants
 (`prefix-default`, `prefix-aliases`, XML comments in values, and pretty-printed
 XML) and four [atomic composites](#atomic-composite-ml-dsa).
-The two TypeScript paths exchange all six RSA profiles. DCC.NET joins
-for RSA-SHA256 and every selected SLH-DSA profile.
+DCC.NET, DCC.TS and DCC.TS+Node each sign and verify every selected RSA
+profile, giving nine intact XML paths per profile. DCC.NET reads both
+`RSAKeyValue` and `DEREncodedKeyValue`. For embedded-key checks across all
+three readers, the suite also encodes the .NET public key as SPKI in
+`DEREncodedKeyValue`. The original signed XML is used for trusted-key checks.
 Nightly pairs **each of the five classical algorithms with each of the
 three ML-DSA variants**, plus reverse PQ-first pairs (`ml-dsa-65+p256` and
 `ml-dsa-87+ed448`). For each dual pair the three writers
@@ -100,15 +101,16 @@ produce one document each, plus six documents signed by ordered pairs of
 different writers. Three readers check all nine outputs for 27 paths per pair.
 
 The EdDSA methods use the pure [RFC 9231 identifiers](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.12).
-The reference digest applies to the XML payload. The adapter signs canonical
-SignedInfo directly with EdDSA. The suite also checks the decoded classical
-signature lengths of 64, 96, 132, 64 and 114 bytes in table order.
+EdDSA signs canonical `SignedInfo` directly. The reference digest applies
+to the XML payload. [RSA-PSS](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.10)
+uses the fixed MGF1 identifiers with the same hash and a digest-length salt.
+The suite checks the signature and digest URIs and decoded signature sizes,
+including 384 bytes for RSA-3072.
 
 The dual hybrid fixture uses
-XPath Filter 2.0 with `subtract /*/ds:Signature`. The adapter accepts only
-the fixture's exact SignedInfo structure. Its algorithm URIs follow the
-pinned DCC.NET implementation. This is an interop test for that profile,
-not a general XMLDSig verifier or a PTB endorsement of the algorithms.
+XPath Filter 2.0 with `subtract /*/ds:Signature`. The Node adapter checks the
+fixture's exact `SignedInfo` structure. These tests cover the selected
+interop profile and imply no PTB endorsement of the algorithms.
 
 Each verifier receives independent public-key inputs and checks the original
 XML without reformatting it. Cases cover wrong keys, changed measurement
@@ -155,17 +157,13 @@ or parameter sets for ECDSA, EdDSA and pure ML-DSA. RSA keys can be used
 with different hashes and paddings. Dual signatures reuse the standalone
 key formats.
 
-- ECDSA, RSA-SHA256 and pure ML-DSA use the DCC.NET XML API. For ECDSA,
+- ECDSA, EdDSA, all six RSA profiles and pure ML-DSA use the DCC.NET XML API. For ECDSA,
   the runner encrypts the DER from `ExportPkcs8PrivateKey()` with
   `Pkcs8PrivateKeyInfo.Encrypt`. The direct Windows CNG encrypted export
   adds a KeyUsage attribute and repeats the curve inside ECPrivateKey.
   The pinned DCC.TS importer rejects that encoding.
-- [DCC.NET-EdAdapter](runners/net/EdPrivateKeyTests.cs) uses
-  `DCCPortableEdDsa` for key exchange when present and Bouncy Castle on
-  the pinned revision. The EdDSA XML binding stays in the fixture adapter.
-- [DCC.NET-RsaAdapter](runners/net/RsaFixtures.cs) uses .NET RSA and
-  a fixed XML fixture for SHA-384/512 with PKCS#1 v1.5 and all three PSS
-  profiles. These paths apply only to private key exchange.
+- For Ed25519 and Ed448, the runner uses `DCCPortableEdDsa` for RFC 8410
+  key material and `Pkcs8PrivateKeyInfo` for encrypted PEM transport.
 
 On Windows, [CNG can export a different representation of the RSA private exponent](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob#remarks).
 For standalone and composite RSA keys imported from DCC.TS, the runner

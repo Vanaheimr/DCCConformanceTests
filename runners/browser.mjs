@@ -258,14 +258,12 @@ async function exercise(engine) {
         const dotnet = {};
         /** @type {Record<string, string>} */
         const portable = {};
-        /** @type {Record<string, string>} */
-        const edAdapter = {};
         for (const profile of profiles) {
             try {
                 const providers = report.compositeProviders[profile];
                 const usePortable = report.signaturePeers[profile].includes('DCC.NET-Portable');
                 const netPeer = usePortable ? 'DCC.NET-Portable'
-                    : report.signaturePeers[profile].find(p => p === 'DCC.NET' || p === 'DCC.NET-EdAdapter');
+                    : report.signaturePeers[profile].find(p => p === 'DCC.NET');
                 const peer = netPeer ?? 'DCC.TS+Node';
                 const stem = 'results/signatures/' + peer + '-' + profile;
                 /** @type {DCCSignaturePolicy} */
@@ -305,7 +303,6 @@ async function exercise(engine) {
                 const serialized = JSON.stringify(signed);
                 if (report.signaturePeers[profile].includes('DCC.TS+Node')) node[profile] = serialized;
                 if (netPeer === 'DCC.NET-Portable') portable[profile] = serialized;
-                else if (netPeer === 'DCC.NET-EdAdapter') edAdapter[profile] = serialized;
                 else if (netPeer === 'DCC.NET') dotnet[profile] = serialized;
             } catch (error) {
                 errors.push(`${profile}: ${String(error)}`);
@@ -314,7 +311,6 @@ async function exercise(engine) {
         const verifiedNode = runBatch(process.execPath, ['runners/signatures.mts', '--verify'], node, 'DCC.TS+Node', errors);
         const verifiedNet = runBatch('dotnet', [dll, '--verify'], dotnet, 'DCC.NET', errors);
         const verifiedPortable = runBatch('dotnet', [dll, '--portable', '--verify'], portable, 'DCC.NET-Portable', errors);
-        const verifiedEd = runBatch('dotnet', [dll, '--ed-adapter', '--verify'], edAdapter, 'DCC.NET-EdAdapter', errors);
         return {
             version: browser.version(),
             rfcVectors,
@@ -322,7 +318,7 @@ async function exercise(engine) {
             hashXmlVerified,
             hashMlXmlVerified,
             node: verifiedNode,
-            dotnet: [...verifiedNet, ...verifiedPortable, ...verifiedEd],
+            dotnet: [...verifiedNet, ...verifiedPortable],
             xml: xmlPassed,
             units: unitsPassed,
             mcbor: mcborPassed,

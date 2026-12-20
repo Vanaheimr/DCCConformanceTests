@@ -64,10 +64,6 @@ def run(runner, docs, *options):
         command = [*RUNNERS[signatures.NET], "--portable"]
     elif runner == signatures.ADAPTER:
         command = [*RUNNERS[signatures.NET], "--adapter"]
-    elif runner == signatures.ED_ADAPTER:
-        command = [*RUNNERS[signatures.NET], "--ed-adapter"]
-    elif runner == signatures.RSA_ADAPTER:
-        command = RUNNERS[signatures.NET]  # SignatureTests selects the RSA fixture by profile.
     elif runner == signatures.LIBRARY and any(flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key")):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
     elif runner == signatures.TS:

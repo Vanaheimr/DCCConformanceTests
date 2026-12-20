@@ -89,7 +89,28 @@ internal static partial class SignatureTests
         };
     }
 
-    internal static object Sign(string profile, string xml, bool adapter, bool edAdapter, CompositeSignatureProvider provider)
+    private static DCCEdDsaAlgorithm EdAlgorithm(string profile) => profile switch
+    {
+        "ed25519" => DCCEdDsaAlgorithm.Ed25519,
+        "ed448" => DCCEdDsaAlgorithm.Ed448,
+        _ => throw new ArgumentException(profile)
+    };
+
+    private static bool IsRsa(string profile) =>
+        profile.StartsWith("rsa-", StringComparison.Ordinal) || profile.EndsWith("-rsa-MGF1", StringComparison.Ordinal);
+
+    private static (HashAlgorithmName, RSASignaturePadding) RsaParameters(string profile) => profile switch
+    {
+        "rsa-sha256" => (HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
+        "rsa-sha384" => (HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1),
+        "rsa-sha512" => (HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1),
+        "sha256-rsa-MGF1" => (HashAlgorithmName.SHA256, RSASignaturePadding.Pss),
+        "sha384-rsa-MGF1" => (HashAlgorithmName.SHA384, RSASignaturePadding.Pss),
+        "sha512-rsa-MGF1" => (HashAlgorithmName.SHA512, RSASignaturePadding.Pss),
+        _ => throw new ArgumentException(profile)
+    };
+
+    internal static object Sign(string profile, string xml, bool adapter, CompositeSignatureProvider provider)
     {
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter ? new PortableComposite(profile).Sign(xml) : CompositeFixtures.Sign(profile, xml, provider);
@@ -127,10 +148,10 @@ internal static partial class SignatureTests
             }
             if (secondAlg is "ed25519" or "ed448")
             {
-                if (!edAdapter)
-                    throw new NotSupportedException("Standalone EdDSA requires --ed-adapter");
-                var ed = EdFixtures.Append(xml, secondAlg);
-                return new { xml = ed.Xml, keys = new[] { ed.PublicKey } };
+                using var key = DCCPortableEdDsa.GenerateKey(EdAlgorithm(secondAlg));
+                using var credential = DCCSigningCredential.FromEdDsa(key);
+                return new { xml = DCCXmlSignature.AppendSignatureToXmlString(xml, credential),
+                             keys = new[] { Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) } };
             }
             using var ec = GenerateECDsa(secondAlg);
             using var ecCred = DCCSigningCredential.FromECDsa(ec);
@@ -138,10 +159,11 @@ internal static partial class SignatureTests
                          keys = new[] { Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo()) } };
         }
         var certificate = DigitalCalibrationCertificate.Parse(xml);
-        if (profile == "rsa-sha256")
+        if (IsRsa(profile))
         {
+            var (hash, padding) = RsaParameters(profile);
             using var rsaKey = RSA.Create(3072);
-            return new { xml = certificate.SignToXmlString(rsaKey),
+            return new { xml = certificate.SignToXmlString(rsaKey, hash, padding),
                          keys = new[] { Convert.ToBase64String(rsaKey.ExportSubjectPublicKeyInfo()) } };
         }
         var prehash = profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal);
@@ -171,10 +193,10 @@ internal static partial class SignatureTests
                 return new { xml = firstSigned, keys = new[] { pqKey } };
             if (parts[1] is "ed25519" or "ed448")
             {
-                if (!edAdapter)
-                    throw new NotSupportedException("Standalone EdDSA requires --ed-adapter");
-                var ed = EdFixtures.Append(firstSigned, parts[1]);
-                return new { xml = ed.Xml, keys = new[] { pqKey, ed.PublicKey } };
+                using var ed = DCCPortableEdDsa.GenerateKey(EdAlgorithm(parts[1]));
+                using var credential = DCCSigningCredential.FromEdDsa(ed, signatureId: "classical");
+                return new { xml = DCCXmlSignature.AppendSignatureToXmlString(firstSigned, credential),
+                             keys = new[] { pqKey, Convert.ToBase64String(ed.ExportSubjectPublicKeyInfo()) } };
             }
             using var ec = GenerateECDsa(parts[1]);
             using var ecCred = DCCSigningCredential.FromECDsa(ec, signatureId: "classical");
@@ -188,11 +210,11 @@ internal static partial class SignatureTests
         string signed;
         if (parts[0] is "ed25519" or "ed448")
         {
-            if (!edAdapter)
-                throw new NotSupportedException("Standalone EdDSA requires --ed-adapter");
-            var ed = EdFixtures.Sign(certificate, parts[0], firstOnly || second != null);
-            keys.Add(ed.PublicKey);
-            signed = second == null ? ed.Xml : DCCXmlSignature.AppendSignatureToXmlString(ed.Xml, second);
+            using var ed = DCCPortableEdDsa.GenerateKey(EdAlgorithm(parts[0]));
+            keys.Add(Convert.ToBase64String(ed.ExportSubjectPublicKeyInfo()));
+            using var first = DCCSigningCredential.FromEdDsa(ed, signatureId: "classical");
+            signed = second == null ? certificate.SignToXmlString(ed, allowCoSignatures: firstOnly)
+                                    : certificate.SignHybridDualToXmlString(first, second);
         }
         else
         {
@@ -209,16 +231,13 @@ internal static partial class SignatureTests
 
     private record Request(string profile, string xml, string[] keys, string policy, bool embedded = false);
 
-    internal static object Verify(string json, bool adapter, bool edAdapter, CompositeSignatureProvider provider)
+    internal static object Verify(string json, bool adapter, CompositeSignatureProvider provider)
     {
         var request = JsonSerializer.Deserialize<Request>(json)!;
         var parts = request.profile.Split('+');
         var policy = Enum.Parse<DCCSignaturePolicy>(request.policy);
         if (!request.embedded && request.keys.Length != parts.Length)
             return new { valid = false };
-        if (RsaFixtures.Supports(request.profile))
-            return new { valid = !request.embedded && policy == DCCSignaturePolicy.RequireAllPresentValid &&
-                                 RsaFixtures.Verify(ParseXml(request.xml), request.profile, request.keys[0]) };
         if (request.profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter
                 ? new { valid = request.embedded
@@ -226,17 +245,18 @@ internal static partial class SignatureTests
                     : new PortableComposite(request.profile).Verify(request.xml, request.keys[0], policy) }
                 : CompositeFixtures.Verify(request.profile, request.xml, request.embedded ? null : request.keys[0],
                     policy, provider, request.embedded);
-        if (parts.Any(p => p is "ed25519" or "ed448"))
-        {
-            if (!edAdapter)
-                throw new NotSupportedException("Standalone EdDSA requires --ed-adapter");
-            return new { valid = EdFixtures.Verify(request.xml, parts, request.keys, policy, request.embedded) };
-        }
+        bool Matches(DCCSignatureVerificationResult result) =>
+            result.AllValid && result.Signatures.Count == parts.Length &&
+            parts.Select((part, i) => (part, uri: result.Signatures[i].AlgorithmUri)).All(item =>
+                item.part is "ed25519" or "ed448" ? item.uri.EndsWith("#eddsa-" + item.part, StringComparison.Ordinal) :
+                !IsRsa(item.part) || item.uri.EndsWith("#" + item.part, StringComparison.Ordinal));
 
         if (request.embedded)
         {
             var embeddedResult = request.profile switch
             {
+                _ when parts.Any(p => p is "ed25519" or "ed448")
+                    => DCCPortableEdDsa.VerifyEmbedded(request.xml, policy: policy),
                 _ when request.profile.StartsWith("hash-ml-dsa-", StringComparison.Ordinal)
                     => DCCMLDsaKey.VerifyEmbedded(request.xml, MlProvider(provider), policy: policy),
                 _ when request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal) ||
@@ -244,7 +264,7 @@ internal static partial class SignatureTests
                     => DCCSlhDsaKey.VerifyEmbedded(request.xml, SlhProvider(provider), policy: policy),
                 _ => DCCXmlSignature.Verify(request.xml, trustedKeys: null, validateSchema: true, policy: policy)
             };
-            return new { valid = embeddedResult.AllValid && embeddedResult.Signatures.Count == parts.Length,
+            return new { valid = Matches(embeddedResult),
                          errors = embeddedResult.Errors, count = embeddedResult.Signatures.Count,
                          hybrid = embeddedResult.IsHybridProtected, pq = embeddedResult.IsQuantumResistant };
         }
@@ -257,11 +277,19 @@ internal static partial class SignatureTests
             {
                 var part = parts[i];
                 var spki = Convert.FromBase64String(request.keys[i]);
-                if (part == "rsa-sha256")
+                if (part is "ed25519" or "ed448")
+                {
+                    var ed = DCCPortableEdDsa.ImportSubjectPublicKeyInfo(spki);
+                    disposables.Add(ed);
+                    if (ed.Algorithm != EdAlgorithm(part)) return new { valid = false };
+                    trusted.Add(DCCVerificationKey.FromEdDsa(ed));
+                }
+                else if (IsRsa(part))
                 {
                     var rsa = RSA.Create();
                     disposables.Add(rsa);
-                    rsa.ImportSubjectPublicKeyInfo(spki, out _);
+                    rsa.ImportSubjectPublicKeyInfo(spki, out var read);
+                    if (read != spki.Length || rsa.KeySize != 3072) return new { valid = false };
                     trusted.Add(DCCVerificationKey.FromRSA(rsa));
                 }
                 else if (part.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
@@ -299,7 +327,7 @@ internal static partial class SignatureTests
 
             var result = DCCXmlSignature.Verify(request.xml, trustedKeys: trusted,
                 validateSchema: true, policy: policy);
-            return new { valid = result.AllValid && result.Signatures.Count == parts.Length,
+            return new { valid = Matches(result),
                          errors = result.Errors, count = result.Signatures.Count,
                          hybrid = result.IsHybridProtected, pq = result.IsQuantumResistant };
         }
