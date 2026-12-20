@@ -69,6 +69,13 @@ foreach (var (name, input) in inputs)
                 : McborDccTests.Verify(input, provider);
             continue;
         }
+        if (args.Contains("--cose-net-sign") || args.Contains("--cose-net-verify"))
+        {
+            results[name] = args.Contains("--cose-net-sign")
+                ? CoseNetInteropTests.Sign(name, input)
+                : CoseNetInteropTests.Verify(input);
+            continue;
+        }
         if (args.Contains("--decode"))
         {
             var reading = DSIReal.FromMetrologicalValue(MetrologicalValue.Parse(Convert.FromHexString(input)));

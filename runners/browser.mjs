@@ -30,7 +30,7 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined> }} */
+/** @type {{ signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 // Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
@@ -340,6 +340,13 @@ async function exercise(engine) {
             /** @type {Array<{ profile: string, policy: DCCSignaturePolicy, peer: string, portableFlag: boolean }>} */
             const coseProfiles = [
                 { profile: 'p256', policy: 'RequireAllPresentValid', peer: 'DCC.NET', portableFlag: false },
+                { profile: 'ed25519', policy: 'RequireAllPresentValid', peer: 'DCC.NET', portableFlag: false },
+                {
+                    profile: 'hash-ml-dsa-65-with-sha512',
+                    policy: 'RequirePostQuantum',
+                    peer: report.hashMlProviders?.['hash-ml-dsa-65-with-sha512']?.includes('dotnet') ? 'DCC.NET' : 'DCC.NET-Portable',
+                    portableFlag: !report.hashMlProviders?.['hash-ml-dsa-65-with-sha512']?.includes('dotnet'),
+                },
                 {
                     profile: 'mldsa65-ecdsa-p256-sha512',
                     policy: 'RequireHybrid',

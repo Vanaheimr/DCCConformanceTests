@@ -446,18 +446,28 @@ def main():
         domain_checks.metrology(run, check, positives)
         domain_checks.calibration(run, check)
     mcbor_paths = {}
+    cose_net_paths = {}
     if args.suite in ("all", "mcbor"):
         if args.profile is None:
             mcbor_suite.exercise_documents(run, check, xsd, content, projection, positives)
-        dotnet_pq, mcbor_peers = mcbor_suite.exercise_signatures(run, check, args.export, extended, args.profile)
+        dotnet_pq, dotnet_slh, mcbor_peers = mcbor_suite.exercise_signatures(
+            run, check, args.export, extended, args.profile
+        )
         if args.profile is None:
-            mcbor_suite.exercise_xmldsig_bridge(run, check, dotnet_pq)
+            mcbor_suite.exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh)
+            cose_net_paths = mcbor_suite.exercise_cose_net_interop(run, check, dotnet_pq, extended)
         mcbor_paths = mcbor_suite.coverage(checks, mcbor_peers)
         print("mCBOR COSE_Sign paths:", sum(r["passed"] for r in mcbor_paths.values()), "/",
               sum(r["expected"] for r in mcbor_paths.values()))
+        if cose_net_paths:
+            print("COSE.NET interop paths:", sum(r["passed"] for r in cose_net_paths.values()), "/",
+                  sum(r["expected"] for r in cose_net_paths.values()))
         for profile, row in mcbor_paths.items():
             if row["passed"] != row["expected"]:
                 check(f"mcbor-signatures/coverage/{profile}", False, row)
+        for profile, row in cose_net_paths.items():
+            if row["passed"] != row["expected"]:
+                check(f"cose-net-interop/coverage/{profile}", False, row)
 
     failed = sum(c["status"] == "fail" for c in checks)
     known = sum(c["status"] == "known" for c in checks)
@@ -474,7 +484,8 @@ def main():
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream,
-                  signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths, privateKeyPaths=private_paths,
+                  signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
+                  coseNetInteropPaths=cose_net_paths, privateKeyPaths=private_paths,
                   signaturePeers=peers, compositeProviders=providers,
                   slhProviders=slh_providers, hashSlhProviders=hash_slh_providers, hashMlProviders=hash_ml_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)

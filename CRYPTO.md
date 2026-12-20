@@ -16,10 +16,10 @@ profiles at the byte-signature layer. Protocol identifiers have separate registr
 
 | Library | Composite profiles | Key support and limits |
 | --- | --- | --- |
-| DCC.NET with DCC.Portable | 18 | Raw, SPKI, plain and encrypted PKCS#8, PEM. Provider selection for generated and imported keys. X.509 certificate key access still depends on the platform. |
-| COSE.NET | 2 | ML-DSA-44 and -65 with Ed25519. Raw keys, SPKI, PKCS#8 PrivateKeyInfo and Bouncy Castle certificate/CSR adapters. Only the -44 pair has a COSE algorithm mapping. |
+| DCC.NET with DCC.Portable | 18 | XMLDSig (`DCCXmlSignature`) and `mCBOR-DCC` RFC 9052 `COSE_Sign` Tag `98` (`DCCMcborSignature`) across all 94 profiles. Raw, SPKI, plain and encrypted PKCS#8, PEM. Provider selection for generated and imported keys. |
+| COSE.NET | 2 | ML-DSA-44 and -65 with Ed25519. Raw keys, SPKI, PKCS#8 PrivateKeyInfo and Bouncy Castle certificate/CSR adapters. Only the -44 pair has a COSE algorithm mapping (`-58`), verified continuously in bidirectional `COSE_Sign` interop with DCC.NET and DCC.TS. |
 | COSE.TS | 1 | ML-DSA-44 with Ed25519. Raw composite keys, message signing and verification, COSE keys and X.509 parsing. No general composite PKCS#8/PEM import and export API. |
-| DCC.TS | 18 | XML signing and verification in Node and browsers. Raw, SPKI, plain and encrypted PKCS#8, PEM and public key extraction from trusted certificates. The independent Node adapter remains a separate peer. |
+| DCC.TS | 18 | XMLDSig (`DCCXmlSignature`) and `mCBOR-DCC` RFC 9052 `COSE_Sign` Tag `98` (`DCCMcborSignature`) across all 94 profiles in Node and browsers. Raw, SPKI, plain and encrypted PKCS#8, PEM and public key extraction from trusted certificates. |
 
 The two COSE implementations use the requested value `-58` for ML-DSA-44
 with Ed25519. [Draft 07](https://datatracker.ietf.org/doc/html/draft-ietf-jose-pq-composite-sigs-07)
@@ -36,9 +36,8 @@ An RFC 10073 OID or XML signature URI alone does not authorize a COSE algorithm 
   with Ed25519 signatures. Only public key bytes and signatures crossed
   the process boundary. The npm implementation also accepted both matching
   RFC vector contexts and rejected the mismatched context.
-- These were local byte-level checks. They do not establish interoperability
-  of XMLDSig and COSE envelopes or add a new CI verdict. Both .NET paths
-  use Bouncy Castle components, so retain the independent Node tests.
+- **Continuous `COSE_Sign` (Tag `98`) envelope interoperability (`mcbor_suite.py` / `CoseNetInteropTests.cs`):**
+  The `--suite mcbor` conformance suite links [COSE.NET](libs/COSE.NET) directly into the .NET runner (`MetrologicalCBORProject` pointed at the shared `libs/MetrologicalCBOR.NET` checkout) and exchanges full RFC 9052 `COSE_Sign` `mCBOR-DCC` envelopes in both directions (`COSE.NET -> DCC.NET / DCC.TS` and `DCC.NET / DCC.TS -> COSE.NET`) across ECDSA (`ES256/384/512`), EdDSA (`Ed25519/Ed448`), RSA (`RS256..512`, `PS256..512`), pure ML-DSA (`-48..-50`), dual multi-signatures (`ES256 + ML-DSA-65`), and provisional `-58` (`ML-DSA-44-Ed25519`). Both DCC libraries implement RFC 9052 `Sig_structure` directly on `MetrologicalCBOR` without adding a runtime dependency on `COSE.NET` or `@vanaheimr/cose`.
 
 COSE.NET has its own nested MetrologicalCBOR.NET pin. To reference both
 libraries in one .NET build, set the MSBuild property

@@ -18,8 +18,7 @@ release requires updating the schema pin, version guard and fixtures together.
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
-[COSE.NET](libs/COSE.NET) is checked out for cross-library comparisons. Its revision
-appears in the report. It does not contribute to the DCC verdicts. See the
+[COSE.NET](libs/COSE.NET) is linked into the .NET conformance runner as an independent RFC 9052 `COSE_Sign` interoperability oracle for `mCBOR-DCC`. See the
 [crypto API comparison and recommendations](CRYPTO.md).
 
 The suite compares both bundled DCC schemas with the independent PTB checkout and
@@ -373,20 +372,36 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   direct CBOR Tag `44252` (`MetrologicalValue`) scalar readings. Both encoders
   must produce **identical bytes**, and each decoder reconstructs XSD-valid
   Canonical DCC-XML matching the full domain model and semantic XML content.
-- **Native RFC 9052 `COSE_Sign` (CBOR Tag `98`) multi-signatures:** Exchanges
-  1..N binary signatures across classical (ECDSA, RSA PKCS#1 v1.5 & PSS, native
-  Ed25519/Ed448), pure ML-DSA, pure SLH-DSA, parallel dual-hybrids (including
+- **Native RFC 9052 `COSE_Sign` (CBOR Tag `98`) multi-signatures across all 94 profiles:**
+  Exchanges 1..N binary signatures across classical (ECDSA, RSA PKCS#1 v1.5 & PSS,
+  native Ed25519/Ed448), pure and prehashed ML-DSA (`HashML-DSA`), pure and
+  prehashed SLH-DSA (`HashSLH-DSA`), all 35 parallel dual-hybrids (including
   cross-process co-signing `DCC.NET -> DCC.TS` and `DCC.TS -> DCC.NET`), and
-  all 18 RFC 10073 Atomic Composite ML-DSA profiles. Mutations verify rejection
-  of wrong keys, tampered embedded SPKI, 1-ULP Tag `44252` payload edits,
-  corrupted signature bytes, trailing bytes, and indefinite-length CBOR arrays.
+  all 18 RFC 10073 Atomic Composite ML-DSA profiles. Security mutations verify
+  rejection of wrong keys, tampered embedded SPKI, 1-ULP Tag `44252` payload edits,
+  altered Tag `44252` decimal scale (`800.00` vs `800.000`), stripped hybrid
+  co-signature components, `alg`-header downgrade to `unprotected`, corrupted
+  signature bytes, non-minimal CBOR tags/integers, unsorted or duplicate CBOR map
+  keys, trailing bytes, and indefinite-length CBOR arrays.
+- **Independent [COSE.NET](libs/COSE.NET) `COSE_Sign` oracle (`CoseNetInteropTests.cs`):**
+  Exchanges RFC 9052 `COSE_Sign` envelopes in both directions between `COSE.NET`
+  (`COSESign`) and both DCC libraries across ECDSA (`-7/-35/-36`), EdDSA (`-8`),
+  RSA (`-257..-259`, `-37..-39`), pure ML-DSA (`-48..-50`), dual multi-signatures
+  (`ES256 + ML-DSA-65`), and provisional `-58` (`ML-DSA-44-Ed25519`).
 - **Zero-duplication XMLDSig preservation (`XML -> mCBOR -> XML`):** Certificates
   signed in the Canonical DCC-XML Profile transport their verbatim `<Signature>`
   elements in `"xmlSignatures"` without duplicating XML payload bytes, can be
   additionally `COSE_Sign`-signed in binary transport, and reconstruct back into
   Standard XML whose original W3C XMLDSig signatures validate in both DCC.NET
-  and DCC.TS. Non-canonical pretty-printed signed XML is rejected by default
-  unless `stripNonCanonicalXmlSignatures` is explicitly requested.
+  and DCC.TS (while corrupted inner XMLDSig blocks are still rejected even under
+  a valid outer `COSE_Sign`). Non-canonical pretty-printed signed XML is rejected
+  by default unless `stripNonCanonicalXmlSignatures` is explicitly requested.
+- **Wire-size & throughput benchmarks:** Across the shared vector and the five
+  Good-Practice certificates, unsigned `mCBOR-DCC` reduces certificate size by
+  **61 % – 71 %** compared to formatted DCC-XML (**36 % – 53 %** vs minified
+  Canonical XML), cuts P-256 signature framing overhead by **5.1×** (`212 B` vs
+  `1,091 B`), and speeds up validated decoding by **~2.5×** (see
+  [MCBOR-DCC.md §7](MCBOR-DCC.md#7-wire-size--throughput-comparison-dcc-xml-vs-mcbor-dcc-v1)).
 
 Run the binary suite alone with `python conformance.py --suite mcbor --export`
 or `python conformance.py --suite mcbor --extended`.

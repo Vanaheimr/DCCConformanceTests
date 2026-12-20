@@ -5,30 +5,49 @@ using org.GraphDefined.Vanaheimr.DCC;
 
 internal static class McborDccTests
 {
+    private static SlhDsaSignatureProvider SlhProvider(CompositeSignatureProvider provider) => provider switch
+    {
+        CompositeSignatureProvider.Portable => SlhDsaSignatureProvider.Portable,
+        CompositeSignatureProvider.DotNet => SlhDsaSignatureProvider.DotNet,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider))
+    };
+
+    private static MLDsaSignatureProvider MlProvider(CompositeSignatureProvider provider) => provider switch
+    {
+        CompositeSignatureProvider.Portable => MLDsaSignatureProvider.Portable,
+        CompositeSignatureProvider.DotNet => MLDsaSignatureProvider.DotNet,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider))
+    };
+
     private static MLDsaAlgorithm ResolveMLDsa(string name) => name switch
     {
-        "ml-dsa-44" => MLDsaAlgorithm.MLDsa44,
-        "ml-dsa-65" => MLDsaAlgorithm.MLDsa65,
-        "ml-dsa-87" => MLDsaAlgorithm.MLDsa87,
+        "ml-dsa-44" or "hash-ml-dsa-44-with-sha512" => MLDsaAlgorithm.MLDsa44,
+        "ml-dsa-65" or "hash-ml-dsa-65-with-sha512" => MLDsaAlgorithm.MLDsa65,
+        "ml-dsa-87" or "hash-ml-dsa-87-with-sha512" => MLDsaAlgorithm.MLDsa87,
         _ => throw new ArgumentException(name)
     };
 
-    private static SlhDsaAlgorithm ResolveSlhDsa(string profile) => profile switch
+    private static SlhDsaAlgorithm ResolveSlhDsa(string profile)
     {
-        "slh-dsa-sha2-128s" => SlhDsaAlgorithm.SlhDsaSha2_128s,
-        "slh-dsa-sha2-128f" => SlhDsaAlgorithm.SlhDsaSha2_128f,
-        "slh-dsa-sha2-192s" => SlhDsaAlgorithm.SlhDsaSha2_192s,
-        "slh-dsa-sha2-192f" => SlhDsaAlgorithm.SlhDsaSha2_192f,
-        "slh-dsa-sha2-256s" => SlhDsaAlgorithm.SlhDsaSha2_256s,
-        "slh-dsa-sha2-256f" => SlhDsaAlgorithm.SlhDsaSha2_256f,
-        "slh-dsa-shake-128s" => SlhDsaAlgorithm.SlhDsaShake128s,
-        "slh-dsa-shake-128f" => SlhDsaAlgorithm.SlhDsaShake128f,
-        "slh-dsa-shake-192s" => SlhDsaAlgorithm.SlhDsaShake192s,
-        "slh-dsa-shake-192f" => SlhDsaAlgorithm.SlhDsaShake192f,
-        "slh-dsa-shake-256s" => SlhDsaAlgorithm.SlhDsaShake256s,
-        "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
-        _ => throw new ArgumentException(profile)
-    };
+        var prehash = profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal);
+        var parameterSet = prehash ? profile[5..].Split("-with-")[0] : profile;
+        return parameterSet switch
+        {
+            "slh-dsa-sha2-128s" => SlhDsaAlgorithm.SlhDsaSha2_128s,
+            "slh-dsa-sha2-128f" => SlhDsaAlgorithm.SlhDsaSha2_128f,
+            "slh-dsa-sha2-192s" => SlhDsaAlgorithm.SlhDsaSha2_192s,
+            "slh-dsa-sha2-192f" => SlhDsaAlgorithm.SlhDsaSha2_192f,
+            "slh-dsa-sha2-256s" => SlhDsaAlgorithm.SlhDsaSha2_256s,
+            "slh-dsa-sha2-256f" => SlhDsaAlgorithm.SlhDsaSha2_256f,
+            "slh-dsa-shake-128s" => SlhDsaAlgorithm.SlhDsaShake128s,
+            "slh-dsa-shake-128f" => SlhDsaAlgorithm.SlhDsaShake128f,
+            "slh-dsa-shake-192s" => SlhDsaAlgorithm.SlhDsaShake192s,
+            "slh-dsa-shake-192f" => SlhDsaAlgorithm.SlhDsaShake192f,
+            "slh-dsa-shake-256s" => SlhDsaAlgorithm.SlhDsaShake256s,
+            "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
+            _ => throw new ArgumentException(profile)
+        };
+    }
 
     private static CompositeMLDsaAlgorithm ResolveComposite(string profile) => profile switch
     {
@@ -62,15 +81,27 @@ internal static class McborDccTests
             var spki = Convert.ToBase64String(comp.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromCompositeMLDsa(comp), spki, comp);
         }
+        if (alg.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
+        {
+            var hml = DCCMLDsaKey.GenerateHashKey(ResolveMLDsa(alg), MlProvider(provider));
+            var spki = Convert.ToBase64String(hml.ExportSubjectPublicKeyInfo());
+            return (DCCSigningCredential.FromHashMLDsa(hml), spki, hml);
+        }
         if (alg.StartsWith("ml-dsa-", StringComparison.Ordinal))
         {
             var pq = MLDsa.GenerateKey(ResolveMLDsa(alg));
             var spki = Convert.ToBase64String(pq.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromMLDsa(pq), spki, pq);
         }
+        if (alg.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
+        {
+            var hslh = DCCSlhDsaKey.GenerateHashKey(ResolveSlhDsa(alg), SlhProvider(provider));
+            var spki = Convert.ToBase64String(hslh.ExportSubjectPublicKeyInfo());
+            return (DCCSigningCredential.FromHashSlhDsa(hslh), spki, hslh);
+        }
         if (alg.StartsWith("slh-dsa-", StringComparison.Ordinal))
         {
-            var slh = DCCSlhDsaKey.GenerateKey(ResolveSlhDsa(alg));
+            var slh = DCCSlhDsaKey.GenerateKey(ResolveSlhDsa(alg), SlhProvider(provider));
             var spki = Convert.ToBase64String(slh.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromSlhDsa(slh), spki, slh);
         }
@@ -110,14 +141,24 @@ internal static class McborDccTests
             var comp = DCCCompositeKey.ImportSubjectPublicKeyInfo(spki, provider);
             return (DCCVerificationKey.FromCompositeMLDsa(comp), comp);
         }
+        if (alg.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
+        {
+            var hml = DCCMLDsaKey.ImportHashSubjectPublicKeyInfo(spki, MlProvider(provider));
+            return (DCCVerificationKey.FromHashMLDsa(hml), hml);
+        }
         if (alg.StartsWith("ml-dsa-", StringComparison.Ordinal))
         {
             var pq = MLDsa.ImportSubjectPublicKeyInfo(spki);
             return (DCCVerificationKey.FromMLDsa(pq), pq);
         }
+        if (alg.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
+        {
+            var hslh = DCCSlhDsaKey.ImportHashSubjectPublicKeyInfo(spki, SlhProvider(provider));
+            return (DCCVerificationKey.FromHashSlhDsa(hslh), hslh);
+        }
         if (alg.StartsWith("slh-dsa-", StringComparison.Ordinal))
         {
-            var slh = DCCSlhDsaKey.ImportSubjectPublicKeyInfo(spki);
+            var slh = DCCSlhDsaKey.ImportSubjectPublicKeyInfo(spki, SlhProvider(provider));
             return (DCCVerificationKey.FromSlhDsa(slh), slh);
         }
         if (alg is "ed25519" or "ed448")
@@ -143,7 +184,7 @@ internal static class McborDccTests
                            .Replace("append:", "", StringComparison.Ordinal)
                            .Split('#')[0];
         var parts = clean.Split('+');
-        if (clean.Contains("ml-dsa-", StringComparison.Ordinal) && !MLDsa.IsSupported)
+        if (parts.Any(p => p.StartsWith("ml-dsa-", StringComparison.Ordinal)) && !MLDsa.IsSupported)
             return new { unsupported = true };
 
         var disposables = new List<IDisposable>();
@@ -205,6 +246,10 @@ internal static class McborDccTests
         {
             var embResult = request.profile.StartsWith("mldsa", StringComparison.Ordinal)
                 ? DCCCompositeKey.VerifyEmbeddedMcbor(bytes, provider, policy)
+                : request.profile.StartsWith("hash-ml-dsa-", StringComparison.Ordinal)
+                ? DCCMLDsaKey.VerifyEmbeddedMcbor(bytes, MlProvider(provider), policy)
+                : (request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal) || request.profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
+                ? DCCSlhDsaKey.VerifyEmbeddedMcbor(bytes, SlhProvider(provider), policy)
                 : request.profile is "ed25519" or "ed448"
                 ? DCCPortableEdDsa.VerifyEmbeddedMcbor(bytes, policy)
                 : DCCMcborSignature.Verify(bytes, policy: policy);

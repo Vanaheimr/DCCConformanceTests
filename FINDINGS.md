@@ -1,7 +1,7 @@
 # DCC 3.4.0-rc.4 interoperability findings
 
 Two upstream issues affect three checks with PTB schema `d14a3dc`,
-DCC.NET `3267aa4`, DCC.TS `0bb39d3`, dcc-js `3794475` and dcclib
+DCC.NET `5197976`, DCC.TS `06ec5af`, dcc-js `3794475` and dcclib
 `14cb81a`. The suite runs the original inputs first. It records the
 unmodified failures in `results/report.json` under `upstreamDeviations`
 and checks the adapted paths separately. A future upstream fix removes

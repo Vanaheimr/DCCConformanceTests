@@ -9,5 +9,6 @@
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <ProjectReference Include="../../libs/DCC.NET/DCC/DCC.csproj" />
     <ProjectReference Include="../../libs/DCC.NET/DCC.Portable/DCC.Portable.csproj" />
+    <ProjectReference Include="../../libs/COSE.NET/COSE/COSE.csproj" AdditionalProperties="MetrologicalCBORProject=$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj'))" />
   </ItemGroup>
 </Project>

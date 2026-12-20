@@ -453,31 +453,42 @@ class SuiteTests(unittest.TestCase):
 
     def test_mcbor_cose_matrix(self):
         ci_providers = {p: ["portable"] for p in composite.CORE}
-        ci_peers = mcbor_suite.mcbor_profiles(False, True, ci_providers)
+        ci_peers = mcbor_suite.mcbor_profiles(False, True, ci_providers, dotnet_slh=True)
         self.assertIn("p256", ci_peers)
         self.assertIn("ed25519", ci_peers)
+        self.assertIn("hash-ml-dsa-65-with-sha512", ci_peers)
+        self.assertIn("hash-slh-dsa-sha2-128f-with-sha256", ci_peers)
         self.assertIn("ed25519+ml-dsa-65", ci_peers)
         self.assertIn("p256+ml-dsa-65", ci_peers)
         self.assertIn("ml-dsa-65+p256", ci_peers)
         self.assertIn("mldsa65-ecdsa-p256-sha512", ci_peers)
         self.assertEqual(ci_peers["ed25519"], (signatures.NET, signatures.LIBRARY))
+        self.assertEqual(ci_peers["hash-ml-dsa-65-with-sha512"], (signatures.NET, signatures.LIBRARY))
         self.assertEqual(ci_peers["mldsa65-ecdsa-p256-sha512"], (signatures.PORTABLE, signatures.LIBRARY))
         ci_cov = mcbor_suite.coverage([], ci_peers)
         self.assertEqual(ci_cov["p256"], {"passed": 0, "expected": 4})
         self.assertEqual(ci_cov["p256+ml-dsa-65"], {"passed": 0, "expected": 8})
-        self.assertEqual(sum(r["expected"] for r in ci_cov.values()), 84)
+        # 84 base + 3 HashML-DSA * 4 + 1 HashSLH-DSA * 4 = 100 paths in CI
+        self.assertEqual(sum(r["expected"] for r in ci_cov.values()), 100)
 
-        no_pq_peers = mcbor_suite.mcbor_profiles(False, False, ci_providers)
+        no_pq_peers = mcbor_suite.mcbor_profiles(False, False, ci_providers, dotnet_slh=False)
         self.assertEqual(no_pq_peers["ml-dsa-65"], (signatures.LIBRARY,))
         self.assertEqual(no_pq_peers["p256+ml-dsa-65"], (signatures.LIBRARY,))
+        self.assertEqual(no_pq_peers["hash-ml-dsa-65-with-sha512"], (signatures.PORTABLE, signatures.LIBRARY))
+        self.assertEqual(no_pq_peers["slh-dsa-sha2-128f"], (signatures.PORTABLE, signatures.LIBRARY))
+        self.assertEqual(no_pq_peers["hash-slh-dsa-sha2-128f-with-sha256"], (signatures.PORTABLE, signatures.LIBRARY))
         self.assertEqual(no_pq_peers["p256"], (signatures.NET, signatures.LIBRARY))
 
         ext_providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "portable"])
-        ext_peers = mcbor_suite.mcbor_profiles(True, True, ext_providers)
-        self.assertEqual(len(ext_peers), 5 + 6 + 3 + 12 + 35 + 18)
+        ext_peers = mcbor_suite.mcbor_profiles(True, True, ext_providers, dotnet_slh=True)
+        # All 94 profiles: 5 classical + 6 RSA + 3 ML-DSA + 3 HashML-DSA + 12 SLH-DSA + 12 HashSLH-DSA + 35 duals + 18 composites
+        self.assertEqual(len(ext_peers), 5 + 6 + 3 + 3 + 12 + 12 + 35 + 18)
+        self.assertEqual(set(ext_peers), set(signatures.all_profiles()))
         self.assertEqual(ext_peers[composite.CORE[0]], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
-        single = mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="ed448+ml-dsa-87")
-        self.assertEqual(list(single), ["ed448+ml-dsa-87"])
+        self.assertEqual(ext_peers["hash-ml-dsa-65-with-sha512"], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
+        self.assertEqual(ext_peers["slh-dsa-sha2-128f"], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
+        single = mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="hash-slh-dsa-shake-256f-with-shake256")
+        self.assertEqual(list(single), ["hash-slh-dsa-shake-256f-with-shake256"])
         with self.assertRaises(ValueError):
             mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="unknown-cose-profile")
 

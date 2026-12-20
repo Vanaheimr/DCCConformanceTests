@@ -282,12 +282,32 @@ Sig_structure = [
 | `rsa-sha256` / `384` / `512` | `-257` / `-258` / `-259` | PKCS#1 v1.5 | Classical |
 | `sha256-rsa-MGF1` / `384` / `512` | `-37` / `-38` / `-39` | RSASSA-PSS (salt = hash len) | Classical |
 | `ml-dsa-44` / `65` / `87` | `-48` / `-49` / `-50` (RFC 9964) | FIPS 204 pure ML-DSA | PostQuantum |
+| `hash-ml-dsa-44/65/87-with-sha512` | `tstr` profile ID (e.g. `"hash-ml-dsa-65-with-sha512"`) | FIPS 204 HashML-DSA (SHA-512, empty context) | PostQuantum |
 | `slh-dsa-*` (all 12 sets) | `tstr` profile ID (e.g. `"slh-dsa-sha2-128f"`) | FIPS 205 pure SLH-DSA | PostQuantum |
+| `hash-slh-dsa-*` (all 12 RFC 9909 sets) | `tstr` profile ID (e.g. `"hash-slh-dsa-sha2-128f-with-sha256"`) | FIPS 205 HashSLH-DSA (empty context) | PostQuantum |
 | `mldsa*` (all 18 RFC 10073 profiles) | `tstr` profile ID (e.g. `"mldsa65-ecdsa-p256-sha512"`)* | RFC 10073 composite signature | HybridComposite |
 
 *\*Verifiers additionally accept provisional integer `-58` for `"mldsa44-ed25519-sha512"` for interoperability with `COSE.NET` and `@vanaheimr/cose`.*
 
 ### 6.3 Key Material Headers & Policies
 - **Protected Header:** MUST contain `1: algId` (and optional `4: kid`). Placing `alg` in unprotected headers MUST be rejected.
-- **Unprotected Header:** Carries optional `33: x5chain` (DER X.509 certificate `bstr` or `[+ bstr]`, RFC 9360) and/or `"spki": bstr` (DER `SubjectPublicKeyInfo` matching XMLDSig `<dsig11:DEREncodedKeyValue>`).
+- **Unprotected Header:** Carries optional `33: x5chain` (DER X.509 certificate `bstr` or `[+ bstr]`, RFC 9360 — prohibited for `hash-ml-dsa-*` per RFC 9881 §8.3) and/or `"spki": bstr` (DER `SubjectPublicKeyInfo` matching XMLDSig `<dsig11:DEREncodedKeyValue>`).
 - **Verification Policies:** Identical to `DCCXmlSignature`: `RequireAllPresentValid`, `RequirePostQuantum`, and `RequireHybrid` (satisfied by either an atomic `HybridComposite` signature or a parallel co-signature combination of at least one `Classical` and at least one `PostQuantum` signature).
+
+---
+
+## 7. Wire-Size & Throughput Comparison (`DCC-XML` vs `mCBOR-DCC v1`)
+
+Even with descriptive `camelCase` CBOR text keys (preserving direct `CBORJSON` / `mJSON-DCC` readability), lossless `mCBOR-DCC (v1)` achieves **61 % – 71 % smaller unsigned payloads** than formatted DCC-XML (**36 % – 53 % smaller** than minified single-line Canonical DCC-XML) and **5.1× smaller signature framing overhead** (`212 B` for P-256 `COSE_Sign` + embedded SPKI vs `1,091 B` for W3C XMLDSig):
+
+| Certificate Vector | DCC-XML (UTF-8) | Canonical XML | Unsigned `mCBOR-DCC` | Savings vs XML | Signed XMLDSig (`P-256`) | Signed `COSE_Sign` (`P-256`) | Signed Savings |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vectors/certificate.xml` | 2,690 B | 2,230 B | **1,043 B** | **−61.2 %** | 3,321 B | **1,255 B** | **−62.2 %** |
+| `eichrecht_dc_hpc_charger` (4 rings + OCMF + PDF) | 32,044 B | 19,366 B | **11,920 B** | **−62.8 %** | 20,324 B | **12,132 B** | **−40.3 %** |
+| `gp_ac_power_impedance_three_phase` | 17,309 B | 9,562 B | **5,484 B** | **−68.3 %** | 10,520 B | **5,696 B** | **−45.9 %** |
+| `gp_mass_oiml_e1_weights` | 20,354 B | 11,833 B | **6,013 B** | **−70.5 %** | 12,791 B | **6,225 B** | **−51.3 %** |
+| `gp_pressure_deadweight_balance` | 14,705 B | 8,849 B | **5,442 B** | **−63.0 %** | 9,807 B | **5,654 B** | **−42.3 %** |
+| `gp_temperature_its90_prt` | 19,916 B | 11,198 B | **7,154 B** | **−64.1 %** | 12,156 B | **7,366 B** | **−39.4 %** |
+
+- **Post-Quantum & Binary Attachments:** Because `COSE_Sign` and `DccByteData` carry raw binary `bstr` instead of Base64 text, large embedded PDF/CSV attachments (`<dcc:document>`, `<dcc:file>`, `<dcc:byteData>`) and 2.4–49.8 KB Post-Quantum signatures (`ML-DSA`, `CompositeMLDsa`, `SLH-DSA`) avoid the 33 % Base64 expansion entirely.
+- **Validated Decode Throughput:** On the 32 KB four-ring `eichrecht_dc_hpc_charger` certificate in Node.js (`@vanaheimr/dcc`), strict deterministic `DigitalCalibrationCertificate.fromMcborBytes` completes in **~2.1 ms** vs **~5.2 ms** for offline XSD validation + XML parsing (**~2.5× faster**).

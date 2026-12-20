@@ -159,21 +159,26 @@ jobs:
                   print("\n**Unmodified PTB results before adaptation** (see FINDINGS.md)\n", file=out)
                   for row in report["upstreamDeviations"]:
                       print(f"- {row['finding']} · `{row['name']}` failed", file=out)
-              print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
-              print("| --- | ---: | ---: | ---: | --- |", file=out)
+              print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | COSE.NET interop | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
+              print("| --- | ---: | ---: | ---: | ---: | --- |", file=out)
               selections = report["compositeProviders"] | report["slhProviders"] | report["hashSlhProviders"] | report["hashMlProviders"]
               mcbor_paths = report.get("mcborSignaturePaths", {})
+              cose_net = report.get("coseNetInteropPaths", {})
               for profile, paths in report["signaturePaths"].items():
                   providers = selections.get(profile)
                   provider = "" if providers is None else ", ".join(providers) or "unavailable"
                   cose = mcbor_paths.get(profile)
                   cose_count = f"{cose['passed']} / {cose['expected']}" if cose else ""
+                  cn = cose_net.get(profile)
+                  cn_count = f"{cn['passed']} / {cn['expected']}" if cn else ""
                   keys = report["privateKeyPaths"].get(profile)
                   count = f"{keys['passed']} / {keys['expected']}" if keys else ""
-                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {cose_count} | {count} | {provider} |", file=out)
+                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {cose_count} | {cn_count} | {count} | {provider} |", file=out)
               for profile, cose in mcbor_paths.items():
                   if profile not in report["signaturePaths"]:
-                      print(f"| {profile} | | {cose['passed']} / {cose['expected']} | | |", file=out)
+                      cn = cose_net.get(profile)
+                      cn_count = f"{cn['passed']} / {cn['expected']}" if cn else ""
+                      print(f"| {profile} | | {cose['passed']} / {cose['expected']} | {cn_count} | | |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
                   print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | CBOR | mCBOR-DCC | Errors |", file=out)
