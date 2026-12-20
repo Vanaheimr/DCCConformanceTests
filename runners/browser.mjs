@@ -9,7 +9,7 @@ import { chromium, firefox, webkit } from 'playwright';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, mcbor: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -30,7 +30,7 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ signaturePaths: Record<string, unknown>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined> }} */
+/** @type {{ signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 // Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
@@ -311,6 +311,110 @@ async function exercise(engine) {
         const verifiedNode = runBatch(process.execPath, ['runners/signatures.mts', '--verify'], node, 'DCC.TS+Node', errors);
         const verifiedNet = runBatch('dotnet', [dll, '--verify'], dotnet, 'DCC.NET', errors);
         const verifiedPortable = runBatch('dotnet', [dll, '--portable', '--verify'], portable, 'DCC.NET-Portable', errors);
+
+        // 5. Lossless mCBOR-DCC (v1) wire identity, COSE_Sign (Tag 98) exchange, and XMLDSig bridge
+        let mcborDccPassed = 0;
+        try {
+            /** @type {Record<string, { hex?: string, error?: string }>} */
+            const netEnc = JSON.parse(execFileSync('dotnet', [dll, '--mcbor-dcc-encode'], {
+                input: JSON.stringify({ cert: source }), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+            }));
+            const netHex = netEnc.cert?.hex;
+            if (!netHex) {
+                errors.push(`mcbor-dcc/net-encode failed: ${JSON.stringify(netEnc.cert)}`);
+            } else {
+                const wireRes = await page.evaluate(
+                    /** @param {{ xml: string, expectedHex: string }} args */
+                    ({ xml, expectedHex }) => {
+                        const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                        const browserHex = s.encodeMcborDcc(xml);
+                        const dec = s.decodeMcborDcc(expectedHex);
+                        return { matches: browserHex === expectedHex, valid: dec.valid, xmlSigCount: dec.xmlSigCount, errors: dec.errors };
+                    },
+                    { xml: source, expectedHex: netHex },
+                );
+                if (wireRes.matches && wireRes.valid && wireRes.xmlSigCount === 0) mcborDccPassed++;
+                else errors.push(`mcbor-dcc/wire-identity failed: ${JSON.stringify(wireRes)}`);
+            }
+
+            /** @type {Array<{ profile: string, policy: DCCSignaturePolicy, peer: string, portableFlag: boolean }>} */
+            const coseProfiles = [
+                { profile: 'p256', policy: 'RequireAllPresentValid', peer: 'DCC.NET', portableFlag: false },
+                {
+                    profile: 'mldsa65-ecdsa-p256-sha512',
+                    policy: 'RequireHybrid',
+                    peer: report.compositeProviders['mldsa65-ecdsa-p256-sha512']?.includes('dotnet') ? 'DCC.NET' : 'DCC.NET-Portable',
+                    portableFlag: !report.compositeProviders['mldsa65-ecdsa-p256-sha512']?.includes('dotnet'),
+                },
+            ];
+            if ((report.mcborSignaturePaths?.['p256+ml-dsa-65']?.expected ?? 0) > 1) {
+                coseProfiles.push({ profile: 'p256+ml-dsa-65', policy: 'RequireHybrid', peer: 'DCC.NET', portableFlag: false });
+            }
+
+            /** @type {Record<string, string>} */
+            const coseForNet = {};
+            /** @type {Record<string, string>} */
+            const coseForPortable = {};
+            for (const item of coseProfiles) {
+                const stem = `results/mcbor/${item.peer}-${item.profile}`;
+                const incomingHex = readFileSync(`${stem}.mcbor`).toString('hex');
+                const incomingKeys = /** @type {string[]} */ (JSON.parse(read(`${stem}.spki.json`)));
+                const issuedCose = await page.evaluate(
+                    /** @param {{ profile: string, policy: DCCSignaturePolicy, hex: string, keys: string[], source: string }} args */
+                    async ({ profile, policy, hex, keys, source }) => {
+                        const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                        const ver = await s.checkMcbor({ hex, profile, keys, policy, embedded: false });
+                        if (!ver.valid) throw Error(`${profile} incoming COSE rejected: ${ver.errors}`);
+                        const tamperedHex = hex.replace('1a00013880', '1a00013881');
+                        if (tamperedHex === hex) throw Error('Expected Tag 44252 800.00 V mantissa in COSE payload');
+                        if ((await s.checkMcbor({ hex: tamperedHex, profile, keys, policy, embedded: false })).valid) {
+                            throw Error(`Accepted tampered COSE payload for ${profile}`);
+                        }
+                        const own = await s.issueMcbor(profile, source);
+                        const selfVer = await s.checkMcbor({ hex: own.hex, profile, keys: own.keys, policy, embedded: false });
+                        if (!selfVer.valid) throw Error(`Self-check COSE failed for ${profile}: ${selfVer.errors}`);
+                        return JSON.stringify({ hex: own.hex, profile, keys: own.keys, policy, embedded: false });
+                    },
+                    { profile: item.profile, policy: item.policy, hex: incomingHex, keys: incomingKeys, source },
+                );
+                if (item.portableFlag) coseForPortable[item.profile] = issuedCose;
+                else coseForNet[item.profile] = issuedCose;
+            }
+            mcborDccPassed += runBatch('dotnet', [dll, '--mcbor-verify'], coseForNet, 'DCC.NET COSE', errors).length;
+            mcborDccPassed += runBatch('dotnet', [dll, '--portable', '--mcbor-verify'], coseForPortable, 'DCC.NET-Portable COSE', errors).length;
+
+            // Signed Canonical XML (.NET) -> Browser COSE_Sign mCBOR -> .NET COSE verify + reconstruct XML -> .NET XMLDSig verify
+            const netXmlSigned = read('results/signatures/DCC.NET-p256.xml');
+            const netXmlKeys = /** @type {string[]} */ (JSON.parse(read('results/signatures/DCC.NET-p256.spki.json')));
+            const bridged = await page.evaluate(
+                /** @param {string} signedXml */
+                async signedXml => {
+                    const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                    return s.issueMcbor('p256', signedXml);
+                },
+                netXmlSigned,
+            );
+            /** @type {Record<string, { valid?: boolean, xml?: string, xmlSigCount?: number, error?: string }>} */
+            const netCoseBridge = JSON.parse(execFileSync('dotnet', [dll, '--mcbor-verify'], {
+                input: JSON.stringify({
+                    bridge: JSON.stringify({ hex: bridged.hex, profile: 'p256', keys: bridged.keys, policy: 'RequireAllPresentValid', embedded: false }),
+                }),
+                encoding: 'utf8',
+                maxBuffer: 8 * 1024 * 1024,
+            }));
+            const reconstructedXml = netCoseBridge.bridge?.xml;
+            if (netCoseBridge.bridge?.valid !== true || netCoseBridge.bridge?.xmlSigCount !== 1 || !reconstructedXml) {
+                errors.push(`mcbor-dcc/xml-bridge COSE verify failed: ${JSON.stringify(netCoseBridge.bridge)}`);
+            } else {
+                const xmlBridgeVer = runBatch('dotnet', [dll, '--verify'], {
+                    'xml-bridge-p256': JSON.stringify({ xml: reconstructedXml, profile: 'p256', keys: netXmlKeys, policy: 'RequireAllPresentValid', embedded: false }),
+                }, 'DCC.NET xml-bridge', errors);
+                mcborDccPassed += xmlBridgeVer.length;
+            }
+        } catch (error) {
+            errors.push(`mcbor-dcc threw: ${String(error)}`);
+        }
+
         return {
             version: browser.version(),
             rfcVectors,
@@ -322,6 +426,7 @@ async function exercise(engine) {
             xml: xmlPassed,
             units: unitsPassed,
             mcbor: mcborPassed,
+            mcborDcc: mcborDccPassed,
             errors,
         };
     } finally {
@@ -347,6 +452,7 @@ for (const engine of [chromium, firefox, webkit]) {
             xml: 0,
             units: 0,
             mcbor: 0,
+            mcborDcc: 0,
             errors: [String(error)],
         };
     }

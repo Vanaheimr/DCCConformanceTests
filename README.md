@@ -12,8 +12,8 @@ release requires updating the schema pin, version guard and fixtures together.
 
 | Implementation | Role |
 | --- | --- |
-| [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify XML |
-| [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify XML in Node and browsers |
+| [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and lossless binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
+| [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and lossless binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and every serialized document against the PTB XSD using lxml |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Read and write valid certificates in both directions with the two Vanaheimr libraries |
 
@@ -258,7 +258,11 @@ Both Ubuntu and Windows CI jobs run [Playwright](runners/browser.mjs) in Chromiu
 Firefox and WebKit. Each engine verifies all 18 RFC and 15 NIST reference vectors,
 runs XSD validation and XML parse/serialize round-trips (cross-checked by
 DCC.NET), converts all 13 scalar readings to SI base units, encodes and decodes
-Metrological CBOR Tag 44252 against golden vectors, reads signed documents from
+Metrological CBOR Tag 44252 against golden vectors, verifies byte-for-byte
+`mCBOR-DCC (v1)` wire identity against DCC.NET, exchanges `COSE_Sign` (Tag `98`)
+multi-signatures (classical, dual-hybrid, and atomic composite ML-DSA), bridges
+DCC.NET XMLDSig-signed XML through browser `COSE_Sign` `mCBOR-DCC` back to
+reconstructed XML verified by DCC.NET, reads signed XML documents from
 .NET or the Node adapter and signs fresh XML.
 The browser rejects wrong keys and changed measurements. The selected
 peers verify the browser output. Each browser signs and verifies all three
@@ -336,6 +340,38 @@ message, context, public keys and signatures. The [registry](runners/composite.j
 maps each XML algorithm suffix to the final arc of its OID under
 `1.3.6.1.5.5.7.6` and the case-sensitive label following `COMPSIG-`.
 
+## Lossless mCBOR-DCC (v1) and COSE_Sign multi-signatures
+
+The [mCBOR-DCC suite](mcbor_suite.py) verifies the deterministic binary
+representation specified in [MCBOR-DCC.md](MCBOR-DCC.md) (`#6.55799(DccRootMap)`,
+media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
+
+- **Byte-for-byte wire identity & lossless round-trip:** Every schema-valid XML
+  vector and Good-Practice certificate (Eichrecht DC-HPC charger, three-phase AC
+  power & impedance, OIML E1 mass standards, DKD-R 6-1 deadweight pressure
+  balance, ITS-90 SPRT temperature) is encoded by both DCC.NET and DCC.TS using
+  RFC 8949 §4.2.1 deterministic CBOR with descriptive `camelCase` text keys and
+  direct CBOR Tag `44252` (`MetrologicalValue`) scalar readings. Both encoders
+  must produce **identical bytes**, and each decoder reconstructs XSD-valid
+  Canonical DCC-XML matching the full domain model and semantic XML content.
+- **Native RFC 9052 `COSE_Sign` (CBOR Tag `98`) multi-signatures:** Exchanges
+  1..N binary signatures across classical (ECDSA, RSA PKCS#1 v1.5 & PSS, native
+  Ed25519/Ed448), pure ML-DSA, pure SLH-DSA, parallel dual-hybrids (including
+  cross-process co-signing `DCC.NET -> DCC.TS` and `DCC.TS -> DCC.NET`), and
+  all 18 RFC 10073 Atomic Composite ML-DSA profiles. Mutations verify rejection
+  of wrong keys, tampered embedded SPKI, 1-ULP Tag `44252` payload edits,
+  corrupted signature bytes, trailing bytes, and indefinite-length CBOR arrays.
+- **Zero-duplication XMLDSig preservation (`XML -> mCBOR -> XML`):** Certificates
+  signed in the Canonical DCC-XML Profile transport their verbatim `<Signature>`
+  elements in `"xmlSignatures"` without duplicating XML payload bytes, can be
+  additionally `COSE_Sign`-signed in binary transport, and reconstruct back into
+  Standard XML whose original W3C XMLDSig signatures validate in both DCC.NET
+  and DCC.TS. Non-canonical pretty-printed signed XML is rejected by default
+  unless `stripNonCanonicalXmlSignatures` is explicitly requested.
+
+Run the binary suite alone with `python conformance.py --suite mcbor --export`
+or `python conformance.py --suite mcbor --extended`.
+
 ## Schematron and metrology
 
 The [domain checks](domain_checks.py) compile the pinned
@@ -394,6 +430,7 @@ node runners/browser.mjs
 python conformance.py --suite composite --extended --require-pq --export
 python conformance.py --suite schematron
 python conformance.py --suite metrology
+python conformance.py --suite mcbor --export
 python conformance.py --extended --strict
 ```
 

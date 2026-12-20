@@ -11,6 +11,7 @@ from pathlib import Path
 from lxml import etree as ET
 
 import domain_checks
+import mcbor_suite
 import signatures
 from vectors import DCC, SI, READINGS, baseline, shared, mutations, lexical
 
@@ -64,7 +65,10 @@ def run(runner, docs, *options):
         command = [*RUNNERS[signatures.NET], "--portable"]
     elif runner == signatures.ADAPTER:
         command = [*RUNNERS[signatures.NET], "--adapter"]
-    elif runner == signatures.LIBRARY and any(flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key")):
+    elif runner == signatures.LIBRARY and any(
+        flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key",
+                                     "--mcbor-sign", "--mcbor-verify")
+    ):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
     elif runner == signatures.TS:
         command = ["node", "runners/signatures.mts"]
@@ -81,8 +85,7 @@ def run(runner, docs, *options):
 MODELS = ("DCC.NET", "DCC.TS")
 
 
-def _project_uncertainty(real):
-    container = real.find(SI + "measurementUncertaintyUnivariate")
+def _project_uncertainty_container(container):
     if container is None:
         return None
     child = next((c for c in container if isinstance(c.tag, str)), None)
@@ -100,14 +103,19 @@ def _project_uncertainty(real):
     return None
 
 
-def _project_dsi(node, inherited_unit=None):
+def _project_uncertainty(real):
+    return _project_uncertainty_container(real.find(SI + "measurementUncertaintyUnivariate"))
+
+
+def _project_dsi(node, inherited_unit=None, inherited_sig=None, inherited_unc=None):
     if node.tag == SI + "real":
         sig = node.findtext(SI + "significantDigit")
+        unc = _project_uncertainty(node)
         return {"kind": "real", "value": node.findtext(SI + "value"),
                 "unit": node.findtext(SI + "unit") or inherited_unit,
                 "label": node.findtext(SI + "label"),
-                "significantDigit": int(sig) if sig is not None else None,
-                "uncertainty": _project_uncertainty(node)}
+                "significantDigit": int(sig) if sig is not None else inherited_sig,
+                "uncertainty": unc if unc is not None else inherited_unc}
     if node.tag == SI + "realInterval":
         lo_inc = node.find(SI + "valueLowerBoundIncluded")
         hi_inc = node.find(SI + "valueUpperBoundIncluded")
@@ -127,15 +135,18 @@ def _project_dsi(node, inherited_unit=None):
         return {"kind": "constant", "value": node.findtext(SI + "value"), "unit": node.findtext(SI + "unit")}
     if node.tag == SI + "realList":
         list_unit = node.findtext(SI + "listUnit")
+        list_sig_txt = node.findtext(SI + "listSignificantDigit")
+        list_sig = int(list_sig_txt) if list_sig_txt is not None else None
+        list_unc = _project_uncertainty_container(node.find(SI + "listMeasurementUncertaintyUnivariate"))
         return {"kind": "realList", "listUnit": list_unit,
-                "items": [_project_dsi(child, list_unit) for child in node.findall(SI + "real")]}
+                "items": [_project_dsi(child, list_unit, list_sig, list_unc) for child in node.findall(SI + "real")]}
     if node.tag == SI + "realListXMLList":
         return {"kind": "realListXMLList",
                 "values": (node.findtext(SI + "valueXMLList") or "").split(),
                 "units": (node.findtext(SI + "unitXMLList") or "").split()}
     if node.tag == SI + "list":
         return {"kind": "list", "children": [_project_dsi(c) for c in node
-                                             if isinstance(c.tag, str) and c.tag in (SI + "list", SI + "realList", SI + "realListXMLList")]}
+                                             if isinstance(c.tag, str) and c.tag not in (SI + "label", SI + "dateTime")]}
     if node.tag == SI + "hybrid":
         return {"kind": "hybrid", "representations": [_project_dsi(c) for c in node if isinstance(c.tag, str)]}
     if node.tag == DCC + "noQuantity":
@@ -166,10 +177,8 @@ def projection(doc):
             for quantity in data.findall(DCC + "quantity"):
                 for real in quantity.findall(SI + "real"):
                     readings.append([real.findtext(SI + "value"), real.findtext(SI + "unit")])
-                payload = next((c for c in quantity if isinstance(c.tag, str) and c.tag in (
-                    SI + "real", SI + "realInterval", SI + "complex", SI + "constant",
-                    SI + "list", SI + "realListXMLList", SI + "hybrid",
-                    DCC + "noQuantity", DCC + "charsXMLList")), None)
+                payload = next((c for c in quantity if isinstance(c.tag, str) and (
+                    c.tag.startswith(SI) or c.tag in (DCC + "noQuantity", DCC + "charsXMLList"))), None)
                 quantities.append({
                     "refId": (quantity.get("refId") or "").split(),
                     "value": _project_dsi(payload) if payload is not None else None,
@@ -220,7 +229,7 @@ def main():
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
     parser.add_argument("--case", help="Replay one ID, including extended cases")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -230,8 +239,8 @@ def main():
         parser.error("--case and --profile cannot be combined")
     if args.case and args.suite not in ("all", "xml"):
         parser.error("--case selects an XML vector")
-    if args.profile and args.suite not in ("all", "signatures", "composite"):
-        parser.error("--profile selects a signature or composite profile")
+    if args.profile and args.suite not in ("all", "signatures", "composite", "mcbor"):
+        parser.error("--profile selects a signature, composite or mcbor profile")
     if args.case:
         args.suite = "xml"
     if args.profile:
@@ -259,7 +268,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "composite", "schematron"):
+    elif args.suite in ("signatures", "composite", "schematron") or (args.suite == "mcbor" and args.profile):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -365,6 +374,19 @@ def main():
     if args.suite in ("all", "metrology"):
         domain_checks.metrology(run, check, positives)
         domain_checks.calibration(run, check)
+    mcbor_paths = {}
+    if args.suite in ("all", "mcbor"):
+        if args.profile is None:
+            mcbor_suite.exercise_documents(run, check, xsd, content, projection, positives)
+        dotnet_pq, mcbor_peers = mcbor_suite.exercise_signatures(run, check, args.export, extended, args.profile)
+        if args.profile is None:
+            mcbor_suite.exercise_xmldsig_bridge(run, check, dotnet_pq)
+        mcbor_paths = mcbor_suite.coverage(checks, mcbor_peers)
+        print("mCBOR COSE_Sign paths:", sum(r["passed"] for r in mcbor_paths.values()), "/",
+              sum(r["expected"] for r in mcbor_paths.values()))
+        for profile, row in mcbor_paths.items():
+            if row["passed"] != row["expected"]:
+                check(f"mcbor-signatures/coverage/{profile}", False, row)
 
     failed = sum(c["status"] == "fail" for c in checks)
     known = sum(c["status"] == "known" for c in checks)
@@ -378,7 +400,8 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  signaturePaths=signature_paths, privateKeyPaths=private_paths, signaturePeers=peers, compositeProviders=providers,
+                  signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths, privateKeyPaths=private_paths,
+                  signaturePeers=peers, compositeProviders=providers,
                   slhProviders=slh_providers, hashSlhProviders=hash_slh_providers, hashMlProviders=hash_ml_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")

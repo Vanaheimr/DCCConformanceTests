@@ -160,6 +160,22 @@ function projectModel(certificate) {
 
 /** @param {string} input */
 function processInput(input) {
+    if (process.argv.includes('--mcbor-dcc-encode')) {
+        const cert = DigitalCalibrationCertificate.parse(input);
+        return { hex: Buffer.from(cert.toMcborBytes()).toString('hex') };
+    }
+    if (process.argv.includes('--mcbor-dcc-decode')) {
+        const cert = DigitalCalibrationCertificate.parseAuto(Buffer.from(input, 'hex'));
+        const xml = cert.toCanonicalXmlString();
+        const { isValid, errors } = DCCSchema.validate(xml);
+        return {
+            valid: isValid,
+            errors,
+            xml,
+            model: projectModel(cert),
+            xmlSigCount: cert.signatures?.length ?? 0,
+        };
+    }
     if (process.argv.includes('--decode')) {
         return { reading: reading(decodeDSIRealFromMcbor(Buffer.from(input, 'hex'))) };
     }

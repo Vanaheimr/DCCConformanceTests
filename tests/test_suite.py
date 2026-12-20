@@ -7,6 +7,7 @@ from itertools import chain
 from lxml import etree as ET
 
 import composite
+import mcbor_suite
 import signatures
 from conformance import content, projection, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
@@ -359,6 +360,36 @@ class SuiteTests(unittest.TestCase):
         full = collect(True)
         for key, case in collect(False).items():
             self.assertEqual(case, full[key], key)
+
+    def test_mcbor_cose_matrix(self):
+        ci_providers = {p: ["portable"] for p in composite.CORE}
+        ci_peers = mcbor_suite.mcbor_profiles(False, True, ci_providers)
+        self.assertIn("p256", ci_peers)
+        self.assertIn("ed25519", ci_peers)
+        self.assertIn("ed25519+ml-dsa-65", ci_peers)
+        self.assertIn("p256+ml-dsa-65", ci_peers)
+        self.assertIn("ml-dsa-65+p256", ci_peers)
+        self.assertIn("mldsa65-ecdsa-p256-sha512", ci_peers)
+        self.assertEqual(ci_peers["ed25519"], (signatures.NET, signatures.LIBRARY))
+        self.assertEqual(ci_peers["mldsa65-ecdsa-p256-sha512"], (signatures.PORTABLE, signatures.LIBRARY))
+        ci_cov = mcbor_suite.coverage([], ci_peers)
+        self.assertEqual(ci_cov["p256"], {"passed": 0, "expected": 4})
+        self.assertEqual(ci_cov["p256+ml-dsa-65"], {"passed": 0, "expected": 8})
+        self.assertEqual(sum(r["expected"] for r in ci_cov.values()), 84)
+
+        no_pq_peers = mcbor_suite.mcbor_profiles(False, False, ci_providers)
+        self.assertEqual(no_pq_peers["ml-dsa-65"], (signatures.LIBRARY,))
+        self.assertEqual(no_pq_peers["p256+ml-dsa-65"], (signatures.LIBRARY,))
+        self.assertEqual(no_pq_peers["p256"], (signatures.NET, signatures.LIBRARY))
+
+        ext_providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "portable"])
+        ext_peers = mcbor_suite.mcbor_profiles(True, True, ext_providers)
+        self.assertEqual(len(ext_peers), 5 + 6 + 3 + 12 + 17 + 18)
+        self.assertEqual(ext_peers[composite.CORE[0]], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
+        single = mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="ed448+ml-dsa-87")
+        self.assertEqual(list(single), ["ed448+ml-dsa-87"])
+        with self.assertRaises(ValueError):
+            mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="unknown-cose-profile")
 
     def test_mutations_are_distinct_and_cover_both_verdicts(self):
         xsd = validator()

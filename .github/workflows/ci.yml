@@ -151,22 +151,28 @@ jobs:
               for finding, count in report["findings"].items():
                   print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
                   print(f"- {finding} affected {count} check(s)", file=out)
-              print("\n| XMLDSig profile | Intact XML paths | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
-              print("| --- | ---: | ---: | --- |", file=out)
+              print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
+              print("| --- | ---: | ---: | ---: | --- |", file=out)
               selections = report["compositeProviders"] | report["slhProviders"] | report["hashSlhProviders"] | report["hashMlProviders"]
+              mcbor_paths = report.get("mcborSignaturePaths", {})
               for profile, paths in report["signaturePaths"].items():
                   providers = selections.get(profile)
                   provider = "" if providers is None else ", ".join(providers) or "unavailable"
+                  cose = mcbor_paths.get(profile)
+                  cose_count = f"{cose['passed']} / {cose['expected']}" if cose else ""
                   keys = report["privateKeyPaths"].get(profile)
                   count = f"{keys['passed']} / {keys['expected']}" if keys else ""
-                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {count} | {provider} |", file=out)
+                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {cose_count} | {count} | {provider} |", file=out)
+              for profile, cose in mcbor_paths.items():
+                  if profile not in report["signaturePaths"]:
+                      print(f"| {profile} | | {cose['passed']} / {cose['expected']} | | |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
-                  print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | CBOR | Errors |", file=out)
-                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | CBOR | mCBOR-DCC | Errors |", file=out)
+                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
                   for engine, row in json.loads(browser.read_text()).items():
                       errs = len(row.get("errors", []))
-                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashMlXmlVerified'])} / {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('mcbor', 0)} | {errs} |", file=out)
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashMlXmlVerified'])} / {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('mcbor', 0)} | {row.get('mcborDcc', 0)} | {errs} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

@@ -1,5 +1,5 @@
 // Browser bundle entry point for Playwright interoperability tests.
-export { issue, check, knownAnswer, hashKnownAnswer } from './dcc-signatures.mjs';
+export { issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMcbor } from './dcc-signatures.mjs';
 import {
     DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
@@ -71,4 +71,17 @@ export function roundTripMcbor(xml, expectedHex) {
         matchesGolden: encoded === expectedHex,
         reading: [formatDSIDecimal(decoded.value), decoded.unit.text],
     };
+}
+
+/** @param {string} xml */
+export function encodeMcborDcc(xml) {
+    return toHex(DigitalCalibrationCertificate.parse(xml).toMcborBytes());
+}
+
+/** @param {string} hex */
+export function decodeMcborDcc(hex) {
+    const cert = DigitalCalibrationCertificate.parseAuto(fromHex(hex));
+    const xml = cert.toCanonicalXmlString();
+    const { isValid, errors } = DCCSchema.validate(xml);
+    return { valid: isValid, xml, errors, xmlSigCount: cert.signatures?.length ?? 0 };
 }

@@ -40,6 +40,35 @@ foreach (var (name, input) in inputs)
                 : SignatureTests.Verify(input, adapter, provider);
             continue;
         }
+        if (args.Contains("--mcbor-dcc-encode"))
+        {
+            var mcborBytes = DigitalCalibrationCertificate.Parse(input).ToMcborBytes();
+            results[name] = new { hex = Convert.ToHexStringLower(mcborBytes) };
+            continue;
+        }
+        if (args.Contains("--mcbor-dcc-decode"))
+        {
+            var decodedCert = DigitalCalibrationCertificate.ParseAuto(Convert.FromHexString(input));
+            var canonicalXml = decodedCert.ToCanonicalXmlString();
+            using var xmlReader = XmlReader.Create(new StringReader(canonicalXml),
+                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            var val = DCCSchema.Validate(XDocument.Load(xmlReader));
+            results[name] = new {
+                valid = val.IsValid,
+                errors = val.Errors,
+                xml = canonicalXml,
+                model = ProjectModel(decodedCert),
+                xmlSigCount = decodedCert.Signatures.Count
+            };
+            continue;
+        }
+        if (args.Contains("--mcbor-sign") || args.Contains("--mcbor-verify"))
+        {
+            results[name] = args.Contains("--mcbor-sign")
+                ? McborDccTests.Sign(name, input, provider)
+                : McborDccTests.Verify(input, provider);
+            continue;
+        }
         if (args.Contains("--decode"))
         {
             var reading = DSIReal.FromMetrologicalValue(MetrologicalValue.Parse(Convert.FromHexString(input)));

@@ -1,5 +1,8 @@
 // Execute the public DCC.TS library in Node or in a real browser.
-import { DCCXmlSignature, DigitalCalibrationCertificate, bytesToBase64, base64ToBytes } from '../libs/DCC.TS/dist/index.js';
+import {
+    DCCXmlSignature, DCCMcborSignature, DigitalCalibrationCertificate,
+    bytesToBase64, base64ToBytes,
+} from '../libs/DCC.TS/dist/index.js';
 import { DCCKey } from '../libs/DCC.TS/dist/crypto.js';
 
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
@@ -72,6 +75,93 @@ export async function check({ xml, profile, keys, policy, embedded }) {
         DCCKey.importSubjectPublicKeyInfo(id, base64ToBytes(keys[i]))));
     const result = await DCCXmlSignature.verify(xml, { trustedKeys, policy });
     return { valid: result.allValid && result.signatures.join('+') === profile, errors: result.errors };
+}
+
+/** @param {Uint8Array} bytes */
+function toHex(bytes) {
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** @param {string} hex */
+function fromHex(hex) {
+    if (hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex)) throw Error('Invalid hex input');
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+}
+
+/**
+ * @param {string} profile
+ * @param {string} source
+ */
+export async function issueMcbor(profile, source) {
+    const append = profile.startsWith('append:');
+    const first = profile.startsWith('first:');
+    const parts = /** @type {DCCSignatureAlgorithm[]} */ (profile.replace(/^(first|append):/, '').split('#')[0].split('+'));
+    /** @type {DCCKey[]} */
+    const keys = [];
+    try {
+        for (const id of append ? parts.slice(1) : parts) {
+            const key = await DCCKey.generateKey(id);
+            try {
+                if (id.startsWith('mldsa')) {
+                    const encrypted = await key.exportEncryptedPkcs8PrivateKey('ephemeral-test', 1000);
+                    const imported = await DCCKey.importEncryptedPkcs8PrivateKey(id, encrypted, 'ephemeral-test');
+                    keys.push(imported);
+                    if (bytesToBase64(key.exportSubjectPublicKeyInfo()) !== bytesToBase64(imported.exportSubjectPublicKeyInfo()))
+                        throw Error('Composite SPKI changed during PKCS#8 round-trip');
+                } else keys.push(key);
+            } finally {
+                if (!keys.includes(key)) key.destroy();
+            }
+        }
+        let signedBytes;
+        if (append) {
+            signedBytes = await DCCMcborSignature.sign(fromHex(source), { signingKey: keys[0], allowCoSigning: true });
+        } else {
+            const cert = DigitalCalibrationCertificate.parse(source);
+            if (keys.length === 2) {
+                signedBytes = await DCCMcborSignature.signMulti(cert, keys);
+            } else {
+                signedBytes = await cert.signToMcborBytes({ signingKey: keys[0], allowCoSigning: first });
+            }
+        }
+        return {
+            hex: toHex(signedBytes),
+            keys: keys.map(key => bytesToBase64(key.exportSubjectPublicKeyInfo())),
+            privateKeyRoundTrip: profile.startsWith('mldsa'),
+        };
+    } finally { keys.forEach(key => key.destroy()); }
+}
+
+/**
+ * @param {{ hex: string, profile: string, keys: string[], policy: DCCSignaturePolicy, embedded?: boolean }} request
+ */
+export async function checkMcbor({ hex, profile, keys, policy, embedded }) {
+    const parts = /** @type {DCCSignatureAlgorithm[]} */ (profile.split('+'));
+    const bytes = fromHex(hex);
+    if (embedded) {
+        const result = await DCCMcborSignature.verify(bytes, {
+            importEmbeddedKey: (alg, spki) => DCCKey.importSubjectPublicKeyInfo(alg, spki),
+            policy,
+        });
+        return {
+            valid: result.allValid && result.signatures.join('+') === profile,
+            errors: result.errors,
+            xml: result.certificate?.toCanonicalXmlString(),
+            xmlSigCount: result.certificate?.signatures?.length ?? 0,
+        };
+    }
+    if (keys.length !== parts.length) return { valid: false, errors: ['Key count mismatch'] };
+    const trustedKeys = await Promise.all(parts.map((id, i) =>
+        DCCKey.importSubjectPublicKeyInfo(id, base64ToBytes(keys[i]))));
+    const result = await DCCMcborSignature.verify(bytes, { trustedKeys, policy });
+    return {
+        valid: result.allValid && result.signatures.join('+') === profile,
+        errors: result.errors,
+        xml: result.certificate?.toCanonicalXmlString(),
+        xmlSigCount: result.certificate?.signatures?.length ?? 0,
+    };
 }
 
 /**
