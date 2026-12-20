@@ -100,6 +100,10 @@ jobs:
               test "$(git -C "$path" rev-parse HEAD)" = "$(git rev-parse "HEAD:$path")"
             fi
           done
+          # actions/checkout locates each submodule config via remote.origin.url during cleanup.
+          # Restore the URLs and standard .git/modules paths after the local bundle fetches.
+          git submodule sync
+          git submodule absorbgitdirs
           git submodule status
 
       - uses: actions/setup-dotnet@v6
