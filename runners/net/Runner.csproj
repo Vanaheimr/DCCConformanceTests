@@ -5,10 +5,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <!-- Apply the same global property to direct and SDK-added transitive references.
+       Otherwise MSBuild builds MetrologicalCBOR twice into the same output directory. -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <AdditionalProperties>MetrologicalCBORProject=$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj'))</AdditionalProperties>
+    </ProjectReference>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <ProjectReference Include="../../libs/DCC.NET/DCC/DCC.csproj" />
     <ProjectReference Include="../../libs/DCC.NET/DCC.Portable/DCC.Portable.csproj" />
-    <ProjectReference Include="../../libs/COSE.NET/COSE/COSE.csproj" AdditionalProperties="MetrologicalCBORProject=$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj'))" />
+    <ProjectReference Include="../../libs/COSE.NET/COSE/COSE.csproj" />
   </ItemGroup>
 </Project>
