@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { DigitalCalibrationCertificate, bytesToBase64 } from '../libs/DCC.TS/dist/index.js';
 import { DCCKey } from '../libs/DCC.TS/dist/crypto.js';
-import { issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMcbor } from './dcc-signatures.mjs';
+import {
+    issue, check, knownAnswer, hashKnownAnswer,
+    issueMcbor, checkMcbor, issueMcborX509, checkMcborX509,
+} from './dcc-signatures.mjs';
 
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 
@@ -39,6 +42,8 @@ for (const [name, input] of Object.entries(/** @type {Record<string, string>} */
             : process.argv[2] === '--sign' ? await issue(name, input)
             : process.argv[2] === '--mcbor-sign' ? await issueMcbor(name, input)
             : process.argv[2] === '--mcbor-verify' ? await checkMcbor(JSON.parse(input))
+            : process.argv[2] === '--mcbor-x509-sign' ? await issueMcborX509(name, input)
+            : process.argv[2] === '--mcbor-x509-verify' ? await checkMcborX509(JSON.parse(input))
             : process.argv[2] === '--kat' ? await (name.startsWith('hash-') ? hashKnownAnswer : knownAnswer)(
                 /** @type {DCCSignatureAlgorithm} */ (name), JSON.parse(input))
             : await check(JSON.parse(input));

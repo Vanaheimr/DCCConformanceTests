@@ -111,9 +111,11 @@ def run(runner, docs, *options):
         command = [*RUNNERS[signatures.NET], "--portable"]
     elif runner == signatures.ADAPTER:
         command = [*RUNNERS[signatures.NET], "--adapter"]
+    elif runner == mcbor_suite.COSE_TS:
+        command = ["node", "runners/cose-ts-cli.mjs"]
     elif runner == signatures.LIBRARY and any(
         flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key",
-                                     "--mcbor-sign", "--mcbor-verify")
+                                     "--mcbor-sign", "--mcbor-verify", "--mcbor-x509-sign", "--mcbor-x509-verify")
     ):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
     elif runner == signatures.TS:
@@ -448,6 +450,8 @@ def main():
         calibration_cases = domain_checks.calibration(run, check, xsd, extended, args.export)
     mcbor_paths = {}
     cose_net_paths = {}
+    cose_ts_paths = {}
+    x5chain_paths = {}
     if args.suite in ("all", "mcbor"):
         if args.profile is None:
             mcbor_suite.exercise_documents(run, check, xsd, content, projection, positives)
@@ -457,18 +461,32 @@ def main():
         if args.profile is None:
             mcbor_suite.exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh)
             cose_net_paths = mcbor_suite.exercise_cose_net_interop(run, check, dotnet_pq, extended)
+            cose_ts_paths = mcbor_suite.exercise_cose_ts_interop(run, check, dotnet_pq, extended)
+            x5chain_paths = mcbor_suite.exercise_x5chain_interop(run, check, dotnet_pq, extended)
         mcbor_paths = mcbor_suite.coverage(checks, mcbor_peers)
         print("mCBOR COSE_Sign paths:", sum(r["passed"] for r in mcbor_paths.values()), "/",
               sum(r["expected"] for r in mcbor_paths.values()))
         if cose_net_paths:
             print("COSE.NET interop paths:", sum(r["passed"] for r in cose_net_paths.values()), "/",
                   sum(r["expected"] for r in cose_net_paths.values()))
+        if cose_ts_paths:
+            print("@vanaheimr/cose interop paths:", sum(r["passed"] for r in cose_ts_paths.values()), "/",
+                  sum(r["expected"] for r in cose_ts_paths.values()))
+        if x5chain_paths:
+            print("X.509 x5chain COSE_Sign paths:", sum(r["passed"] for r in x5chain_paths.values()), "/",
+                  sum(r["expected"] for r in x5chain_paths.values()))
         for profile, row in mcbor_paths.items():
             if row["passed"] != row["expected"]:
                 check(f"mcbor-signatures/coverage/{profile}", False, row)
         for profile, row in cose_net_paths.items():
             if row["passed"] != row["expected"]:
                 check(f"cose-net-interop/coverage/{profile}", False, row)
+        for profile, row in cose_ts_paths.items():
+            if row["passed"] != row["expected"]:
+                check(f"cose-ts-interop/coverage/{profile}", False, row)
+        for spec, row in x5chain_paths.items():
+            if row["passed"] != row["expected"]:
+                check(f"mcbor-x5chain/coverage/{spec}", False, row)
 
     failed = sum(c["status"] == "fail" for c in checks)
     known = sum(c["status"] == "known" for c in checks)
@@ -487,7 +505,8 @@ def main():
                   calibrationCases=calibration_cases,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
-                  coseNetInteropPaths=cose_net_paths, privateKeyPaths=private_paths,
+                  coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,
+                  x5chainInteropPaths=x5chain_paths, privateKeyPaths=private_paths,
                   signaturePeers=peers, compositeProviders=providers,
                   slhProviders=slh_providers, hashSlhProviders=hash_slh_providers, hashMlProviders=hash_ml_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)

@@ -1,6 +1,6 @@
 // Browser bundle entry point for Playwright interoperability tests.
 export { calibration } from './calibration.mts';
-export { issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMcbor } from './dcc-signatures.mjs';
+export { issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMcbor, issueMcborX509, checkMcborX509 } from './dcc-signatures.mjs';
 import {
     DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,

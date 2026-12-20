@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@vanaheimr/cose": "^0.17.0",
     "@xmldom/xmldom": "0.9.12",
     "xml-crypto": "6.4.0"
   },

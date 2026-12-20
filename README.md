@@ -18,7 +18,7 @@ release requires updating the schema pin, version guard and fixtures together.
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
-[COSE.NET](libs/COSE.NET) is linked into the .NET conformance runner as an independent RFC 9052 `COSE_Sign` interoperability oracle for `mCBOR-DCC`. See the
+[COSE.NET](libs/COSE.NET) and [@vanaheimr/cose](https://www.npmjs.com/package/@vanaheimr/cose) (`0.17.0`) are wired into the conformance runners only (`Runner.csproj` and `runners/package.json`) as two independent RFC 9052 `COSE_Sign` interoperability oracles for `mCBOR-DCC`. Neither DCC library depends on a COSE package. See the
 [crypto API comparison and recommendations](CRYPTO.md).
 
 The suite compares both bundled DCC schemas with the independent PTB checkout and
@@ -383,11 +383,23 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   co-signature components, `alg`-header downgrade to `unprotected`, corrupted
   signature bytes, non-minimal CBOR tags/integers, unsorted or duplicate CBOR map
   keys, trailing bytes, and indefinite-length CBOR arrays.
-- **Independent [COSE.NET](libs/COSE.NET) `COSE_Sign` oracle (`CoseNetInteropTests.cs`):**
-  Exchanges RFC 9052 `COSE_Sign` envelopes in both directions between `COSE.NET`
-  (`COSESign`) and both DCC libraries across ECDSA (`-7/-35/-36`), EdDSA (`-8`),
-  RSA (`-257..-259`, `-37..-39`), pure ML-DSA (`-48..-50`), dual multi-signatures
-  (`ES256 + ML-DSA-65`), and provisional `-58` (`ML-DSA-44-Ed25519`).
+- **Independent [COSE.NET](libs/COSE.NET) (`CoseNetInteropTests.cs`) and [@vanaheimr/cose](runners/cose-ts-cli.mjs) `COSE_Sign` oracles:**
+  Exchanges RFC 9052 `COSE_Sign` envelopes in all directions between `COSE.NET`
+  (`COSESign`), `@vanaheimr/cose` (`CoseSign`), `DCC.NET`, and `DCC.TS` across
+  ECDSA (`-7/-35/-36`), EdDSA (`-8`), RSA (`-257..-259`, `-37..-39`), pure
+  ML-DSA (`-48..-50`), dual multi-signatures (`ES256 + ML-DSA-65`), and
+  provisional `-58` (`ML-DSA-44-Ed25519`, including direct `COSE.NET <-> @vanaheimr/cose`
+  cross-verification).
+- **RFC 9360 X.509 `x5chain` (COSE header label `33`) interoperability & security checks:**
+  Exchanges single-certificate (`33: bstr`) and CA-to-leaf chain (`33: [+ bstr]`)
+  `COSE_Sign` envelopes — both `x5chain`-only (`includeSpki: false`) and
+  combined `x5chain + "spki"` — across `DCC.NET`, `DCC.TS` in Node, and Chromium,
+  Firefox, and WebKit browsers (`DCCMcborSignature.Verify(bytes, trustedCert)` /
+  `DCCKey.fromTrustedCertificate` as well as embedded `x5chain` verification and
+  X.509 subject extraction). Negative mutations verify rejection of wrong trusted
+  certificates, mismatched `33: x5chain` leaf keys vs `"spki"` headers, malformed
+  DER or empty arrays in `x5chain`, and `33: x5chain` attached to `HashML-DSA`
+  signatures ([RFC 9881 §8.3](https://www.rfc-editor.org/rfc/rfc9881.html#section-8.3)).
 - **Zero-duplication XMLDSig preservation (`XML -> mCBOR -> XML`):** Certificates
   signed in the Canonical DCC-XML Profile transport their verbatim `<Signature>`
   elements in `"xmlSignatures"` without duplicating XML payload bytes, can be

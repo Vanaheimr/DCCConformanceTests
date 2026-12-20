@@ -1,7 +1,14 @@
 #pragma warning disable SYSLIB5006 // SLH-DSA and CompositeMLDsa are experimental in .NET 11.
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Org.BouncyCastle.Asn1.X509;
+using Org.BouncyCastle.Crypto.Operators;
+using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
 using org.GraphDefined.Vanaheimr.DCC;
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
 internal static class McborDccTests
 {
@@ -289,5 +296,207 @@ internal static class McborDccTests
         {
             foreach (var d in disposables) d.Dispose();
         }
+    }
+
+    private static X509Certificate2 BuildEd25519X509(
+        string issuerCn, string subjectCn, byte[] subjectSpki, DCCEdDsaKey issuerKey, bool isCa)
+    {
+        var pkcs8 = issuerKey.ExportPkcs8PrivateKey();
+        try
+        {
+            var bcPriv = PrivateKeyFactory.CreateKey(pkcs8);
+            var bcPub = PublicKeyFactory.CreateKey(subjectSpki);
+            var gen = new X509V3CertificateGenerator();
+            gen.SetSerialNumber(new BigInteger(1, RandomNumberGenerator.GetBytes(12)));
+            gen.SetIssuerDN(new X509Name($"CN={issuerCn}"));
+            gen.SetSubjectDN(new X509Name($"CN={subjectCn}"));
+            gen.SetNotBefore(DateTime.UtcNow.AddDays(-1));
+            gen.SetNotAfter(DateTime.UtcNow.AddYears(isCa ? 5 : 2));
+            gen.SetPublicKey(bcPub);
+            gen.AddExtension(X509Extensions.BasicConstraints, isCa, new BasicConstraints(isCa));
+            var bcCert = gen.Generate(new Asn1SignatureFactory("Ed25519", bcPriv));
+            return X509CertificateLoader.LoadCertificate(bcCert.GetEncoded());
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pkcs8);
+        }
+    }
+
+    private static byte[] RewriteX5ChainUnprotected(
+        byte[] signedBytes, byte[][] certChainDer, byte[] spkiBytes, bool includeSpki)
+    {
+        var outer = CBORValue.Parse(signedBytes, CBORReaderOptions.Canonical);
+        var coseArr = outer.UntaggedValue.AsArray();
+        var sigArr = coseArr[3].AsArray()[0].AsArray();
+        var x5Val = certChainDer.Length == 1
+            ? CBORValue.FromBytes(certChainDer[0])
+            : CBORValue.FromArray(certChainDer.Select(CBORValue.FromBytes).ToArray());
+        var unprot = new List<KeyValuePair<CBORValue, CBORValue>>(2)
+        {
+            new(CBORValue.FromInt64(33), x5Val)
+        };
+        if (includeSpki)
+            unprot.Add(new(CBORValue.FromText("spki"), CBORValue.FromBytes(spkiBytes)));
+
+        var newSig = CBORValue.FromArray([sigArr[0], CBORValue.FromMap(unprot), sigArr[2]]);
+        var rebuilt = CBORValue.Tagged(
+            CBORTag.COSESign,
+            CBORValue.FromArray([coseArr[0], coseArr[1], coseArr[2], CBORValue.FromArray([newSig])]));
+        return rebuilt.ToByteArray(CBORWriterOptions.Canonical);
+    }
+
+    internal static object SignX509(string spec, string xmlInput)
+    {
+        var split = spec.Split('#', 2);
+        var alg = split[0];
+        var mode = split.Length > 1 ? split[1] : "single-with-spki";
+        var includeSpki = mode.EndsWith("-with-spki", StringComparison.Ordinal);
+        var useChain = mode.StartsWith("chain-", StringComparison.Ordinal);
+        var now = DateTimeOffset.UtcNow;
+        var subjectCn = $"DCC.NET {alg} Leaf";
+        var caCn = $"DCC.NET {alg} Test CA";
+        var disposables = new List<IDisposable>();
+        try
+        {
+            DCCSigningCredential credential;
+            byte[] leafSpki;
+            X509Certificate2 leafCert;
+            X509Certificate2? caCert = null;
+
+            if (alg == "ed25519")
+            {
+                var leafKey = DCCPortableEdDsa.GenerateKey(DCCEdDsaAlgorithm.Ed25519);
+                disposables.Add(leafKey);
+                leafSpki = leafKey.ExportSubjectPublicKeyInfo();
+                if (useChain)
+                {
+                    var caKey = DCCPortableEdDsa.GenerateKey(DCCEdDsaAlgorithm.Ed25519);
+                    disposables.Add(caKey);
+                    caCert = BuildEd25519X509(caCn, caCn, caKey.ExportSubjectPublicKeyInfo(), caKey, isCa: true);
+                    leafCert = BuildEd25519X509(caCn, subjectCn, leafSpki, caKey, isCa: false);
+                    disposables.Add(caCert);
+                }
+                else
+                {
+                    leafCert = BuildEd25519X509(subjectCn, subjectCn, leafSpki, leafKey, isCa: false);
+                }
+                disposables.Add(leafCert);
+                credential = DCCSigningCredential.FromEdDsa(leafKey, certificate: leafCert);
+            }
+            else if (alg.Contains("rsa", StringComparison.Ordinal))
+            {
+                var leafKey = RSA.Create(3072);
+                disposables.Add(leafKey);
+                leafSpki = leafKey.ExportSubjectPublicKeyInfo();
+                var leafReq = new CertificateRequest($"CN={subjectCn}", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                leafReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+                if (useChain)
+                {
+                    var caKey = RSA.Create(3072);
+                    disposables.Add(caKey);
+                    var caReq = new CertificateRequest($"CN={caCn}", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                    caReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+                    caReq.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+                    caCert = caReq.CreateSelfSigned(now.AddDays(-1), now.AddYears(5));
+                    leafCert = leafReq.Create(caCert, now.AddDays(-1), now.AddYears(2), RandomNumberGenerator.GetBytes(12));
+                    disposables.Add(caCert);
+                }
+                else
+                {
+                    leafCert = leafReq.CreateSelfSigned(now.AddDays(-1), now.AddYears(2));
+                }
+                disposables.Add(leafCert);
+                var padding = alg.EndsWith("MGF1", StringComparison.Ordinal) ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
+                credential = DCCSigningCredential.FromRSA(leafKey, HashAlgorithmName.SHA256, padding, certificate: leafCert);
+            }
+            else
+            {
+                var curve = alg switch
+                {
+                    "p256" => ECCurve.NamedCurves.nistP256,
+                    "p384" => ECCurve.NamedCurves.nistP384,
+                    "p521" => ECCurve.NamedCurves.nistP521,
+                    _ => throw new ArgumentException($"Unsupported X.509 EC profile '{alg}'.")
+                };
+                var hash = alg == "p384" ? HashAlgorithmName.SHA384 : alg == "p521" ? HashAlgorithmName.SHA512 : HashAlgorithmName.SHA256;
+                var leafKey = ECDsa.Create(curve);
+                disposables.Add(leafKey);
+                leafSpki = leafKey.ExportSubjectPublicKeyInfo();
+                var leafReq = new CertificateRequest($"CN={subjectCn}", leafKey, hash);
+                leafReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+                if (useChain)
+                {
+                    var caKey = ECDsa.Create(curve);
+                    disposables.Add(caKey);
+                    var caReq = new CertificateRequest($"CN={caCn}", caKey, hash);
+                    caReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+                    caReq.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+                    caCert = caReq.CreateSelfSigned(now.AddDays(-1), now.AddYears(5));
+                    leafCert = leafReq.Create(caCert, now.AddDays(-1), now.AddYears(2), RandomNumberGenerator.GetBytes(12));
+                    disposables.Add(caCert);
+                }
+                else
+                {
+                    leafCert = leafReq.CreateSelfSigned(now.AddDays(-1), now.AddYears(2));
+                }
+                disposables.Add(leafCert);
+                credential = DCCSigningCredential.FromECDsa(leafKey, certificate: leafCert);
+            }
+            disposables.Add(credential);
+
+            var cert = DigitalCalibrationCertificate.Parse(xmlInput);
+            var signedBytes = DCCMcborSignature.Sign(cert, credential);
+            var chainDer = caCert is not null ? new[] { leafCert.RawData, caCert.RawData } : new[] { leafCert.RawData };
+            if (!includeSpki || useChain)
+                signedBytes = RewriteX5ChainUnprotected(signedBytes, chainDer, leafSpki, includeSpki);
+
+            return new
+            {
+                hex = Convert.ToHexStringLower(signedBytes),
+                certs = chainDer.Select(Convert.ToBase64String).ToArray(),
+                spki = Convert.ToBase64String(leafSpki),
+                subject = leafCert.Subject
+            };
+        }
+        finally
+        {
+            foreach (var d in disposables) d.Dispose();
+        }
+    }
+
+    private sealed record X509VerifyRequest(string profile, string hex, string[] certs, string policy, bool embedded = false);
+
+    internal static object VerifyX509(string json)
+    {
+        _ = DCCSlhDsaKey.ResolveProvider();
+        var req = JsonSerializer.Deserialize<X509VerifyRequest>(json)!;
+        var policy = Enum.Parse<DCCSignaturePolicy>(req.policy);
+        var bytes = Convert.FromHexString(req.hex);
+
+        if (req.embedded)
+        {
+            var emb = req.profile is "ed25519" or "ed448"
+                ? DCCPortableEdDsa.VerifyEmbeddedMcbor(bytes, policy)
+                : DCCMcborSignature.Verify(bytes, policy: policy);
+            return new
+            {
+                valid = emb.AllValid && emb.Signatures.Count == 1,
+                errors = emb.Errors,
+                subjects = emb.SignerSubjects
+            };
+        }
+
+        if (req.certs.Length != 1)
+            return new { valid = false };
+
+        using var trustedCert = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(req.certs[0]));
+        var result = DCCMcborSignature.Verify(bytes, trustedCertificate: trustedCert, policy: policy);
+        return new
+        {
+            valid = result.AllValid && result.Signatures.Count == 1,
+            errors = result.Errors,
+            subjects = result.SignerSubjects
+        };
     }
 }

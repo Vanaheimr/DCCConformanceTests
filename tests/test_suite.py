@@ -492,6 +492,73 @@ class SuiteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="unknown-cose-profile")
 
+    def test_cose_ts_oracle_and_x5chain_matrix(self):
+        self.assertEqual(mcbor_suite.COSE_TS_PROFILES, mcbor_suite.COSE_NET_PROFILES)
+        self.assertEqual(len(mcbor_suite.COSE_TS_PROFILES), 16)
+        self.assertEqual(len(mcbor_suite.X5CHAIN_CI_SPECS), 10)
+        self.assertEqual(len(mcbor_suite.X5CHAIN_EXTENDED_SPECS), 14)
+
+        # Canonical definite-length CBOR byte strings and COSE_Signature unprotected replacement
+        self.assertEqual(mcbor_suite._cbor_bstr(b"abc"), b"Cabc")
+        self.assertEqual(mcbor_suite._cbor_bstr(bytes(30))[:2], bytes([0x58, 30]))
+        self.assertEqual(mcbor_suite._cbor_bstr(bytes(300))[:3], bytes([0x59, 0x01, 0x2C]))
+        sample_cose = (
+            bytes.fromhex("d8628441a0a0")
+            + mcbor_suite._cbor_bstr(bytes.fromhex("1a00013880"))
+            + bytes.fromhex("818343a10126a16473706b6942010242dead")
+        )
+        replaced = mcbor_suite._replace_sig0_unprotected(sample_cose, bytes.fromhex("a11821453003010100"))
+        self.assertEqual(mcbor_suite._cbor_skip(replaced, 0), len(replaced))
+
+        # Verify @vanaheimr/cose oracle matrix (70 paths in CI, 94 in extended)
+        for extended, expected_total in ((False, 70), (True, 94)):
+            checks = []
+
+            def record_cose(name, passed, detail=""):
+                checks.append((name, passed, detail))
+
+            def mock_cose_run(runner, docs, flag):
+                if flag in ("--cose-ts-sign", "--cose-net-sign", "--mcbor-sign"):
+                    return {k: {"hex": sample_cose.hex(), "keys": ["AQID"] * len(k.split("+"))} for k in docs}
+                return {k: {"valid": k.endswith("/intact")} for k in docs}
+
+            counts = mcbor_suite.exercise_cose_ts_interop(mock_cose_run, record_cose, True, extended)
+            self.assertTrue(all(p for _, p, _ in checks), checks)
+            self.assertEqual(sum(r["expected"] for r in counts.values()), expected_total)
+            self.assertEqual(sum(r["passed"] for r in counts.values()), expected_total)
+            self.assertEqual(counts["mldsa44-ed25519-sha512"], {"passed": 4, "expected": 4})
+
+        # Verify X.509 x5chain matrix (80 paths in CI, 112 in extended, plus RFC 9881 §8.3 HashML-DSA rejections)
+        for extended, expected_total in ((False, 80), (True, 112)):
+            x5_checks = []
+
+            def record_x5(name, passed, detail=""):
+                x5_checks.append((name, passed, detail))
+
+            def mock_x5_run(runner, docs, flag):
+                if flag == "--mcbor-x509-sign":
+                    return {
+                        k: {"hex": sample_cose.hex(), "certs": ["MIIB", "MIIC"], "spki": "AQID", "subject": f"CN={runner}"}
+                        for k in docs
+                    }
+                if flag == "--mcbor-sign":
+                    return {k: {"hex": sample_cose.hex(), "keys": ["AQID"]} for k in docs}
+                if flag == "--mcbor-verify":
+                    return {k: {"valid": False, "errors": ["RFC 9881 §8.3 x5chain prohibited"]} for k in docs}
+                out = {}
+                for k in docs:
+                    ok = k.endswith("/trusted-cert") or k.endswith("/embedded-x5chain")
+                    subj = "CN=DCC.NET" if "/DCC.NET->" in k else "CN=DCC.TS+Node"
+                    out[k] = {"valid": ok, "subjects": [subj] if ok else [], "errors": [] if ok else ["rejected"]}
+                return out
+
+            x5_counts = mcbor_suite.exercise_x5chain_interop(mock_x5_run, record_x5, True, extended)
+            self.assertTrue(all(p for _, p, _ in x5_checks), x5_checks)
+            self.assertEqual(sum(r["expected"] for r in x5_counts.values()), expected_total)
+            self.assertEqual(sum(r["passed"] for r in x5_counts.values()), expected_total)
+            rfc9881_checks = [n for n, p, _ in x5_checks if "rfc9881-hash-ml-dsa" in n and p]
+            self.assertEqual(len(rfc9881_checks), 8)
+
     def test_mutations_are_distinct_and_cover_both_verdicts(self):
         xsd = validator()
         seen = {ET.tostring(self.docs["dc-voltage"])}

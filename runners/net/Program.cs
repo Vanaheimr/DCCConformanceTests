@@ -69,6 +69,13 @@ foreach (var (name, input) in inputs)
                 : McborDccTests.Verify(input, provider);
             continue;
         }
+        if (args.Contains("--mcbor-x509-sign") || args.Contains("--mcbor-x509-verify"))
+        {
+            results[name] = args.Contains("--mcbor-x509-sign")
+                ? McborDccTests.SignX509(name, input)
+                : McborDccTests.VerifyX509(input);
+            continue;
+        }
         if (args.Contains("--cose-net-sign") || args.Contains("--cose-net-verify"))
         {
             results[name] = args.Contains("--cose-net-sign")

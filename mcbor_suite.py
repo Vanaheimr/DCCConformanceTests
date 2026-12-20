@@ -13,6 +13,7 @@ NET = signatures.NET
 PORTABLE = signatures.PORTABLE
 LIBRARY = signatures.LIBRARY
 COSE_NET = "COSE.NET"
+COSE_TS = "COSE.TS"
 ALL = signatures.ALL
 PQ = signatures.PQ
 HYBRID = signatures.HYBRID
@@ -33,6 +34,27 @@ COSE_NET_PROFILES = (
     "ml-dsa-44", "ml-dsa-65", "ml-dsa-87",
     "p256+ml-dsa-65",
     "mldsa44-ed25519-sha512",
+)
+COSE_TS_PROFILES = COSE_NET_PROFILES
+
+X5CHAIN_CI_SPECS = (
+    "p256#single-x5chain-only",
+    "p256#single-with-spki",
+    "p256#chain-x5chain-only",
+    "p256#chain-with-spki",
+    "p384#chain-x5chain-only",
+    "ed25519#single-x5chain-only",
+    "ed25519#chain-with-spki",
+    "rsa-sha256#single-x5chain-only",
+    "rsa-sha256#chain-with-spki",
+    "sha256-rsa-MGF1#single-x5chain-only",
+)
+X5CHAIN_EXTENDED_SPECS = (
+    *X5CHAIN_CI_SPECS,
+    "p384#single-with-spki",
+    "p521#single-x5chain-only",
+    "p521#chain-with-spki",
+    "sha256-rsa-MGF1#chain-with-spki",
 )
 
 
@@ -474,6 +496,276 @@ def exercise_cose_net_interop(run, check, dotnet_pq, extended=False):
         if ok and test_name.endswith("/intact"):
             prof = test_name.split("/")[2]
             counts[prof]["passed"] += 1
+
+    return counts
+
+
+def _cbor_bstr(data):
+    length = len(data)
+    if length < 24:
+        return bytes([0x40 | length]) + data
+    if length < 0x100:
+        return bytes([0x58, length]) + data
+    if length < 0x10000:
+        return b"\x59" + length.to_bytes(2, "big") + data
+    return b"\x5a" + length.to_bytes(4, "big") + data
+
+
+def _replace_sig0_unprotected(raw_bytes, new_unprot_bytes):
+    if not raw_bytes.startswith(bytes.fromhex("d86284")):
+        raise ValueError("Expected Tag 98 4-element COSE_Sign")
+    pos = 3
+    for _ in range(3):
+        pos = _cbor_skip(raw_bytes, pos)
+    if raw_bytes[pos] != 0x81 or raw_bytes[pos + 1] != 0x83:
+        raise ValueError("Expected single 3-element COSE_Signature")
+    unprot_start = _cbor_skip(raw_bytes, pos + 2)
+    sig_bstr_start = _cbor_skip(raw_bytes, unprot_start)
+    return raw_bytes[:unprot_start] + new_unprot_bytes + raw_bytes[sig_bstr_start:]
+
+
+def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
+    """Verify RFC 9052 COSE_Sign wire compatibility against independent @vanaheimr/cose (CoseSign)."""
+    source = Path("vectors/certificate.xml").read_text("utf8")
+    active = tuple(
+        p for p in COSE_TS_PROFILES
+        if extended or p not in ("rsa-sha384", "rsa-sha512", "sha384-rsa-MGF1", "sha512-rsa-MGF1")
+    )
+
+    # 1. @vanaheimr/cose signs -> DCC.TS, DCC.NET (or DCC.NET-Portable for -58), and COSE.NET verify
+    cose_issued = run(COSE_TS, {p: source for p in active}, "--cose-ts-sign")
+    dcc_verify_batches = {NET: {}, PORTABLE: {}, LIBRARY: {}}
+    cose_net_verify_batch = {}
+    expected = {}
+    counts = {}
+
+    for profile in active:
+        signed = cose_issued[profile]
+        if "hex" not in signed:
+            check(f"cose-ts-interop/COSE.TS/{profile}/sign", False, signed)
+            continue
+        policy = (
+            HYBRID if ("+" in profile or profile in composite.REGISTRY)
+            else (PQ if "ml-dsa-" in profile else ALL)
+        )
+        if profile in composite.REGISTRY:
+            readers = (PORTABLE, LIBRARY)
+        elif "ml-dsa-" in profile and not dotnet_pq:
+            readers = (LIBRARY,)
+        else:
+            readers = (NET, LIBRARY)
+
+        counts.setdefault(profile, {"passed": 0, "expected": 0})
+        raw = bytes.fromhex(signed["hex"])
+        tampered_hex = _flip_payload_reading(raw).hex()
+        for reader in readers:
+            counts[profile]["expected"] += 1
+            k_ok = f"cose-ts-interop/COSE.TS->{reader}/{profile}/intact"
+            k_bad = f"cose-ts-interop/COSE.TS->{reader}/{profile}/tampered-payload"
+            expected[k_ok] = True
+            expected[k_bad] = False
+            dcc_verify_batches[reader][k_ok] = json.dumps(
+                dict(hex=signed["hex"], profile=profile, keys=signed["keys"], policy=policy, embedded=False)
+            )
+            dcc_verify_batches[reader][k_bad] = json.dumps(
+                dict(hex=tampered_hex, profile=profile, keys=signed["keys"], policy=policy, embedded=False)
+            )
+
+        # Also verify @vanaheimr/cose -> COSE.NET (including provisional -58 ML-DSA-44-Ed25519!)
+        counts[profile]["expected"] += 1
+        cn_ok = f"cose-ts-interop/COSE.TS->COSE.NET/{profile}/intact"
+        cn_bad = f"cose-ts-interop/COSE.TS->COSE.NET/{profile}/tampered-payload"
+        expected[cn_ok] = True
+        expected[cn_bad] = False
+        cose_net_verify_batch[cn_ok] = json.dumps(dict(hex=signed["hex"], profile=profile, keys=signed["keys"]))
+        cose_net_verify_batch[cn_bad] = json.dumps(dict(hex=tampered_hex, profile=profile, keys=signed["keys"]))
+
+    for reader, batch in dcc_verify_batches.items():
+        for test_name, res in run(reader, batch, "--mcbor-verify").items():
+            ok = res.get("valid") is expected[test_name]
+            check(test_name, ok, res)
+            if ok and test_name.endswith("/intact"):
+                counts[test_name.split("/")[2]]["passed"] += 1
+
+    for test_name, res in run(NET, cose_net_verify_batch, "--cose-net-verify").items():
+        ok = res.get("valid") is expected[test_name]
+        check(test_name, ok, res)
+        if ok and test_name.endswith("/intact"):
+            counts[test_name.split("/")[2]]["passed"] += 1
+
+    # 2. DCC.NET, DCC.TS, and COSE.NET sign -> @vanaheimr/cose verifies
+    reverse_dcc = tuple(p for p in active if p not in composite.REGISTRY)
+    cose_ts_verify_batch = {}
+    for writer, sign_flag, prof_list in (
+        (NET, "--mcbor-sign", tuple(p for p in reverse_dcc if not ("ml-dsa-" in p and not dotnet_pq))),
+        (LIBRARY, "--mcbor-sign", reverse_dcc),
+        (NET, "--cose-net-sign", active),
+    ):
+        writer_label = COSE_NET if sign_flag == "--cose-net-sign" else writer
+        for profile, signed in run(writer, {p: source for p in prof_list}, sign_flag).items():
+            if "hex" not in signed:
+                check(f"cose-ts-interop/{writer_label}->COSE.TS/{profile}/sign", False, signed)
+                continue
+            counts[profile]["expected"] += 1
+            k_ok = f"cose-ts-interop/{writer_label}->COSE.TS/{profile}/intact"
+            k_bad = f"cose-ts-interop/{writer_label}->COSE.TS/{profile}/tampered-payload"
+            expected[k_ok] = True
+            expected[k_bad] = False
+            cose_ts_verify_batch[k_ok] = json.dumps(dict(hex=signed["hex"], profile=profile, keys=signed["keys"]))
+            cose_ts_verify_batch[k_bad] = json.dumps(
+                dict(hex=_flip_payload_reading(bytes.fromhex(signed["hex"])).hex(), profile=profile, keys=signed["keys"])
+            )
+
+    for test_name, res in run(COSE_TS, cose_ts_verify_batch, "--cose-ts-verify").items():
+        ok = res.get("valid") is expected[test_name]
+        check(test_name, ok, res)
+        if ok and test_name.endswith("/intact"):
+            counts[test_name.split("/")[2]]["passed"] += 1
+
+    return counts
+
+
+def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
+    """Verify RFC 9360 COSE x5chain (unprotected header label 33) interoperability and security invariants."""
+    source = Path("vectors/certificate.xml").read_text("utf8")
+    specs = X5CHAIN_EXTENDED_SPECS if extended else X5CHAIN_CI_SPECS
+    writers = (NET, LIBRARY)
+    issued = {w: run(w, {s: source for s in specs}, "--mcbor-x509-sign") for w in writers}
+
+    verify_batches = {NET: {}, LIBRARY: {}}
+    expected = {}
+    expected_subject = {}
+    counts = {s: {"passed": 0, "expected": 0} for s in specs}
+
+    for spec in specs:
+        alg, mode = spec.split("#", 1)
+        include_spki = mode.endswith("-with-spki")
+        for writer in writers:
+            peer = LIBRARY if writer == NET else NET
+            signed = issued[writer][spec]
+            other = issued[peer][spec]
+            if "hex" not in signed or "certs" not in signed or "hex" not in other:
+                check(f"mcbor-x5chain/{writer}/{spec}/sign", False, signed)
+                continue
+
+            raw = bytes.fromhex(signed["hex"])
+            leaf_cert = signed["certs"][0]
+            other_cert = other["certs"][0]
+            other_cert_der = base64.b64decode(other_cert)
+            own_spki_der = base64.b64decode(signed["spki"])
+
+            for reader in writers:
+                counts[spec]["expected"] += 2
+                base_name = f"mcbor-x5chain/{writer}->{reader}/{spec}"
+
+                # Positive: trusted X.509 certificate verification + embedded x5chain verification
+                t_ok = f"{base_name}/trusted-cert"
+                e_ok = f"{base_name}/embedded-x5chain"
+                expected[t_ok] = True
+                expected[e_ok] = True
+                if reader == NET:
+                    expected_subject[e_ok] = signed["subject"]
+                verify_batches[reader][t_ok] = json.dumps(
+                    dict(hex=signed["hex"], profile=alg, certs=[leaf_cert], policy=ALL, embedded=False)
+                )
+                verify_batches[reader][e_ok] = json.dumps(
+                    dict(hex=signed["hex"], profile=alg, certs=[], policy=ALL, embedded=True)
+                )
+
+                # Negative 1: Wrong trusted X.509 certificate
+                k_wrong = f"{base_name}/wrong-x509-cert"
+                expected[k_wrong] = False
+                verify_batches[reader][k_wrong] = json.dumps(
+                    dict(hex=signed["hex"], profile=alg, certs=[other_cert], policy=ALL, embedded=False)
+                )
+
+                # Negative 2: Tampered Tag 44252 payload reading
+                k_tampered = f"{base_name}/tampered-payload"
+                expected[k_tampered] = False
+                verify_batches[reader][k_tampered] = json.dumps(
+                    dict(hex=_flip_payload_reading(raw).hex(), profile=alg, certs=[leaf_cert], policy=ALL, embedded=False)
+                )
+
+                # Negative 3: Mismatched x5chain (33) vs "spki" header OR swapped x5chain-only certificate
+                if include_spki:
+                    # RFC 8949 canonical map key order: int 33 (0x18 0x21) precedes text "spki" (0x64 ...)
+                    mismatched_unprot = (
+                        b"\xa2\x18\x21" + _cbor_bstr(other_cert_der) + b"dspki" + _cbor_bstr(own_spki_der)
+                    )
+                    mismatched_hex = _replace_sig0_unprotected(raw, mismatched_unprot).hex()
+                    for suffix, emb, certs_arg in (
+                        ("mismatched-x5chain-spki-embedded", True, []),
+                        ("mismatched-x5chain-spki-trusted", False, [leaf_cert]),
+                    ):
+                        k_mis = f"{base_name}/{suffix}"
+                        expected[k_mis] = False
+                        verify_batches[reader][k_mis] = json.dumps(
+                            dict(hex=mismatched_hex, profile=alg, certs=certs_arg, policy=ALL, embedded=emb)
+                        )
+                else:
+                    swapped_unprot = b"\xa1\x18\x21" + _cbor_bstr(other_cert_der)
+                    swapped_hex = _replace_sig0_unprotected(raw, swapped_unprot).hex()
+                    for suffix, emb, certs_arg in (
+                        ("swapped-x5chain-only-embedded", True, []),
+                        ("swapped-x5chain-only-trusted", False, [leaf_cert]),
+                    ):
+                        k_swap = f"{base_name}/{suffix}"
+                        expected[k_swap] = False
+                        verify_batches[reader][k_swap] = json.dumps(
+                            dict(hex=swapped_hex, profile=alg, certs=certs_arg, policy=ALL, embedded=emb)
+                        )
+
+                # Negative 4: Malformed DER inside 33: x5chain and empty 33: [] array (tested on canonical p256)
+                if spec == "p256#single-x5chain-only":
+                    malformed_hex = _replace_sig0_unprotected(raw, bytes.fromhex("a11821453003010100")).hex()
+                    empty_arr_hex = _replace_sig0_unprotected(raw, bytes.fromhex("a1182180")).hex()
+                    for suffix, bad_hex in (("malformed-x5chain-der", malformed_hex), ("empty-x5chain-array", empty_arr_hex)):
+                        k_bad = f"{base_name}/{suffix}"
+                        expected[k_bad] = False
+                        verify_batches[reader][k_bad] = json.dumps(
+                            dict(hex=bad_hex, profile=alg, certs=[], policy=ALL, embedded=True)
+                        )
+
+    for reader, batch in verify_batches.items():
+        for test_name, res in run(reader, batch, "--mcbor-x509-verify").items():
+            subj = expected_subject.get(test_name)
+            subj_ok = True if subj is None else any(subj in s for s in res.get("subjects", ()))
+            ok = (res.get("valid") is expected[test_name]) and subj_ok
+            check(test_name, ok, res)
+            if ok and (test_name.endswith("/trusted-cert") or test_name.endswith("/embedded-x5chain")):
+                counts[test_name.split("/")[2]]["passed"] += 1
+
+    # Negative 5: RFC 9881 §8.3 prohibition — x5chain (33) MUST be rejected on HashML-DSA COSE_Signature
+    sample_cert_b64 = issued[NET].get("p256#single-x5chain-only", {}).get("certs", [None])[0]
+    hash_ml_prof = "hash-ml-dsa-65-with-sha512"
+    net_hash_peer = NET if dotnet_pq else PORTABLE
+    if sample_cert_b64:
+        sample_cert_der = base64.b64decode(sample_cert_b64)
+        for h_writer in (net_hash_peer, LIBRARY):
+            h_signed = run(h_writer, {hash_ml_prof: source}, "--mcbor-sign")[hash_ml_prof]
+            if "hex" not in h_signed:
+                check(f"mcbor-x5chain/rfc9881-hash-ml-dsa/{h_writer}/sign", False, h_signed)
+                continue
+            h_raw = bytes.fromhex(h_signed["hex"])
+            h_spki = base64.b64decode(h_signed["keys"][0])
+            injected_unprot = b"\xa2\x18\x21" + _cbor_bstr(sample_cert_der) + b"dspki" + _cbor_bstr(h_spki)
+            injected_hex = _replace_sig0_unprotected(h_raw, injected_unprot).hex()
+            for h_reader in (net_hash_peer, LIBRARY):
+                reqs = {
+                    "trusted": json.dumps(dict(
+                        hex=injected_hex, profile=hash_ml_prof, keys=h_signed["keys"], policy=PQ, embedded=False
+                    )),
+                    "embedded": json.dumps(dict(
+                        hex=injected_hex, profile=hash_ml_prof, keys=[], policy=PQ, embedded=True
+                    )),
+                }
+                for mode_key, res in run(h_reader, reqs, "--mcbor-verify").items():
+                    err_text = " ".join(res.get("errors", ())).lower()
+                    check(
+                        f"mcbor-x5chain/rfc9881-hash-ml-dsa/{h_writer}->{h_reader}/{mode_key}",
+                        res.get("valid") is False and ("x5chain" in err_text or "9881" in err_text),
+                        res,
+                    )
 
     return counts
 
