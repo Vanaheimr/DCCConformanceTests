@@ -26,7 +26,7 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(len(signatures.standalone(True)), 26)
         self.assertEqual(len(paths), 61)
         for profile in signatures.SLH:
-            self.assertEqual(paths[profile]["expected"], 9)
+            self.assertEqual(paths[profile]["expected"], 16)
         for profile in signatures.RSA:
             self.assertEqual(paths[profile]["expected"], 9 if profile == "rsa-sha256" else 4)
         for profile in classics | pq | set(pairs):
@@ -54,8 +54,23 @@ class SuiteTests(unittest.TestCase):
     def test_missing_pq_provider_keeps_classical_interop(self):
         paths = signatures.coverage([], signatures.matrix(True, False, dict.fromkeys(composite.REGISTRY, ["portable"]), dotnet_slh=False))
         for profile, counts in paths.items():
-            paired = profile in signatures.CLASSICAL or profile in composite.REGISTRY or profile == "rsa-sha256"
+            paired = profile in (*signatures.CLASSICAL, *signatures.SLH, *composite.REGISTRY, "rsa-sha256")
             self.assertEqual(counts["expected"], 9 if paired else (8 if "+" in profile else 4))
+
+    def test_slh_provider_matrix(self):
+        providers = dict.fromkeys(composite.REGISTRY, ["portable"])
+        self.assertEqual(len(set(signatures.SLH)), 12)
+        for supported, total in ((False, 108), (True, 192)):
+            peers = signatures.matrix(True, True, providers, dotnet_slh=supported)
+            for profile in signatures.SLH:
+                self.assertIn(signatures.PORTABLE, peers[profile])
+                self.assertEqual(signatures.NET in peers[profile], supported)
+            counts = signatures.coverage([], peers)
+            self.assertEqual(sum(counts[p]["expected"] for p in signatures.SLH), total)
+            ci = signatures.matrix(False, True, providers, dotnet_slh=supported)
+            self.assertEqual(set(ci) & set(signatures.SLH), {"slh-dsa-sha2-128f"})
+            expected = signatures.NET if supported else signatures.PORTABLE
+            self.assertEqual(ci["slh-dsa-sha2-128f"], (expected, signatures.TS, signatures.LIBRARY))
 
     def test_composite_matrix(self):
         self.assertEqual(len(composite.CORE), 4)

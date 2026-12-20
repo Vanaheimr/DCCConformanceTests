@@ -330,6 +330,7 @@ def main():
         binary(positives, check)
     skipped = []
     signature_paths = {}
+    slh_providers = {}
     peers = {}
     providers = {}
     if args.suite in ("all", "signatures", "composite"):
@@ -337,6 +338,12 @@ def main():
         skipped, providers, peers = signatures.exercise(run, check, xsd, content, args.export,
                                                         args.require_pq, extended, atomic_only, args.profile)
         signature_paths = signatures.coverage(checks, peers)
+        slh_providers = {p: [name for name in ("dotnet", "portable") if signatures.PROVIDERS[name] in peers[p]]
+                         for p in signatures.SLH if p in peers}
+        if slh_providers:
+            print("SLH-DSA .NET providers:", dict(Counter(chain.from_iterable(slh_providers.values()))))
+            print("SLH-DSA paths:", sum(signature_paths[p]["passed"] for p in slh_providers), "/",
+                  sum(signature_paths[p]["expected"] for p in slh_providers))
         if providers:
             print("Composite .NET providers:", dict(Counter(chain.from_iterable(providers.values()))))
             print("Composite paths:", sum(signature_paths[p]["passed"] for p in providers), "/",
@@ -362,7 +369,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  signaturePaths=signature_paths, signaturePeers=peers, compositeProviders=providers,
+                  signaturePaths=signature_paths, signaturePeers=peers, compositeProviders=providers, slhProviders=slh_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return int(bool(failed or (args.strict and known)))

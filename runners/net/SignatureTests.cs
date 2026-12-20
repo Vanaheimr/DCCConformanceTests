@@ -7,6 +7,13 @@ using org.GraphDefined.Vanaheimr.DCC;
 
 internal static class SignatureTests
 {
+    private static SlhDsaSignatureProvider SlhProvider(CompositeSignatureProvider provider) => provider switch
+    {
+        CompositeSignatureProvider.Portable => SlhDsaSignatureProvider.Portable,
+        CompositeSignatureProvider.DotNet => SlhDsaSignatureProvider.DotNet,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider))
+    };
+
     private static MLDsa GenerateMLDsa(string name) => MLDsa.GenerateKey(name switch {
         "ml-dsa-44" => MLDsaAlgorithm.MLDsa44,
         "ml-dsa-65" => MLDsaAlgorithm.MLDsa65,
@@ -93,8 +100,9 @@ internal static class SignatureTests
                 "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
                 _ => throw new ArgumentException(profile)
             };
-            using var slhKey = SlhDsa.GenerateKey(algorithm);
+            using var slhKey = DCCSlhDsaKey.GenerateKey(algorithm, SlhProvider(provider));
             return new { xml = certificate.SignToXmlString(slhKey),
+                         provider = DCCSlhDsaKey.GetProvider(slhKey).ToString().ToLowerInvariant(),
                          keys = new[] { Convert.ToBase64String(slhKey.ExportSubjectPublicKeyInfo()) } };
         }
         var firstOnly = profile.StartsWith("first:", StringComparison.Ordinal);
@@ -169,8 +177,9 @@ internal static class SignatureTests
 
         if (request.embedded)
         {
-            var embeddedResult = DCCXmlSignature.Verify(request.xml, trustedKeys: null,
-                validateSchema: true, policy: policy);
+            var embeddedResult = request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal)
+                ? DCCSlhDsaKey.VerifyEmbedded(request.xml, SlhProvider(provider), policy: policy)
+                : DCCXmlSignature.Verify(request.xml, trustedKeys: null, validateSchema: true, policy: policy);
             return new { valid = embeddedResult.AllValid && embeddedResult.Signatures.Count == parts.Length,
                          errors = embeddedResult.Errors, count = embeddedResult.Signatures.Count,
                          hybrid = embeddedResult.IsHybridProtected, pq = embeddedResult.IsQuantumResistant };
@@ -193,7 +202,7 @@ internal static class SignatureTests
                 }
                 else if (part.StartsWith("slh-dsa-", StringComparison.Ordinal))
                 {
-                    var slh = SlhDsa.ImportSubjectPublicKeyInfo(spki);
+                    var slh = DCCSlhDsaKey.ImportSubjectPublicKeyInfo(spki, SlhProvider(provider));
                     disposables.Add(slh);
                     trusted.Add(DCCVerificationKey.FromSlhDsa(slh));
                 }

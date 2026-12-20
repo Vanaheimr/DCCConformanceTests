@@ -236,7 +236,7 @@ async function exercise(engine) {
         for (const profile of profiles) {
             try {
                 const providers = report.compositeProviders[profile];
-                const usePortable = providers?.includes('portable');
+                const usePortable = report.signaturePeers[profile].includes('DCC.NET-Portable');
                 const netPeer = usePortable ? 'DCC.NET-Portable'
                     : report.signaturePeers[profile].find(p => p === 'DCC.NET' || p === 'DCC.NET-EdAdapter');
                 const peer = netPeer ?? 'DCC.TS+Node';

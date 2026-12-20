@@ -47,13 +47,15 @@ def standalone(extended):
     return (*CLASSICAL, *POST_QUANTUM, *(RSA if extended else RSA[:2]), *(SLH if extended else SLH[:1]))
 
 
-def participants(profile, dotnet_pq, providers, dotnet_slh=True):
+def participants(profile, dotnet_pq, providers, dotnet_slh=True, extended=False):
     if profile in composite.REGISTRY:
         return (TS, LIBRARY, *(PROVIDERS[name] for name in providers[profile]))
     if profile in RSA:
         return SIGNERS if profile == "rsa-sha256" else (TS, LIBRARY)
     if profile in SLH:
-        return SIGNERS if dotnet_slh else (TS, LIBRARY)
+        if not dotnet_slh:
+            return (PORTABLE, TS, LIBRARY)
+        return (*SIGNERS, PORTABLE) if extended else SIGNERS
     if any(p in EDDSA for p in profile.split("+")):
         return (ED_ADAPTER, TS, LIBRARY) if dotnet_pq or profile in EDDSA else (TS, LIBRARY)
     return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY)
@@ -72,7 +74,7 @@ def matrix(extended, dotnet_pq, providers, atomic_only=False, dotnet_slh=True, p
     else:
         standard = () if atomic_only else (*standalone(extended), *hybrids(extended))
         selected = (*standard, *composite.profiles(extended))
-    return {p: participants(p, dotnet_pq, providers, dotnet_slh) for p in selected}
+    return {p: participants(p, dotnet_pq, providers, dotnet_slh, extended) for p in selected}
 
 
 def coverage(checks, selected):
@@ -216,6 +218,12 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         check(name + "/count", count_ok, "Unexpected number of signatures or keys")
         if not count_ok:
             return
+        if profile in SLH:
+            if writer in (NET, PORTABLE):
+                check(name + "/provider", signed.get("provider") == ("dotnet" if writer == NET else "portable"),
+                      signed.get("provider"))
+            embedded = blocks[0].findtext(DS + "KeyInfo/" + DS11 + "DEREncodedKeyValue")
+            check(name + "/spki", embedded == signed["keys"][0], "Missing or inconsistent embedded SLH-DSA key")
         if profile in composite.REGISTRY:
             if writer in (NET, PORTABLE, LIBRARY):
                 check(name + "/private-key-roundtrip", signed.get("privateKeyRoundTrip") is True,
@@ -293,6 +301,4 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         for test, result in run(reader, batch, "--verify").items():
             check(f"{test}/{reader}", result.get("valid") is expected[test], result)
     skipped = ["DCC.NET ML-DSA and hybrid"] if unsupported and not atomic_only else []
-    if not dotnet_slh and not atomic_only:
-        skipped.append("DCC.NET SLH-DSA")
     return skipped, providers, peers

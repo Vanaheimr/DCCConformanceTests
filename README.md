@@ -90,7 +90,7 @@ orders (`p256+ml-dsa-65` and `ml-dsa-65+p256`), four raw XML signing variants
 (`prefix-default`, `prefix-aliases`, XML comments in values, and pretty-printed
 XML) and four [atomic composites](#atomic-composite-ml-dsa).
 The two TypeScript paths exchange all six RSA profiles. DCC.NET joins
-for RSA-SHA256 and, where the runtime supports SLH-DSA, for SLH-DSA.
+for RSA-SHA256 and every selected SLH-DSA profile.
 Nightly pairs **each of the five classical algorithms with each of the
 three ML-DSA variants**, plus reverse PQ-first pairs (`ml-dsa-65+p256` and
 `ml-dsa-87+ed448`). For each dual pair the three writers
@@ -117,6 +117,24 @@ and tampered `<KeyInfo>`, and policies requiring post-quantum or hybrid
 protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
 `results/signatures/`. The suite does not establish X.509 chain trust.
+
+### SLH-DSA providers
+
+CI checks SHA2-128f with the platform provider when available and
+[DCC.NET-Portable](libs/DCC.NET/DCC.Portable/DCCSlhDsaKey.cs) otherwise.
+Nightly runs Bouncy Castle for all twelve pure SLH-DSA profiles and adds
+the .NET platform provider wherever supported. Each writer exchanges the
+original XML and SPKI with every reader, including DCC.TS and DCC.TS+Node.
+Tests cover trusted keys, embedded keys, changed measurements, incorrect
+keys, corrupted signatures and the post-quantum and hybrid policies.
+
+| Nightly .NET providers | Writers × readers per profile | Paths across 12 profiles |
+| --- | ---: | ---: |
+| `portable` | 3 × 3 | 108 |
+| `dotnet` and `portable` | 4 × 4 | 192 |
+
+The report records the selected providers under `slhProviders`. Replay a
+single profile with `python conformance.py --extended --profile slh-dsa-shake-256s`.
 
 ### Browser interoperability
 
