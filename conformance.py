@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
-from copy import deepcopy
 from itertools import chain
 from pathlib import Path
 
@@ -218,18 +217,6 @@ def binary(docs, check):
             check(f"{writer}->{reader}/{key}/mcbor", result.get("reading") == READINGS[key], result)
 
 
-def known_city_loss(key, path, original, actual):
-    # Match only the exact loss of the added second city. No other change is allowed.
-    if key not in ("mut-duplicate-32-city", "mut-duplicate-42-city") or "DCC.NET" not in path:
-        return False
-    expected = deepcopy(original)
-    city = expected.find(f".//{DCC}city[.='Berlin']")
-    if city is None:
-        return False
-    city.getparent().remove(city)
-    return content(expected) == content(actual)
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
@@ -318,9 +305,8 @@ def main():
             return
         verdict = xsd.validate_tree(doc)
         check(f"{path}/{key}/xsd", verdict.is_valid, verdict.errors)
-        known = "NET-02" if known_city_loss(key, path, original, doc) else None
         check(f"{path}/{key}/content", doc.get("schemaVersion") == VERSION and content(doc) == content(original),
-              result["xml"], known)
+              result["xml"])
         return verdict.is_valid
 
     for writer in RUNNERS if args.suite in ("all", "xml") else ():
@@ -331,10 +317,7 @@ def main():
                 expected = cases[key][1]
                 check(f"{writer}/{key}/validate", result.get("valid") == expected, result)
                 if writer == "DCC.NET":
-                    known = "NET-01" if (key == "mut-duplicate-20-item" and not expected
-                                         and result.get("streamValid") is True
-                                         and result.get("valid") is False) else None
-                    check(f"{writer}/{key}/stream", result.get("streamValid") == expected, result, known)
+                    check(f"{writer}/{key}/stream", result.get("streamValid") == expected, result)
         serialized = {}
         for key in positives:
             if verify(writer, key, outputs[key]):

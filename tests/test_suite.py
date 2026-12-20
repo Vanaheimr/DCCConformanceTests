@@ -8,7 +8,7 @@ from lxml import etree as ET
 
 import composite
 import signatures
-from conformance import content, known_city_loss, projection, validator
+from conformance import content, projection, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
 
 
@@ -179,11 +179,3 @@ class SuiteTests(unittest.TestCase):
                     self.assertEqual(expected, verdict)
                 verdicts.add(verdict)
         self.assertEqual(verdicts, {True, False})
-
-    def test_known_loss_does_not_hide_other_differences(self):
-        key = "mut-duplicate-32-city"
-        original = next(doc for name, doc, _ in mutations(True) if name == key)
-        actual = self.docs["dc-voltage"]
-        self.assertTrue(known_city_loss(key, "DCC.NET", original, actual))
-        self.assertFalse(known_city_loss(key, "DCC.TS", original, actual))
-        self.assertFalse(known_city_loss(key, "DCC.NET", original, self.docs["frequency"]))
