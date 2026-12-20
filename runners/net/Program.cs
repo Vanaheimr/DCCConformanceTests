@@ -17,6 +17,11 @@ foreach (var (name, input) in inputs)
 {
     try
     {
+        if (args.Contains("--export-key") || args.Contains("--import-key"))
+        {
+            results[name] = SignatureTests.ExchangePrivateKey(name, input, provider, args.Contains("--import-key"));
+            continue;
+        }
         if (args.Contains("--providers"))
         {
             results[name] = CompositeFixtures.Providers(name);
@@ -99,7 +104,8 @@ foreach (var (name, input) in inputs)
     }
     catch (Exception error)
     {
-        results[name] = new { error = error.ToString() };
+        results[name] = new { error = args.Contains("--export-key") || args.Contains("--import-key")
+            ? error.GetType().Name : error.ToString() };
     }
 }
 Console.Write(JsonSerializer.Serialize(results));

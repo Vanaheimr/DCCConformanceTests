@@ -1,6 +1,7 @@
-"""Interoperate on intact signed XML. Only public SPKI bytes cross process boundaries."""
+"""Exchange signed XML and, in dedicated pipe-only tests, encrypted ephemeral keys."""
 import base64
 import json
+import secrets
 import shutil
 from pathlib import Path
 
@@ -121,6 +122,66 @@ def coverage(checks, selected):
                  for writer in writers for reader in peers}
         counts[profile] = {"passed": len(paths & passed), "expected": len(paths)}
     return counts
+
+
+def private_key_pairs(peers):
+    """Bidirectional DCC.TS exchanges with each selected .NET provider."""
+    for profile, readers in peers.items():
+        if profile in SLH or profile in PREHASH:
+            for provider in (NET, PORTABLE):
+                if provider in readers:
+                    yield profile, provider, LIBRARY
+                    yield profile, LIBRARY, provider
+
+
+def private_key_coverage(checks, peers):
+    passed = {c["name"] for c in checks if c["passed"]}
+    counts = {}
+    for profile, writer, reader in private_key_pairs(peers):
+        row = counts.setdefault(profile, {"expected": 0, "passed": 0})
+        row["expected"] += 1
+        row["passed"] += f"private-keys/{profile}/{writer}-to-{reader}/verified" in passed
+    return counts
+
+
+def private_key_checks(run, check, source, peers):
+    # Never include the request, encrypted PEM, tags or raw runner responses in check details.
+    pairs = list(private_key_pairs(peers))
+    for writer in (NET, PORTABLE, LIBRARY):
+        targets = [(p, r) for p, w, r in pairs if w == writer]
+        if not targets:
+            continue
+        requests = {p: dict(password="µ-" + secrets.token_urlsafe(32),
+                            challenge=base64.b64encode(secrets.token_bytes(32)).decode())
+                    for p in dict.fromkeys(p for p, _ in targets)}
+        exported = run(writer, {p: json.dumps(v) for p, v in requests.items()}, "--export-key")
+        for reader in dict.fromkeys(r for _, r in targets):
+            batch = {}
+            for profile, target in targets:
+                if reader != target:
+                    continue
+                original = exported[profile]
+                name = f"private-keys/{profile}/{writer}-to-{reader}"
+                valid = (original.get("pem") or "").startswith("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+                check(name + "/export", valid, "Encrypted PKCS#8 export failed")
+                if valid:
+                    batch[profile] = json.dumps(dict(**requests[profile], pem=original["pem"], xml=source))
+            verify = {}
+            for profile, result in run(reader, batch, "--import-key").items():
+                name = f"private-keys/{profile}/{writer}-to-{reader}"
+                original = exported[profile]
+                spki = original.get("spki")
+                same_public = bool(spki) and spki == result.get("spki")
+                same_private = bool(original.get("tag")) and secrets.compare_digest(original["tag"], result.get("tag", ""))
+                check(name + "/spki", same_public, "Imported key has a different public key")
+                check(name + "/pkcs8", same_private, "PKCS#8 encoding changed during exchange")
+                if same_public and same_private and result.get("xml"):
+                    verify[profile] = json.dumps(dict(profile=profile, xml=result["xml"], keys=[spki], policy=PQ))
+                else:
+                    check(name + "/verified", False, "Private key import or signing failed")
+            for profile, result in run(writer, verify, "--verify").items():
+                check(f"private-keys/{profile}/{writer}-to-{reader}/verified", result.get("valid") is True,
+                      "Exporter rejected XML signed with the imported key")
 
 
 def prehash_spki(arc, raw):
@@ -272,6 +333,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             check(f"signatures/{profile}/dotnet", "dotnet" in providers[profile], providers[profile])
 
     peers = matrix(extended, not unsupported, providers, atomic_only, dotnet_slh, profile_filter)
+    private_key_checks(run, check, source, peers)
     for family, vector_file in ((HASH_ML, "vectors/hash-ml-dsa.json"), (HASH_SLH, "vectors/hash-slh-dsa.json")):
         selected_profiles = [p for p in peers if p in family]
         if selected_profiles:

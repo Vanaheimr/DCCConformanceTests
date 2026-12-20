@@ -5,7 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 using org.GraphDefined.Vanaheimr.DCC;
 
-internal static class SignatureTests
+internal static partial class SignatureTests
 {
     private static SlhDsaSignatureProvider SlhProvider(CompositeSignatureProvider provider) => provider switch
     {
@@ -55,19 +55,43 @@ internal static class SignatureTests
         return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
+    private static MLDsaAlgorithm HashMLAlgorithm(string profile) => profile switch
+    {
+        "hash-ml-dsa-44-with-sha512" => MLDsaAlgorithm.MLDsa44,
+        "hash-ml-dsa-65-with-sha512" => MLDsaAlgorithm.MLDsa65,
+        "hash-ml-dsa-87-with-sha512" => MLDsaAlgorithm.MLDsa87,
+        _ => throw new ArgumentException(profile)
+    };
+
+    private static SlhDsaAlgorithm SlhAlgorithm(string profile)
+    {
+        var prehash = profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal);
+        var parameterSet = prehash ? profile[5..].Split("-with-")[0] : profile;
+        return parameterSet switch
+        {
+            "slh-dsa-sha2-128s" => SlhDsaAlgorithm.SlhDsaSha2_128s,
+            "slh-dsa-sha2-128f" => SlhDsaAlgorithm.SlhDsaSha2_128f,
+            "slh-dsa-sha2-192s" => SlhDsaAlgorithm.SlhDsaSha2_192s,
+            "slh-dsa-sha2-192f" => SlhDsaAlgorithm.SlhDsaSha2_192f,
+            "slh-dsa-sha2-256s" => SlhDsaAlgorithm.SlhDsaSha2_256s,
+            "slh-dsa-sha2-256f" => SlhDsaAlgorithm.SlhDsaSha2_256f,
+            "slh-dsa-shake-128s" => SlhDsaAlgorithm.SlhDsaShake128s,
+            "slh-dsa-shake-128f" => SlhDsaAlgorithm.SlhDsaShake128f,
+            "slh-dsa-shake-192s" => SlhDsaAlgorithm.SlhDsaShake192s,
+            "slh-dsa-shake-192f" => SlhDsaAlgorithm.SlhDsaShake192f,
+            "slh-dsa-shake-256s" => SlhDsaAlgorithm.SlhDsaShake256s,
+            "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
+            _ => throw new ArgumentException(profile)
+        };
+    }
+
     internal static object Sign(string profile, string xml, bool adapter, bool edAdapter, CompositeSignatureProvider provider)
     {
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter ? new PortableComposite(profile).Sign(xml) : CompositeFixtures.Sign(profile, xml, provider);
         if (profile.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
         {
-            var parameterSet = profile switch
-            {
-                "hash-ml-dsa-44-with-sha512" => MLDsaAlgorithm.MLDsa44,
-                "hash-ml-dsa-65-with-sha512" => MLDsaAlgorithm.MLDsa65,
-                "hash-ml-dsa-87-with-sha512" => MLDsaAlgorithm.MLDsa87,
-                _ => throw new ArgumentException(profile)
-            };
+            var parameterSet = HashMLAlgorithm(profile);
             using var key = DCCMLDsaKey.GenerateHashKey(parameterSet, MlProvider(provider));
             return new { xml = DigitalCalibrationCertificate.Parse(xml).SignToXmlString(key),
                          provider = DCCMLDsaKey.GetProvider(key).ToString().ToLowerInvariant(),
@@ -119,23 +143,7 @@ internal static class SignatureTests
         var prehash = profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal);
         if (prehash || profile.StartsWith("slh-dsa-", StringComparison.Ordinal))
         {
-            var parameterSet = prehash ? profile[5..].Split("-with-")[0] : profile;
-            var algorithm = parameterSet switch
-            {
-                "slh-dsa-sha2-128s" => SlhDsaAlgorithm.SlhDsaSha2_128s,
-                "slh-dsa-sha2-128f" => SlhDsaAlgorithm.SlhDsaSha2_128f,
-                "slh-dsa-sha2-192s" => SlhDsaAlgorithm.SlhDsaSha2_192s,
-                "slh-dsa-sha2-192f" => SlhDsaAlgorithm.SlhDsaSha2_192f,
-                "slh-dsa-sha2-256s" => SlhDsaAlgorithm.SlhDsaSha2_256s,
-                "slh-dsa-sha2-256f" => SlhDsaAlgorithm.SlhDsaSha2_256f,
-                "slh-dsa-shake-128s" => SlhDsaAlgorithm.SlhDsaShake128s,
-                "slh-dsa-shake-128f" => SlhDsaAlgorithm.SlhDsaShake128f,
-                "slh-dsa-shake-192s" => SlhDsaAlgorithm.SlhDsaShake192s,
-                "slh-dsa-shake-192f" => SlhDsaAlgorithm.SlhDsaShake192f,
-                "slh-dsa-shake-256s" => SlhDsaAlgorithm.SlhDsaShake256s,
-                "slh-dsa-shake-256f" => SlhDsaAlgorithm.SlhDsaShake256f,
-                _ => throw new ArgumentException(profile)
-            };
+            var algorithm = SlhAlgorithm(profile);
             if (prehash)
             {
                 using var hashKey = DCCSlhDsaKey.GenerateHashKey(algorithm, SlhProvider(provider));

@@ -112,6 +112,49 @@ class SuiteTests(unittest.TestCase):
             ci = signatures.matrix(False, True, providers, dotnet_slh=supported)
             self.assertEqual(set(ci) & set(vectors), set(signatures.HASH_CORE))
 
+    def test_private_key_matrix(self):
+        providers = dict.fromkeys(composite.REGISTRY, ["portable"])
+        for extended, ml, slh, profiles, paths in (
+            (False, True, True, 5, 10), (False, False, False, 5, 10),
+            (True, False, False, 27, 54), (True, True, False, 27, 60), (True, True, True, 27, 108)
+        ):
+            peers = signatures.matrix(extended, ml, providers, dotnet_slh=slh)
+            pairs = set(signatures.private_key_pairs(peers))
+            counts = signatures.private_key_coverage([], peers)
+            self.assertEqual(len(counts), profiles)
+            self.assertEqual(len(pairs), paths)
+            self.assertEqual(sum(row["expected"] for row in counts.values()), paths)
+            for profile, writer, reader in pairs:
+                self.assertIn((profile, reader, writer), pairs)
+                self.assertIn(signatures.LIBRARY, (writer, reader))
+                self.assertNotIn(signatures.TS, (writer, reader))
+                self.assertIn(profile, (*signatures.SLH, *signatures.PREHASH))
+        atomic = signatures.matrix(True, True, providers, atomic_only=True)
+        self.assertEqual(signatures.private_key_coverage([], atomic), {})
+
+    def test_private_key_mismatch_does_not_count_or_disclose_secrets(self):
+        profile = signatures.SLH[0]
+        peers = {profile: (signatures.NET, signatures.LIBRARY)}
+        checks = []
+
+        def check(name, passed, detail):
+            checks.append(dict(name=name, passed=passed, detail=detail))
+
+        def run(runner, docs, mode):
+            if not docs:
+                return {}
+            if mode == "--export-key":
+                return {profile: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----sensitive",
+                                      tag="sensitive", spki="public")}
+            if mode == "--import-key":
+                return {profile: dict(tag="different", spki="public", xml="signed", error="sensitive")}
+            self.fail("A private key mismatch must stop verification")
+
+        signatures.private_key_checks(run, check, "xml", peers)
+        self.assertNotIn("sensitive", json.dumps(checks))
+        self.assertEqual(sum(c["name"].endswith("/pkcs8") and not c["passed"] for c in checks), 2)
+        self.assertEqual(signatures.private_key_coverage(checks, peers)[profile], {"expected": 2, "passed": 0})
+
     def test_composite_matrix(self):
         self.assertEqual(len(composite.CORE), 4)
         self.assertEqual({name[:7] for name in composite.CORE}, {"mldsa44", "mldsa65", "mldsa87"})

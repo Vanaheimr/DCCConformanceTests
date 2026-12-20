@@ -66,7 +66,7 @@ def run(runner, docs, *options):
         command = [*RUNNERS[signatures.NET], "--adapter"]
     elif runner == signatures.ED_ADAPTER:
         command = [*RUNNERS[signatures.NET], "--ed-adapter"]
-    elif runner == signatures.LIBRARY and any(flag in options for flag in ("--sign", "--verify", "--kat")):
+    elif runner == signatures.LIBRARY and any(flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key")):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
     elif runner == signatures.TS:
         command = ["node", "runners/signatures.mts"]
@@ -330,6 +330,7 @@ def main():
         binary(positives, check)
     skipped = []
     signature_paths = {}
+    private_paths = {}
     slh_providers = {}
     hash_slh_providers = {}
     hash_ml_providers = {}
@@ -340,6 +341,13 @@ def main():
         skipped, providers, peers = signatures.exercise(run, check, xsd, content, args.export,
                                                         args.require_pq, extended, atomic_only, args.profile)
         signature_paths = signatures.coverage(checks, peers)
+        private_paths = signatures.private_key_coverage(checks, peers)
+        if private_paths:
+            print("Private key exchange paths:", sum(row["passed"] for row in private_paths.values()), "/",
+                  sum(row["expected"] for row in private_paths.values()))
+            for profile, row in private_paths.items():
+                if row["passed"] != row["expected"]:
+                    check(f"private-keys/coverage/{profile}", False, row)
         for family, group in ((signatures.SLH, slh_providers), (signatures.HASH_SLH, hash_slh_providers),
                               (signatures.HASH_ML, hash_ml_providers)):
             for profile in family:
@@ -372,7 +380,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  signaturePaths=signature_paths, signaturePeers=peers, compositeProviders=providers,
+                  signaturePaths=signature_paths, privateKeyPaths=private_paths, signaturePeers=peers, compositeProviders=providers,
                   slhProviders=slh_providers, hashSlhProviders=hash_slh_providers, hashMlProviders=hash_ml_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)
     (results / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")

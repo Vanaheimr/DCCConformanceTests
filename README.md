@@ -120,6 +120,32 @@ protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
 `results/signatures/`. The suite does not establish X.509 chain trust.
 
+### Private key exchange between DCC.NET and DCC.TS
+
+The signature suite exchanges fresh, encrypted PKCS#8 PEM keys in **both
+directions** between DCC.TS running in Node.js and each selected DCC.NET
+provider. The importer signs a DCC and the exporter verifies the XML against
+the original public key. Both sides must also produce identical public SPKI
+and plaintext PKCS#8 DER. The runners compare the latter through HMAC-SHA256
+tags with an independent, random comparison key per exported key.
+
+| Family | CI profiles | Nightly profiles | Private key payload |
+| --- | ---: | ---: | --- |
+| SLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
+| HashSLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
+| HashML-DSA | 3 | 3 | 32-byte seed tagged `[0]` |
+
+CI checks 10 directed exchanges. Nightly checks 54 with `portable` alone,
+60 when `dotnet` also supports ML-DSA, and 108 when both providers support
+all 27 profiles. The report lists these separately in `privateKeyPaths`.
+Replay one profile with
+`python conformance.py --extended --profile hash-slh-dsa-shake-128f-with-shake128`.
+
+The harness passes encrypted keys, random Unicode passwords and comparison
+data through local process pipes. Reports and `--export` artifacts omit them.
+The test uses PBES2 with AES-256-CBC and PBKDF2-HMAC-SHA256. Its low iteration
+count (1,000) is for ephemeral test keys only.
+
 ### HashML-DSA
 
 The three prehash profiles use the [NIST CSOR identifiers](https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration)
@@ -141,7 +167,7 @@ adapter does not implement HashML-DSA. See `hashMlProviders` in the report.
 Each reader checks [three public test vectors](vectors/hash-ml-dsa.json)
 from [NIST ACVP sigGen](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204)
 with and without the required context. XML mutations include a pure ML-DSA
-key identifier and a different HashML-DSA parameter set. Keys are exchanged
+key identifier and a different HashML-DSA parameter set. Public keys are exchanged
 as standalone DER SubjectPublicKeyInfo with absent parameters. PKIX use is
 excluded by [RFC 9881 §8.3](https://www.rfc-editor.org/rfc/rfc9881.html#section-8.3).
 Replay a single profile with
@@ -261,7 +287,7 @@ the other DCC.NET implementation where available. Each
 `private-key-roundtrip` check compares the algorithm and public SPKI.
 Readers verify the resulting XML against the original public key.
 DCC.TS also signs with an encrypted PKCS#8 reimport after comparing SPKIs.
-Private key bytes and passwords stay inside each runner.
+Composite private keys and passwords stay inside each runner.
 
 Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
 from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)

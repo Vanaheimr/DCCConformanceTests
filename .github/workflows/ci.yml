@@ -151,13 +151,15 @@ jobs:
               for finding, count in report["findings"].items():
                   print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
                   print(f"- {finding} affected {count} check(s)", file=out)
-              print("\n| XMLDSig profile | Intact documents verified by writer and reader | .NET composite, SLH-DSA or prehash providers |", file=out)
-              print("| --- | ---: | --- |", file=out)
+              print("\n| XMLDSig profile | Intact XML paths | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
+              print("| --- | ---: | ---: | --- |", file=out)
               selections = report["compositeProviders"] | report["slhProviders"] | report["hashSlhProviders"] | report["hashMlProviders"]
               for profile, paths in report["signaturePaths"].items():
                   providers = selections.get(profile)
                   provider = "" if providers is None else ", ".join(providers) or "unavailable"
-                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {provider} |", file=out)
+                  keys = report["privateKeyPaths"].get(profile)
+                  count = f"{keys['passed']} / {keys['expected']}" if keys else ""
+                  print(f"| {profile} | {paths['passed']} / {paths['expected']} | {count} | {provider} |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
                   print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | CBOR | Errors |", file=out)
