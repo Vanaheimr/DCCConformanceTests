@@ -22,9 +22,9 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(len(pairs), 17)
         self.assertEqual(set(pairs), {f"{a}+{b}" for a in classics for b in pq} | set(signatures.REVERSE_HYBRIDS))
         paths = signatures.coverage([], signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"])))
-        self.assertEqual(len(signatures.standalone(False)), 12)
-        self.assertEqual(len(signatures.standalone(True)), 38)
-        self.assertEqual(len(paths), 73)
+        self.assertEqual(len(signatures.standalone(False)), 15)
+        self.assertEqual(len(signatures.standalone(True)), 41)
+        self.assertEqual(len(paths), 76)
         for profile in signatures.SLH:
             self.assertEqual(paths[profile]["expected"], 16)
         for profile in signatures.RSA:
@@ -71,6 +71,29 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(set(ci) & set(signatures.SLH), {"slh-dsa-sha2-128f"})
             expected = signatures.NET if supported else signatures.PORTABLE
             self.assertEqual(ci["slh-dsa-sha2-128f"], (expected, signatures.TS, signatures.LIBRARY))
+
+    def test_hash_ml_matrix(self):
+        providers = dict.fromkeys(composite.REGISTRY, ["portable"])
+        vectors = json.loads((ROOT / "hash-ml-dsa.json").read_text("utf8"))["tests"]
+        self.assertEqual(set(vectors), set(signatures.HASH_ML))
+        self.assertEqual(set(signatures.HASH_ML.values()), {32, 33, 34})
+        for supported in (False, True):
+            ci = signatures.matrix(False, supported, providers)
+            nightly = signatures.matrix(True, supported, providers)
+            for profile in vectors:
+                preferred = signatures.NET if supported else signatures.PORTABLE
+                self.assertEqual(ci[profile], (preferred, signatures.LIBRARY))
+                self.assertEqual(nightly[profile], (signatures.NET, signatures.LIBRARY, signatures.PORTABLE)
+                                 if supported else ci[profile])
+            counts = signatures.coverage([], nightly)
+            self.assertEqual(sum(counts[p]["expected"] for p in vectors), 27 if supported else 12)
+
+    def test_prehash_spki_lengths(self):
+        # Short-form DER for SLH-DSA and long-form DER for ML-DSA.
+        self.assertEqual(signatures.prehash_spki(35, bytes(32)).hex(),
+                         "3030300b0609608648016503040323032100" + "00" * 32)
+        self.assertEqual(signatures.prehash_spki(32, bytes(1312)).hex(),
+                         "30820532300b06096086480165030403200382052100" + "00" * 1312)
 
     def test_hash_slh_matrix(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])

@@ -62,7 +62,7 @@ under the schema's `xs:all` rule.
 
 [Signature tests](signatures.py) exchange signed certificates in both directions.
 [DCC.NET](runners/net/SignatureTests.cs) uses its native XMLDSig API for
-ECDSA, RSA-SHA256, ML-DSA, SLH-DSA and HashSLH-DSA. For Ed25519 and Ed448 a
+ECDSA, RSA-SHA256, ML-DSA, HashML-DSA, SLH-DSA and HashSLH-DSA. For Ed25519 and Ed448 a
 [fixture adapter](runners/net/EdFixtures.cs) (reported as `DCC.NET-EdAdapter`)
 uses Bouncy Castle for EdDSA and .NET for exclusive canonicalization.
 For these dual signatures the adapter checks the EdDSA component and the
@@ -82,11 +82,12 @@ model and validator, xml-crypto for exclusive canonicalization and
 | Classical | Ed448 | SHA-512 |
 | Post-quantum | ML-DSA-44 | SHA-256 |
 | Post-quantum | ML-DSA-65 or ML-DSA-87 | SHA-512 |
+| Post-quantum | HashML-DSA-44, -65 and -87 with SHA-512 in CI and Nightly | SHA-512 |
 | Classical | RSA-3072 with PKCS#1 v1.5 or PSS | SHA-256 in CI, also SHA-384 and SHA-512 in Nightly |
 | Post-quantum | SLH-DSA SHA2-128f in CI, all twelve SHA2 and SHAKE variants in Nightly | SHA-512 |
 | Post-quantum | HashSLH-DSA SHA2-128f with SHA-256 in CI, all twelve RFC 9909 profiles in Nightly | SHA-512 |
 
-CI runs twelve single profiles, dual P-256 with ML-DSA-65 in both signing
+CI runs fifteen single profiles, dual P-256 with ML-DSA-65 in both signing
 orders (`p256+ml-dsa-65` and `ml-dsa-65+p256`), four raw XML signing variants
 (`prefix-default`, `prefix-aliases`, XML comments in values, and pretty-printed
 XML) and four [atomic composites](#atomic-composite-ml-dsa).
@@ -118,6 +119,33 @@ and tampered `<KeyInfo>`, and policies requiring post-quantum or hybrid
 protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
 `results/signatures/`. The suite does not establish X.509 chain trust.
+
+### HashML-DSA
+
+The three prehash profiles use the [NIST CSOR identifiers](https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration)
+for signatures and public keys. The DCC.NET/DCC.TS XML binding represents
+the OID as a `urn:oid:` SignatureMethod. HashML-DSA signs canonical SignedInfo
+with SHA-512 and an empty context. The XML reference digest is computed separately.
+
+| Profile | OID suffix under `2.16.840.1.101.3.4.3` | Raw public key (bytes) | Signature (bytes) |
+| --- | ---: | ---: | ---: |
+| `hash-ml-dsa-44-with-sha512` | 32 | 1312 | 2420 |
+| `hash-ml-dsa-65-with-sha512` | 33 | 1952 | 3309 |
+| `hash-ml-dsa-87-with-sha512` | 34 | 2592 | 4627 |
+
+CI exchanges all three profiles between DCC.TS and DCC.NET (12 paths).
+Nightly runs both `dotnet` and `portable` where available (27 paths).
+The portable provider uses Bouncy Castle. The independent `node:crypto`
+adapter does not implement HashML-DSA. See `hashMlProviders` in the report.
+
+Each reader checks [three public test vectors](vectors/hash-ml-dsa.json)
+from [NIST ACVP sigGen](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204)
+with and without the required context. XML mutations include a pure ML-DSA
+key identifier and a different HashML-DSA parameter set. Keys are exchanged
+as standalone DER SubjectPublicKeyInfo with absent parameters. PKIX use is
+excluded by [RFC 9881 §8.3](https://www.rfc-editor.org/rfc/rfc9881.html#section-8.3).
+Replay a single profile with
+`python conformance.py --extended --profile hash-ml-dsa-65-with-sha512`.
 
 ### SLH-DSA providers
 
@@ -169,13 +197,14 @@ SignatureMethod. Replay one profile with
 ### Browser interoperability
 
 Both Ubuntu and Windows CI jobs run [Playwright](runners/browser.mjs) in Chromium,
-Firefox and WebKit. Each engine verifies all 18 RFC and 12 NIST reference vectors,
+Firefox and WebKit. Each engine verifies all 18 RFC and 15 NIST reference vectors,
 runs XSD validation and XML parse/serialize round-trips (cross-checked by
 DCC.NET), converts all 13 scalar readings to SI base units, encodes and decodes
 Metrological CBOR Tag 44252 against golden vectors, reads signed documents from
 .NET or the Node adapter and signs fresh XML.
 The browser rejects wrong keys and changed measurements. The selected
-peers verify the browser output. Each browser verifies all twelve HashSLH-DSA
+peers verify the browser output. Each browser signs and verifies all three
+HashML-DSA variants in CI and Nightly. Each browser verifies all twelve HashSLH-DSA
 XML profiles in Nightly. Browser key generation and signing sample the 128f
 variants of pure SLH-DSA and HashSLH-DSA and include every other selected profile.
 The engine versions, successful exchanges and any per-engine errors are

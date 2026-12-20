@@ -24,6 +24,14 @@ REVERSE_HYBRIDS = ("ml-dsa-65+p256", "ml-dsa-87+ed448")
 RSA = ("rsa-sha256", "sha256-rsa-MGF1", "rsa-sha384", "rsa-sha512", "sha384-rsa-MGF1", "sha512-rsa-MGF1")
 SLH = tuple(f"slh-dsa-{h}-{bits}{mode}" for h in ("sha2", "shake")
             for bits in (128, 192, 256) for mode in ("f", "s"))
+# NIST CSOR HashML-DSA signature and key identifiers (SHA-512).
+HASH_ML = {
+    "hash-ml-dsa-44-with-sha512": 32,
+    "hash-ml-dsa-65-with-sha512": 33,
+    "hash-ml-dsa-87-with-sha512": 34,
+}
+ML_KEY_SIZES = {32: 1312, 33: 1952, 34: 2592}
+ML_SIGNATURE_SIZES = {32: 2420, 33: 3309, 34: 4627}
 # RFC 9909 algorithm identifiers, in the NIST signature algorithm arc.
 HASH_SLH = {
     "hash-slh-dsa-sha2-128s-with-sha256": 35,
@@ -39,6 +47,7 @@ HASH_SLH = {
     "hash-slh-dsa-shake-256s-with-shake256": 45,
     "hash-slh-dsa-shake-256f-with-shake256": 46,
 }
+PREHASH = HASH_ML | HASH_SLH
 HASH_CORE = ("hash-slh-dsa-sha2-128f-with-sha256",)
 ALL = "RequireAllPresentValid"
 PQ = "RequirePostQuantum"
@@ -60,7 +69,7 @@ def select_providers(capabilities, extended):
 
 
 def standalone(extended):
-    return (*CLASSICAL, *POST_QUANTUM, *(RSA if extended else RSA[:2]),
+    return (*CLASSICAL, *POST_QUANTUM, *HASH_ML, *(RSA if extended else RSA[:2]),
             *(SLH if extended else SLH[:1]), *(HASH_SLH if extended else HASH_CORE))
 
 
@@ -69,9 +78,10 @@ def participants(profile, dotnet_pq, providers, dotnet_slh=True, extended=False)
         return (TS, LIBRARY, *(PROVIDERS[name] for name in providers[profile]))
     if profile in RSA:
         return SIGNERS if profile == "rsa-sha256" else (TS, LIBRARY)
-    if profile in HASH_SLH:
-        # The independent node:crypto adapter only implements pure SLH-DSA.
-        if not dotnet_slh:
+    if profile in PREHASH:
+        # The independent node:crypto adapter implements only the pure modes.
+        supported = dotnet_pq if profile in HASH_ML else dotnet_slh
+        if not supported:
             return (PORTABLE, LIBRARY)
         return (NET, LIBRARY, PORTABLE) if extended else (NET, LIBRARY)
     if profile in SLH:
@@ -113,19 +123,31 @@ def coverage(checks, selected):
     return counts
 
 
-def slh_spki(arc, raw):
-    """Short-form DER for SLH-DSA keys with absent AlgorithmIdentifier parameters."""
+def prehash_spki(arc, raw):
+    """DER SubjectPublicKeyInfo with absent parameters for a NIST signature algorithm."""
+    def der(tag, data):
+        size = len(data)
+        length = size.to_bytes((size.bit_length() + 7) // 8, "big")
+        if size >= 128:
+            length = bytes([0x80 | len(length)]) + length
+        return bytes([tag]) + length + data
+
     identifier = bytes.fromhex("300b06096086480165030403") + bytes([arc])
-    bit_string = bytes([3, len(raw) + 1, 0]) + raw
-    return bytes([48, len(identifier) + len(bit_string)]) + identifier + bit_string
+    return der(0x30, identifier + der(0x03, b"\x00" + raw))
 
 
-def hash_references(run, check, readers, profiles):
-    vectors = json.loads(Path("vectors/hash-slh-dsa.json").read_text("utf8"))["tests"]
+def prehash_key_size(profile):
+    if profile in HASH_ML:
+        return ML_KEY_SIZES[HASH_ML[profile]]
+    return int(profile.split("-")[4][:-1]) // 4
+
+
+def hash_references(run, check, readers, profiles, vector_file):
+    vectors = json.loads(Path(vector_file).read_text("utf8"))["tests"]
     batch = {}
     for profile in profiles:
         row = vectors[profile]
-        spki = slh_spki(HASH_SLH[profile], base64.b64decode(row["pk"], validate=True))
+        spki = prehash_spki(PREHASH[profile], base64.b64decode(row["pk"], validate=True))
         batch[profile] = json.dumps(dict(**row, spki=base64.b64encode(spki).decode()))
     for reader in readers:
         for profile, result in run(reader, batch, "--kat").items():
@@ -164,14 +186,18 @@ def variants(profile, signed, other):
     der_keys = key_doc.findall(f"{DS}Signature/{DS}KeyInfo/{DS11}DEREncodedKeyValue")
     if len(der_keys) == len(keys):
         yield "embedded-intact", xml, [], ALL, True, True
-        if profile in HASH_SLH:
-            raw = base64.b64decode(keys[0])[18:]
-            pure = slh_spki(HASH_SLH[profile] - 15, raw)
+        if profile in PREHASH:
+            raw = base64.b64decode(keys[0])[-prehash_key_size(profile):]
+            arc = PREHASH[profile]
+            # Both NIST prehash families are 15 arcs above the corresponding pure profiles.
+            pure = prehash_spki(arc - 15, raw)
             der_keys[0].text = base64.b64encode(pure).decode()
             yield "pure-key-oid", ET.tostring(key_doc, encoding="unicode"), [], ALL, True, False
-            # Switch SHA2 to SHAKE (or vice versa) at the same security level and speed.
-            arc = HASH_SLH[profile]
-            other_arc = arc + 6 if arc < 41 else arc - 6
+            if profile in HASH_ML:
+                other_arc = 32 if arc == 34 else arc + 1
+            else:
+                # Switch SHA2 to SHAKE at the same security level and speed.
+                other_arc = arc + 6 if arc < 41 else arc - 6
             prefix = "urn:oid:2.16.840.1.101.3.4.3."
             changed = xml.replace(prefix + str(arc), prefix + str(other_arc))
             yield "wrong-prehash-profile", changed, keys, ALL, False, False
@@ -246,9 +272,10 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
             check(f"signatures/{profile}/dotnet", "dotnet" in providers[profile], providers[profile])
 
     peers = matrix(extended, not unsupported, providers, atomic_only, dotnet_slh, profile_filter)
-    hash_profiles = [p for p in peers if p in HASH_SLH]
-    if hash_profiles:
-        hash_references(run, check, peers[hash_profiles[0]], hash_profiles if profile_filter else HASH_SLH)
+    for family, vector_file in ((HASH_ML, "vectors/hash-ml-dsa.json"), (HASH_SLH, "vectors/hash-slh-dsa.json")):
+        selected_profiles = [p for p in peers if p in family]
+        if selected_profiles:
+            hash_references(run, check, peers[selected_profiles[0]], selected_profiles if profile_filter else family, vector_file)
     issued = {}
     for writer in (TS, LIBRARY, ED_ADAPTER, *PROVIDERS.values()):
         inputs = {p: source for p in peers if writer in peers[p]}
@@ -274,22 +301,25 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         check(name + "/count", count_ok, "Unexpected number of signatures or keys")
         if not count_ok:
             return
-        if profile in SLH or profile in HASH_SLH:
+        if profile in SLH or profile in PREHASH:
             if writer in (NET, PORTABLE):
                 check(name + "/provider", signed.get("provider") == ("dotnet" if writer == NET else "portable"),
                       signed.get("provider"))
             embedded = blocks[0].findtext(DS + "KeyInfo/" + DS11 + "DEREncodedKeyValue")
-            check(name + "/spki", embedded == signed["keys"][0], "Missing or inconsistent embedded SLH-DSA key")
-        if profile in HASH_SLH:
-            arc = HASH_SLH[profile]
+            check(name + "/spki", embedded == signed["keys"][0], "Missing or inconsistent embedded public key")
+        if profile in PREHASH:
+            arc = PREHASH[profile]
             method = blocks[0].find(DS + "SignedInfo/" + DS + "SignatureMethod").get("Algorithm")
             check(name + "/method", method == f"urn:oid:2.16.840.1.101.3.4.3.{arc}", method)
             digest = blocks[0].find(DS + "SignedInfo/" + DS + "Reference/" + DS + "DigestMethod").get("Algorithm")
             check(name + "/reference-digest", digest == "http://www.w3.org/2001/04/xmlenc#sha512", digest)
             spki = base64.b64decode(signed["keys"][0], validate=True)
-            size = int(profile.split("-")[4][:-1]) // 4
-            check(name + "/key-oid", spki == slh_spki(arc, spki[-size:]) and len(spki) == size + 18,
-                  "Incorrect HashSLH-DSA key encoding")
+            size = prehash_key_size(profile)
+            check(name + "/key-oid", len(spki) >= size and spki == prehash_spki(arc, spki[-size:]),
+                  "Incorrect prehash key encoding")
+            if profile in HASH_ML:
+                length = len(base64.b64decode(blocks[0].findtext(DS + "SignatureValue"), validate=True))
+                check(name + "/signature-length", length == ML_SIGNATURE_SIZES[arc], length)
         if profile in composite.REGISTRY:
             if writer in (NET, PORTABLE, LIBRARY):
                 check(name + "/private-key-roundtrip", signed.get("privateKeyRoundTrip") is True,

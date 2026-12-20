@@ -8,7 +8,7 @@ const outputs = {};
 for (const [name, input] of Object.entries(/** @type {Record<string, string>} */ (JSON.parse(readFileSync(0, 'utf8'))))) {
     try {
         outputs[name] = process.argv[2] === '--sign' ? await issue(name, input)
-            : process.argv[2] === '--kat' ? await (name.startsWith('hash-slh-dsa-') ? hashKnownAnswer : knownAnswer)(
+            : process.argv[2] === '--kat' ? await (name.startsWith('hash-') ? hashKnownAnswer : knownAnswer)(
                 /** @type {DCCSignatureAlgorithm} */ (name), JSON.parse(input))
             : await check(JSON.parse(input));
     } catch (error) {

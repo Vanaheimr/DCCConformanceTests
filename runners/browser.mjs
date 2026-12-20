@@ -9,14 +9,18 @@ import { chromium, firefox, webkit } from 'playwright';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, mcbor: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, mcbor: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
 /** @typedef {import('./dcc-signatures.mjs').HashVector} HashVector */
 /** @type {{tests: Record<string, HashVector>}} */
 const hashVectorsFile = JSON.parse(read('vectors/hash-slh-dsa.json'));
+/** @type {{tests: Record<string, HashVector>}} */
+const hashMlVectorsFile = JSON.parse(read('vectors/hash-ml-dsa.json'));
 assert.equal(Object.keys(hashVectorsFile.tests).length, 12);
+assert.equal(Object.keys(hashMlVectorsFile.tests).length, 3);
+const prehashVectors = { ...hashVectorsFile.tests, ...hashMlVectorsFile.tests };
 const source = read('vectors/certificate.xml');
 /** @type {{ m: string, ctx: string, tests: Record<string, { pk: string, s: string, sWithContext: string }> }} */
 const vectors = JSON.parse(read('vectors/rfc10073.json'));
@@ -163,7 +167,7 @@ async function exercise(engine) {
         }
 
         let hashVectors = 0;
-        for (const [profile, row] of Object.entries(hashVectorsFile.tests)) {
+        for (const [profile, row] of Object.entries(prehashVectors)) {
             try {
                 const result = await page.evaluate(
                     /** @param {[DCCSignatureAlgorithm, HashVector]} args */
@@ -246,6 +250,8 @@ async function exercise(engine) {
         // 4. XMLDSig interoperability
         /** @type {string[]} */
         const hashXmlVerified = [];
+        /** @type {string[]} */
+        const hashMlXmlVerified = [];
         /** @type {Record<string, string>} */
         const node = {};
         /** @type {Record<string, string>} */
@@ -294,6 +300,7 @@ async function exercise(engine) {
                     { incoming, source },
                 );
                 if (profile.startsWith('hash-slh-dsa-')) hashXmlVerified.push(profile);
+                if (profile.startsWith('hash-ml-dsa-')) hashMlXmlVerified.push(profile);
                 if (!signed) continue;
                 const serialized = JSON.stringify(signed);
                 if (report.signaturePeers[profile].includes('DCC.TS+Node')) node[profile] = serialized;
@@ -313,6 +320,7 @@ async function exercise(engine) {
             rfcVectors,
             hashVectors,
             hashXmlVerified,
+            hashMlXmlVerified,
             node: verifiedNode,
             dotnet: [...verifiedNet, ...verifiedPortable, ...verifiedEd],
             xml: xmlPassed,
@@ -337,6 +345,7 @@ for (const engine of [chromium, firefox, webkit]) {
             rfcVectors: 0,
             hashVectors: 0,
             hashXmlVerified: [],
+            hashMlXmlVerified: [],
             node: [],
             dotnet: [],
             xml: 0,

@@ -14,11 +14,20 @@ internal static class SignatureTests
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 
-    internal static object HashKnownAnswer(string input, CompositeSignatureProvider provider)
+    private static MLDsaSignatureProvider MlProvider(CompositeSignatureProvider provider) => provider switch
+    {
+        CompositeSignatureProvider.Portable => MLDsaSignatureProvider.Portable,
+        CompositeSignatureProvider.DotNet => MLDsaSignatureProvider.DotNet,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider))
+    };
+
+    internal static object HashKnownAnswer(string profile, string input, CompositeSignatureProvider provider)
     {
         using var doc = JsonDocument.Parse(input);
         byte[] Field(string name) => doc.RootElement.GetProperty(name).GetBytesFromBase64();
-        using var key = DCCSlhDsaKey.ImportHashSubjectPublicKeyInfo(Field("spki"), SlhProvider(provider));
+        using DCCPreHashKey key = profile.StartsWith("hash-ml-dsa-", StringComparison.Ordinal)
+            ? DCCMLDsaKey.ImportHashSubjectPublicKeyInfo(Field("spki"), MlProvider(provider))
+            : DCCSlhDsaKey.ImportHashSubjectPublicKeyInfo(Field("spki"), SlhProvider(provider));
         var message = Field("message");
         var signature = Field("signature");
         return new { valid = key.VerifyData(message, signature, Field("context")),
@@ -50,6 +59,20 @@ internal static class SignatureTests
     {
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))
             return adapter ? new PortableComposite(profile).Sign(xml) : CompositeFixtures.Sign(profile, xml, provider);
+        if (profile.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
+        {
+            var parameterSet = profile switch
+            {
+                "hash-ml-dsa-44-with-sha512" => MLDsaAlgorithm.MLDsa44,
+                "hash-ml-dsa-65-with-sha512" => MLDsaAlgorithm.MLDsa65,
+                "hash-ml-dsa-87-with-sha512" => MLDsaAlgorithm.MLDsa87,
+                _ => throw new ArgumentException(profile)
+            };
+            using var key = DCCMLDsaKey.GenerateHashKey(parameterSet, MlProvider(provider));
+            return new { xml = DigitalCalibrationCertificate.Parse(xml).SignToXmlString(key),
+                         provider = DCCMLDsaKey.GetProvider(key).ToString().ToLowerInvariant(),
+                         keys = new[] { Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) } };
+        }
         if (profile.Contains("ml-dsa-") && !MLDsa.IsSupported)
             return new { unsupported = true };
 
@@ -197,10 +220,15 @@ internal static class SignatureTests
 
         if (request.embedded)
         {
-            var embeddedResult = request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal) ||
-                                 request.profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal)
-                ? DCCSlhDsaKey.VerifyEmbedded(request.xml, SlhProvider(provider), policy: policy)
-                : DCCXmlSignature.Verify(request.xml, trustedKeys: null, validateSchema: true, policy: policy);
+            var embeddedResult = request.profile switch
+            {
+                _ when request.profile.StartsWith("hash-ml-dsa-", StringComparison.Ordinal)
+                    => DCCMLDsaKey.VerifyEmbedded(request.xml, MlProvider(provider), policy: policy),
+                _ when request.profile.StartsWith("slh-dsa-", StringComparison.Ordinal) ||
+                       request.profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal)
+                    => DCCSlhDsaKey.VerifyEmbedded(request.xml, SlhProvider(provider), policy: policy),
+                _ => DCCXmlSignature.Verify(request.xml, trustedKeys: null, validateSchema: true, policy: policy)
+            };
             return new { valid = embeddedResult.AllValid && embeddedResult.Signatures.Count == parts.Length,
                          errors = embeddedResult.Errors, count = embeddedResult.Signatures.Count,
                          hybrid = embeddedResult.IsHybridProtected, pq = embeddedResult.IsQuantumResistant };
@@ -220,6 +248,12 @@ internal static class SignatureTests
                     disposables.Add(rsa);
                     rsa.ImportSubjectPublicKeyInfo(spki, out _);
                     trusted.Add(DCCVerificationKey.FromRSA(rsa));
+                }
+                else if (part.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
+                {
+                    var hashKey = DCCMLDsaKey.ImportHashSubjectPublicKeyInfo(spki, MlProvider(provider));
+                    disposables.Add(hashKey);
+                    trusted.Add(DCCVerificationKey.FromHashMLDsa(hashKey));
                 }
                 else if (part.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
                 {
