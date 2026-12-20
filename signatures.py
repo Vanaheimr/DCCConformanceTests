@@ -127,7 +127,7 @@ def coverage(checks, selected):
 def private_key_pairs(peers):
     """Bidirectional DCC.TS exchanges with each selected .NET provider."""
     for profile, readers in peers.items():
-        if profile in SLH or profile in PREHASH:
+        if profile in SLH or profile in PREHASH or profile in composite.REGISTRY:
             for provider in (NET, PORTABLE):
                 if provider in readers:
                     yield profile, provider, LIBRARY
@@ -173,10 +173,15 @@ def private_key_checks(run, check, source, peers):
                 spki = original.get("spki")
                 same_public = bool(spki) and spki == result.get("spki")
                 same_private = bool(original.get("tag")) and secrets.compare_digest(original["tag"], result.get("tag", ""))
+                if (not same_private and profile in composite.REGISTRY and "-rsa" in profile
+                        and writer == LIBRARY and original.get("tag") and result.get("rsaInputTag")):
+                    same_private = secrets.compare_digest(original["tag"], result["rsaInputTag"])
+                    check(name + "/rsa-exponent-normalized", same_private, "Unexpected RSA input key")
                 check(name + "/spki", same_public, "Imported key has a different public key")
                 check(name + "/pkcs8", same_private, "PKCS#8 encoding changed during exchange")
                 if same_public and same_private and result.get("xml"):
-                    verify[profile] = json.dumps(dict(profile=profile, xml=result["xml"], keys=[spki], policy=PQ))
+                    policy = HYBRID if profile in composite.REGISTRY else PQ
+                    verify[profile] = json.dumps(dict(profile=profile, xml=result["xml"], keys=[spki], policy=policy))
                 else:
                     check(name + "/verified", False, "Private key import or signing failed")
             for profile, result in run(writer, verify, "--verify").items():

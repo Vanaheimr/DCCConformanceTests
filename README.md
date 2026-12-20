@@ -125,21 +125,22 @@ protection. Keys are ephemeral.
 The signature suite exchanges fresh, encrypted PKCS#8 PEM keys in **both
 directions** between DCC.TS running in Node.js and each selected DCC.NET
 provider. The importer signs a DCC and the exporter verifies the XML against
-the original public key. Both sides must also produce identical public SPKI
-and plaintext PKCS#8 DER. The runners compare the latter through HMAC-SHA256
-tags with an independent, random comparison key per exported key.
+the original public key. Both sides must produce identical public SPKI.
+The runners compare plaintext PKCS#8 DER through HMAC-SHA256 tags with an
+independent, random comparison key per exported key. The only permitted
+encoding difference is documented below for composite RSA keys on Windows.
 
 | Family | CI profiles | Nightly profiles | Private key payload |
 | --- | ---: | ---: | --- |
 | SLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
 | HashSLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
 | HashML-DSA | 3 | 3 | 32-byte seed tagged `[0]` |
+| Composite ML-DSA | 4 | 18 | 32-byte ML-DSA seed followed by the traditional private key |
 
-CI checks 10 directed exchanges. Nightly checks 54 with `portable` alone,
-60 when `dotnet` also supports ML-DSA, and 108 when both providers support
-all 27 profiles. The report lists these separately in `privateKeyPaths`.
-Replay one profile with
-`python conformance.py --extended --profile hash-slh-dsa-shake-128f-with-shake128`.
+CI checks 18 directed exchanges. Nightly covers all 45 profiles through
+`portable` and adds two exchanges for each profile supported by `dotnet`.
+The report lists these separately in `privateKeyPaths`. Replay one profile
+with `python conformance.py --extended --profile mldsa87-ed448-shake256`.
 
 The harness passes encrypted keys, random Unicode passwords and comparison
 data through local process pipes. Reports and `--export` artifacts omit them.
@@ -287,7 +288,23 @@ the other DCC.NET implementation where available. Each
 `private-key-roundtrip` check compares the algorithm and public SPKI.
 Readers verify the resulting XML against the original public key.
 DCC.TS also signs with an encrypted PKCS#8 reimport after comparing SPKIs.
-Composite private keys and passwords stay inside each runner.
+
+The separate [private key exchange](#private-key-exchange-between-dccnet-and-dccts)
+tests transfer encrypted keys between DCC.TS and DCC.NET in both directions.
+The exporter requires `RequireHybrid` when verifying the signed XML.
+CI checks eight exchanges for the four core profiles. Nightly checks 36
+with `portable` plus two per supported `dotnet` profile, giving 44 with
+four platform profiles and 62 with thirteen. The independent adapters
+only participate in public-key and signature tests. Run all 18 profiles
+with `python conformance.py --suite composite --extended`.
+
+On Windows, [CNG can export a different representation of the RSA private exponent](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob#remarks).
+For a DCC.TS key imported into DCC.NET, the runner accepts this difference
+only after comparing the original PKCS#8 input tag, the algorithm identifier,
+the ML-DSA seed and every other PKCS#1 field. The entire RSA encoding must
+also match an independent export by the Windows RSA provider. The report records these cases
+as `rsa-exponent-normalized`. Public key equality and successful hybrid
+signature verification remain mandatory.
 
 Both CI and Nightly also verify **all 18** [public reference cases](vectors/rfc10073.json)
 from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)

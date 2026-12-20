@@ -5,7 +5,7 @@ using org.GraphDefined.Vanaheimr.DCC;
 
 internal static class CompositeFixtures
 {
-    private static CompositeMLDsaAlgorithm Resolve(string profile) => profile switch
+    internal static CompositeMLDsaAlgorithm Resolve(string profile) => profile switch
     {
         "mldsa44-rsa2048-pss-sha256" => CompositeMLDsaAlgorithm.MLDsa44WithRSA2048Pss,
         "mldsa44-rsa2048-pkcs15-sha256" => CompositeMLDsaAlgorithm.MLDsa44WithRSA2048Pkcs15,

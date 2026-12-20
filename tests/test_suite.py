@@ -115,8 +115,8 @@ class SuiteTests(unittest.TestCase):
     def test_private_key_matrix(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])
         for extended, ml, slh, profiles, paths in (
-            (False, True, True, 5, 10), (False, False, False, 5, 10),
-            (True, False, False, 27, 54), (True, True, False, 27, 60), (True, True, True, 27, 108)
+            (False, True, True, 9, 18), (False, False, False, 9, 18),
+            (True, False, False, 45, 90), (True, True, False, 45, 96), (True, True, True, 45, 144)
         ):
             peers = signatures.matrix(extended, ml, providers, dotnet_slh=slh)
             pairs = set(signatures.private_key_pairs(peers))
@@ -128,9 +128,22 @@ class SuiteTests(unittest.TestCase):
                 self.assertIn((profile, reader, writer), pairs)
                 self.assertIn(signatures.LIBRARY, (writer, reader))
                 self.assertNotIn(signatures.TS, (writer, reader))
-                self.assertIn(profile, (*signatures.SLH, *signatures.PREHASH))
-        atomic = signatures.matrix(True, True, providers, atomic_only=True)
-        self.assertEqual(signatures.private_key_coverage([], atomic), {})
+                self.assertIn(profile, (*signatures.SLH, *signatures.PREHASH, *composite.REGISTRY))
+
+    def test_composite_private_key_providers(self):
+        for supported in (0, 4, 13, 18):
+            profiles = sorted(composite.REGISTRY, key=lambda p: p not in composite.CORE)
+            capabilities = {p: dict(dotnet=i < supported, portable=True, adapter=True) for i, p in enumerate(profiles)}
+            for extended in (False, True):
+                providers = signatures.select_providers(capabilities, extended)
+                peers = signatures.matrix(extended, True, providers, atomic_only=True)
+                pairs = set(signatures.private_key_pairs(peers))
+                self.assertEqual(len(pairs), 36 + 2 * supported if extended else 8)
+                for profile in composite.profiles(extended):
+                    for provider in (signatures.NET, signatures.PORTABLE, signatures.ADAPTER, signatures.TS):
+                        expected = provider in peers[profile] and provider in (signatures.NET, signatures.PORTABLE)
+                        self.assertEqual((profile, provider, signatures.LIBRARY) in pairs, expected)
+                        self.assertEqual((profile, signatures.LIBRARY, provider) in pairs, expected)
 
     def test_private_key_mismatch_does_not_count_or_disclose_secrets(self):
         profile = signatures.SLH[0]
@@ -154,6 +167,37 @@ class SuiteTests(unittest.TestCase):
         self.assertNotIn("sensitive", json.dumps(checks))
         self.assertEqual(sum(c["name"].endswith("/pkcs8") and not c["passed"] for c in checks), 2)
         self.assertEqual(signatures.private_key_coverage(checks, peers)[profile], {"expected": 2, "passed": 0})
+
+    def test_composite_private_key_normalization_requires_matching_rsa_input_and_hybrid_proof(self):
+        rsa = "mldsa44-rsa2048-pss-sha256"
+        for profile, input_tag, verified, expected in (
+            (rsa, "original", True, 1),
+            (rsa, "different", True, 0),
+            (rsa, "original", False, 0),
+            (composite.CORE[0], "original", True, 0),
+        ):
+            peers = {profile: (signatures.PORTABLE, signatures.LIBRARY)}
+            checks = []
+
+            def check(name, passed, detail):
+                checks.append(dict(name=name, passed=passed))
+
+            def run(runner, docs, mode):
+                if not docs:
+                    return {}
+                if mode == "--export-key":
+                    return {profile: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----", tag="original", spki="public")}
+                if mode == "--import-key":
+                    return {profile: dict(tag="reencoded", rsaInputTag=input_tag, spki="public", xml="signed")}
+                self.assertEqual(mode, "--verify")
+                self.assertEqual(runner, signatures.LIBRARY)
+                self.assertEqual(profile, rsa)
+                self.assertEqual(input_tag, "original")
+                self.assertEqual(json.loads(docs[profile])["policy"], signatures.HYBRID)
+                return {profile: dict(valid=verified)}
+
+            signatures.private_key_checks(run, check, "xml", peers)
+            self.assertEqual(signatures.private_key_coverage(checks, peers)[profile], {"expected": 2, "passed": expected})
 
     def test_composite_matrix(self):
         self.assertEqual(len(composite.CORE), 4)
