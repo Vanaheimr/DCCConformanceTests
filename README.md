@@ -418,15 +418,48 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
 Run the binary suite alone with `python conformance.py --suite mcbor --export`
 or `python conformance.py --suite mcbor --extended`.
 
-## Schematron and metrology
+## Schematron for DCC 3.4.0-rc.4
 
-The [domain checks](domain_checks.py) compile the pinned
-[dcclib Schematron source](libs/dcclib/src/dcclib/validation/schema/dcc.sch)
-with SaxonC. Six XSD-valid documents exercise global and local methods,
-influence conditions, software warnings and release strings. The rules
-still expect schema version 3.3.0. Their version warning is excluded from
-the selected assertions. All input certificates remain 3.4.0-rc.4. These
-checks do not establish full 3.4.0 Schematron conformance.
+CI and Nightly validate the same [250 documents](vectors/schematron.py)
+against the pinned DCC and D-SI schemas, then evaluate two Schematron
+profiles with SaxonC. The [inventory](schematron/INVENTORY.md) maps every
+upstream assertion and report to the corresponding local rule.
+
+| Profile | Checks | IDs producing findings on these inputs |
+| --- | ---: | ---: |
+| [Unmodified PTB dcclib](libs/dcclib/src/dcclib/validation/schema/dcc.sch) | 59 | 54 |
+| [Vanaheimr DCC 3.4.0-rc.4](schematron/dcc-3.4.0-rc.4.sch) | 63 | 62 |
+
+The local profile is an independent project specification. It covers shared,
+local and nested measurement context, references, translations, country and
+language codes, dates, releases, units, uncertainty lists and token spacing.
+Five upstream checks select elements absent from the rc.4 vocabulary. A
+separate unit test exercises the local version guard with a missing attribute
+because the XSD already rejects that input.
+
+The [runner](schematron_suite.py) checks the exact IDs, severities and number
+of occurrences for each document and profile, including informational reports
+and the upstream warning about expecting 3.3.0. A negative case passes when
+it produces precisely the specified findings. For example, `ref-mixed` uses
+`refId="meter unknown"`. The PTB rule accepts one resolved ID. The local rule
+reports `REF-UNKNOWN` on the attribute.
+
+```sh
+python conformance.py --suite schematron --strict --export
+python conformance.py --suite schematron --case ref-mixed --strict --export
+```
+
+Each export replaces `results/schematron/` with the selected XML inputs.
+In `results/report.json`, `schematron.cases` contains expected findings and
+actual SVRL diagnostics with locations and messages. The `counts` and
+`ruleCounts` fields show occurrences and profile sizes. The comparison
+`differencesBeyondVersion` lists documents with differing ID or severity
+counts after excluding the version check from this statistic alone.
+With the reviewed PTB revision, 95 documents differ. Under the local
+profile, 121 have only informational findings, 13 have warnings without
+errors and 116 have at least one expected error.
+
+## Metrology
 
 Both implementations convert scalar readings to volts, amperes and watts
 and must reject incompatible dimensions. Decimal expectations cover SI
@@ -505,7 +538,7 @@ python conformance.py --suite signatures --extended --require-pq --export
 node runners/node_modules/playwright/cli.js install chromium firefox webkit
 node runners/browser.mjs
 python conformance.py --suite composite --extended --require-pq --export
-python conformance.py --suite schematron
+python conformance.py --suite schematron --strict --export
 python conformance.py --suite metrology
 python conformance.py --suite mcbor --export
 python conformance.py --extended --strict

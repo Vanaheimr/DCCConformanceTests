@@ -1,64 +1,12 @@
-"""Focused PTB rule checks and exact numeric reference cases."""
+"""Exact numeric reference cases for physical units and calibration."""
 import json
-from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
 
 from lxml import etree as ET
 
-from vectors import DCC, SI, READINGS
+from vectors import SI, READINGS
 from vectors.calibration import vectors
-
-
-def schematron(check, xsd):
-    from dcclib.validation import SchematronValidator
-
-    # Compile the pinned source. Its pre-generated .svrl uses different rule text.
-    schema = Path("libs/dcclib/src/dcclib/validation/schema/dcc.sch")
-    validator = SchematronValidator.from_file(str(schema))
-    base = ET.parse("vectors/certificate.xml").getroot()
-    base.find(".//" + DCC + "release").text = "v1.0"
-    base.find(".//" + DCC + "quantity").set("refId", "meter")
-    for mode, expected in [
-        ("global", []), ("local", []), ("missing-method", ["usedMethods"]),
-        ("missing-condition", ["influenceConditions"]), ("bad-release", ["release"]),
-        ("both-missing", ["usedMethods", "influenceConditions"]),
-    ]:
-        doc = deepcopy(base)
-        group = doc.find(".//" + DCC + "measurementResult")
-        quantity = doc.find(".//" + DCC + "quantity")
-        if mode == "bad-release":
-            doc.find(".//" + DCC + "release").text = "1.0"
-        for field, omitted, label in [("usedMethod", "missing-method", "DC comparison"),
-                                      ("influenceCondition", "missing-condition", "Room temperature")]:
-            if mode in (omitted, "both-missing"):
-                continue
-            container = ET.Element(DCC + field + "s")
-            item = ET.SubElement(container, DCC + field)
-            ET.SubElement(ET.SubElement(item, DCC + "name"), DCC + "content").text = label
-            if mode == "local":
-                quantity.append(container)
-            else:
-                group.find(DCC + "results").addprevious(container)
-
-        verdict = xsd.validate_tree(doc)
-        check(f"schematron/{mode}/xsd", verdict.is_valid, verdict.errors)
-        findings = validator.validate_tree(doc).findings
-        errors = []
-        for finding in findings:
-            if finding.role != "error":
-                continue
-            if finding.test.startswith("count(dcc:usedMethods)"):
-                errors.append("usedMethods")
-            elif finding.test.startswith("count(dcc:influenceConditions)"):
-                errors.append("influenceConditions")
-            elif "release" in finding.location:
-                errors.append("release")
-            else:
-                errors.append(finding.test)
-        check(f"schematron/{mode}/errors", sorted(errors) == sorted(expected), errors)
-        software = [f for f in findings if f.test.startswith("count(dcc:usedSoftware)")]
-        check(f"schematron/{mode}/software", [f.role for f in software] == ["warning"], software)
 
 
 def metrology(run, check, docs):

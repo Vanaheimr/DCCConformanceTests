@@ -150,6 +150,13 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
               print(f"\nCalibration vectors per library — {report['calibrationCases']}", file=out)
+              semantic = report["schematron"]
+              if semantic:
+                  print(f"\nSchematron — {len(semantic['cases'])} documents, "
+                        f"{len(semantic['differencesBeyondVersion'])} with differences beyond the version check", file=out)
+                  for profile, total in semantic["ruleCounts"].items():
+                      hits = len(semantic["counts"][profile])
+                      print(f"- `{profile}` produced findings for {hits} of {total} rules", file=out)
               for group in report["skipped"]:
                   print(f"::warning::Skipped {group}")
                   print(f"- Skipped {group}", file=out)

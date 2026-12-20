@@ -1,0 +1,77 @@
+"""Audit rule mappings, XML fixtures and actual SVRL independently of the adapters."""
+from collections import Counter
+import unittest
+
+from lxml import etree as ET
+
+from conformance import validator
+from schematron_suite import (ALIASES, EXTRA, PROFILE, PTB, SCH, Profile,
+                              UnknownCase, exercise, rules)
+from vectors.schematron import cases, complete, find, relative, scalar
+
+
+class SchematronTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.xsd = validator()
+        cls.local = Profile(PROFILE)
+        cls.upstream = Profile(PTB, upstream=True)
+
+    def test_inventory_matches_source_in_document_order(self):
+        tree = ET.parse(str(PTB))
+        self.assertEqual(len(tree.findall(".//" + SCH + "pattern")), 14)
+        self.assertEqual(len(tree.findall(".//" + SCH + "rule")), 47)
+        nodes = rules(PTB)
+        self.assertEqual(Counter(node.get("role") for node in nodes),
+                         {"error": 41, "warning": 6, "information": 12})
+        inventory = PROFILE.with_name("INVENTORY.md").read_text("utf8")
+        rows = [[field.strip() for field in line.split("|")[1:5]]
+                for line in inventory.splitlines() if line.startswith("| PTB-")]
+        self.assertEqual(rows, [[f"PTB-{index:02}", str(node.sourceline), node.get("role"), code]
+                                for index, (node, code) in enumerate(zip(nodes, ALIASES, strict=True), 1)])
+        self.assertEqual({node.get("id") for node in rules(PROFILE)}, set(ALIASES) | EXTRA)
+
+    def test_distinct_inputs_and_expected_version_warning(self):
+        rows = list(cases())
+        self.assertEqual(len(rows), 250)
+        self.assertEqual(len({row.key for row in rows}), len(rows))
+        self.assertEqual(len({ET.tostring(row.document) for row in rows}), len(rows))
+        for row in rows:
+            with self.subTest(case=row.key):
+                self.assertEqual(row.document.get("schemaVersion"), "3.4.0-rc.4")
+                self.assertEqual(row.upstream.count("VERSION"), 1)
+                self.assertNotIn("VERSION", row.local)
+                self.assertTrue(self.xsd.validate_tree(row.document).is_valid)
+
+    def test_missing_version_outside_valid_matrix(self):
+        doc = complete()
+        del doc.attrib["schemaVersion"]
+        self.assertFalse(self.xsd.validate_tree(doc).is_valid)
+        findings = self.local.evaluate(ET.tostring(doc, encoding="unicode"))
+        self.assertEqual([(f["id"], f["role"]) for f in findings if f["role"] != "information"],
+                         [("VERSION", "error")])
+
+    def test_reference_location_with_alternate_prefixes(self):
+        for prefix in ("certificate", None):
+            doc = complete()
+            find(doc, "quantity").set("refId", "meter unknown")
+            root = ET.Element(doc.tag, doc.attrib, nsmap={prefix: doc.nsmap["dcc"], "units": doc.nsmap["si"]})
+            root.extend(list(doc))
+            xml = ET.tostring(root, encoding="unicode")
+            self.assertTrue(self.xsd.validate_tree(root).is_valid)
+            self.assertNotIn("REF-UNKNOWN", [f["id"] for f in self.upstream.evaluate(xml)])
+            errors = [f for f in self.local.evaluate(xml) if f["role"] == "error"]
+            self.assertEqual([f["id"] for f in errors], ["REF-UNKNOWN"])
+            self.assertTrue(errors[0]["location"].endswith("quantity[1]/@Q{}refId"))
+
+    def test_sign_survives_exponents_and_signed_zero(self):
+        for value, negative in (("-0.00E5", False), ("-1e-500", True), ("1e-1", False), ("NaN", False)):
+            with self.subTest(value=value):
+                doc = relative(scalar(), value)
+                self.assertTrue(self.xsd.validate_tree(doc).is_valid)
+                findings = self.local.evaluate(ET.tostring(doc, encoding="unicode"))
+                self.assertEqual("REL-SIGN" in {f["id"] for f in findings}, negative)
+
+    def test_unknown_replay_id_is_rejected(self):
+        with self.assertRaises(UnknownCase):
+            exercise(self.fail, self.xsd, case_id="does-not-exist")

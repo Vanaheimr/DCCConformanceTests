@@ -16,6 +16,7 @@ from lxml import etree as ET
 
 import domain_checks
 import mcbor_suite
+import schematron_suite
 import signatures
 from vectors import DCC, SI, READINGS, baseline, shared, mutations, lexical
 
@@ -275,22 +276,22 @@ def binary(docs, check):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
-    parser.add_argument("--case", help="Replay one ID, including extended cases")
+    parser.add_argument("--case", help="Replay one XML or --suite schematron case ID")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
     parser.add_argument("--suite", choices=["all", "xml", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
     parser.add_argument("--raw-ptb", action="store_true", help="Disable the Base64 guard and dcc-js namespace retry")
-    parser.add_argument("--export", action="store_true", help="Write selected XML inputs to results/inputs")
+    parser.add_argument("--export", action="store_true", help="Write selected inputs under results/")
     args = parser.parse_args()
     if args.case and args.profile:
         parser.error("--case and --profile cannot be combined")
-    if args.case and args.suite not in ("all", "xml"):
-        parser.error("--case selects an XML vector")
+    if args.case and args.suite not in ("all", "xml", "schematron"):
+        parser.error("--case selects an XML or Schematron vector")
     if args.profile and args.suite not in ("all", "signatures", "composite", "mcbor"):
         parser.error("--profile selects a signature, composite or mcbor profile")
-    if args.case:
+    if args.case and args.suite == "all":
         args.suite = "xml"
     if args.profile:
         if args.suite == "all":
@@ -350,7 +351,7 @@ def main():
         if args.export:
             (results / "inputs").mkdir(exist_ok=True)
             (results / "inputs" / f"{key}.xml").write_text(docs[key], encoding="utf8")
-    if args.case and not cases:
+    if args.case and args.suite == "xml" and not cases:
         parser.error(f"Unknown vector {args.case!r}")
 
     positives = {k: xml for k, xml in docs.items() if cases[k][1] and not k.startswith("lexical-")}
@@ -442,8 +443,12 @@ def main():
         for profile, paths in signature_paths.items():
             if paths["passed"] != paths["expected"]:
                 check(f"signatures/coverage/{profile}", False, paths)
+    schematron = {}
     if args.suite in ("all", "schematron"):
-        domain_checks.schematron(check, xsd)
+        try:
+            schematron = schematron_suite.exercise(check, xsd, args.export, args.case)
+        except schematron_suite.UnknownCase as exc:
+            parser.error(str(exc))
     calibration_cases = 0
     if args.suite in ("all", "metrology"):
         domain_checks.metrology(run, check, positives)
@@ -492,17 +497,22 @@ def main():
     known = sum(c["status"] == "known" for c in checks)
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
-    summary = (f"DCC {VERSION} | {args.suite} | {len(cases)} XML vectors | {len(mutations_valid)} mutations "
-               f"({sum(mutations_valid.values())} valid) | {len(checks)} checks | "
-               f"{known} known deviations | {ptb_summary} | "
-               f"{len(skipped)} skipped groups | {failed} unexpected failures")
+    semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
+    if args.suite == "schematron":
+        summary = (f"DCC {VERSION} | {semantic}documents with profile differences beyond version "
+                   f"{len(schematron['differencesBeyondVersion'])} | {len(checks)} checks | {failed} unexpected failures")
+    else:
+        summary = (f"DCC {VERSION} | {args.suite} | {semantic}{len(cases)} XML vectors | {len(mutations_valid)} mutations "
+                   f"({sum(mutations_valid.values())} valid) | {len(checks)} checks | "
+                   f"{known} known deviations | {ptb_summary} | "
+                   f"{len(skipped)} skipped groups | {failed} unexpected failures")
     print(summary)
     revisions = {p.name: subprocess.check_output(["git", "-C", str(p), "rev-parse", "HEAD"],
                                                 text=True).strip()
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  calibrationCases=calibration_cases,
+                  calibrationCases=calibration_cases, schematron=schematron,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,
