@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { calibration } from './calibration.mts';
 import {
     DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal, formatDSIProbability,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
@@ -160,6 +161,7 @@ function projectModel(certificate) {
 
 /** @param {string} input */
 function processInput(input) {
+    if (process.argv.includes('--curve')) return calibration(input);
     if (process.argv.includes('--mcbor-dcc-encode')) {
         const cert = DigitalCalibrationCertificate.parse(input);
         return { hex: Buffer.from(cert.toMcborBytes()).toString('hex') };

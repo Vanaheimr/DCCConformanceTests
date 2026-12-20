@@ -9,7 +9,7 @@ import { chromium, firefox, webkit } from 'playwright';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, calibration: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -30,11 +30,18 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ calibrationCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 // Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
+/** @type {Record<string, {input: string, expected: unknown}>} */
+const calibrationCases = report.calibrationCases ? JSON.parse(read('results/calibration.json')) : {};
+if (report.calibrationCases) {
+    assert.equal(Object.keys(calibrationCases).filter(k => k.startsWith('calibration/DCC.TS/')).length,
+        report.calibrationCases, 'Incomplete calibration export');
+    assert.ok(Object.keys(calibrationCases).some(k => k.startsWith('calibration/DCC.NET->DCC.TS/')));
+}
 const bundle = await build({
     entryPoints: ['runners/dcc-browser.mjs'], bundle: true, format: 'iife',
     globalName: 'suite', platform: 'browser', write: false, target: 'es2022',
@@ -212,6 +219,21 @@ async function exercise(engine) {
         xmlPassed += netValidatedXml.length;
 
         // 3. Metrology unit conversions and Metrological CBOR Tag 44252
+        // Replay the independently checked Node cases, including D-SI and Tag 44252 data from .NET.
+        let calibrationPassed = 0;
+        for (const [name, row] of Object.entries(calibrationCases)) {
+            try {
+                const actual = await page.evaluate(
+                    /** @param {string} input */
+                    input => /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.calibration(input),
+                    row.input,
+                );
+                assert.deepEqual(actual, row.expected);
+                calibrationPassed++;
+            } catch (error) {
+                errors.push(`${name} failed: ${String(error)}`);
+            }
+        }
         let unitsPassed = 0;
         let mcborPassed = 0;
         for (const [key, [value, unit]] of Object.entries(readings)) {
@@ -437,6 +459,7 @@ async function exercise(engine) {
             dotnet: [...verifiedNet, ...verifiedPortable],
             xml: xmlPassed,
             units: unitsPassed,
+            calibration: calibrationPassed,
             mcbor: mcborPassed,
             mcborDcc: mcborDccPassed,
             errors,
@@ -463,6 +486,7 @@ for (const engine of [chromium, firefox, webkit]) {
             dotnet: [],
             xml: 0,
             units: 0,
+            calibration: 0,
             mcbor: 0,
             mcborDcc: 0,
             errors: [String(error)],

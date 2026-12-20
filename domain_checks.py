@@ -1,11 +1,13 @@
 """Focused PTB rule checks and exact numeric reference cases."""
+import json
 from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
 
 from lxml import etree as ET
 
-from vectors import DCC, READINGS
+from vectors import DCC, SI, READINGS
+from vectors.calibration import vectors
 
 
 def schematron(check, xsd):
@@ -82,26 +84,71 @@ def metrology(run, check, docs):
                 check(f"units/{reader}/{key}/{field}", field in result and valid, result)
 
 
-def calibration(run, check):
-    # Reference / indicated / expanded uncertainty in volts:
-    # (100, 100.10, .02), (300, 300.30, .06), (500, 500.10, .08).
-    rows = {
-        "low": ("100.10 V", ("100", "-0.10", ".02")),
-        "midpoint": ("200.20 V", ("200", "-0.20", ".04")),
-        "knot": ("300.30 V", ("300", "-0.30", ".06")),
-        "scaled": ("0.40020 kV", (".4", "-.00020", ".00007")),
-        "high": ("500.10 V", ("500", "-0.10", ".08")),
-        "quadrature": ("(200.20 ±0.03) V, k=2, p=0.95, dist=normal", ("200", "-0.20", ".05")),
-        "below": ("100.09 V", "System.ArgumentOutOfRangeException"),
-        "above": ("500.11 V", "System.ArgumentOutOfRangeException"),
-        "wrong-dimension": ("200 A", "System.ArgumentException"),
-    }
-    inputs = {k: v[0] for k, v in rows.items()}
-    for key, result in run("DCC.NET", inputs, "--curve").items():
-        expected = rows[key][1]
-        if isinstance(expected, str):
-            valid = result.get("error", "").startswith(expected + ":")
-        else:
-            fields = ("corrected", "correction", "uncertainty")
-            valid = all(f in result and Decimal(result[f]) == Decimal(v) for f, v in zip(fields, expected))
-        check(f"calibration/DCC.NET/{key}", valid, result)
+def matches(actual, expected, tolerance=Decimal(0)):
+    if isinstance(expected, dict):
+        return (isinstance(actual, dict) and actual.keys() == expected.keys() and
+                all(matches(actual[key], value, tolerance) for key, value in expected.items()))
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, str) and expected not in ("unit", "points", "range", "limit"):
+        try:
+            number = Decimal(actual)
+            return number.is_finite() and abs(number - Decimal(expected)) <= tolerance
+        except ArithmeticError:
+            return False
+    return actual == expected
+
+
+def calibration(run, check, xsd, extended, export):
+    cases = {}
+    for key, request, expected, exchange in vectors(extended):
+        if key in cases:
+            raise ValueError(f"Duplicate calibration vector {key}")
+        cases[key] = (request, expected, exchange)
+    browser = {}
+    peers = ("DCC.NET", "DCC.TS")
+
+    def verify(path, key, result, request, importing=False):
+        expected = cases[key][1]
+        # All terminating cases, including 1e-28 A, must match exactly.
+        tolerance = Decimal("1e-26") if key in ("irrational", "non-terminating") else Decimal(0)
+        observed = {k: v for k, v in result.items() if k not in ("transfer", "received")}
+        check(path, matches(observed, expected, tolerance), (expected, observed))
+        if importing:
+            check(path + "/corrected-cbor", matches(result.get("received"), expected["corrected"]), result.get("received"))
+        if export and path.startswith(("calibration/DCC.TS/", "calibration/DCC.NET->DCC.TS/")):
+            browser[path] = dict(input=request, expected=result)
+
+    for writer, reader in (peers, peers[::-1]):
+        requests = {k: json.dumps(row[0]) for k, row in cases.items()}
+        for key, result in run(writer, requests, "--curve").items():
+            verify(f"calibration/{writer}/{key}", key, result, requests[key])
+
+        outgoing = {f"{fmt}/{k}": json.dumps(dict(request, format=fmt))
+                    for k, (request, _, exchange) in cases.items() if exchange
+                    for fmt in ("compact", "structured")}
+        incoming = {}
+        for name, result in run(writer, outgoing, "--curve").items():
+            fmt, key = name.split("/")
+            path = f"calibration/{writer}/export/{name}"
+            wire = result.get("transfer")
+            if not wire:
+                check(path, False, result)
+                continue
+            tag = SI + ("realListXMLList" if fmt == "compact" else "realList")
+            for field in ("referenceXml", "indicatedXml"):
+                table = ET.fromstring(wire[field].encode())
+                verdict = xsd.validate_tree(table)
+                check(f"{path}/{field}", table.tag == tag and verdict.is_valid, verdict.errors or table.tag)
+            for field in ("liveHex", "correctedHex"):
+                check(f"{path}/{field}", wire[field].lower().startswith("d9acdc"), wire[field])
+            # Do not pass the source vectors, live text or expected values to the receiving library.
+            options = {k: v for k, v in cases[key][0].items() if k not in ("reference", "indicated", "live")}
+            incoming[name] = json.dumps(dict(options, transfer=wire))
+
+        for name, result in run(reader, incoming, "--curve").items():
+            key = name.split("/")[1]
+            verify(f"calibration/{writer}->{reader}/{name}", key, result, incoming[name], True)
+    if export:
+        Path("results/calibration.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
+    return len(cases)

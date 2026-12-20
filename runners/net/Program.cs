@@ -84,16 +84,7 @@ foreach (var (name, input) in inputs)
         }
         if (args.Contains("--curve"))
         {
-            var curve = DCCCalibrationCurve.FromMetrologicalVectors(
-                [MetrologicalValue.Parse("(100.00 ±0.02) V, k=2, p=0.95, dist=normal"),
-                 MetrologicalValue.Parse("(300.00 ±0.06) V, k=2, p=0.95, dist=normal"),
-                 MetrologicalValue.Parse("(500.00 ±0.08) V, k=2, p=0.95, dist=normal")],
-                [MetrologicalValue.Parse("100.10 V"), MetrologicalValue.Parse("300.30 V"),
-                 MetrologicalValue.Parse("500.10 V")]);
-            var evaluation = curve.Evaluate(MetrologicalValue.Parse(input));
-            results[name] = new { corrected = evaluation.CorrectedValue.Value.ToString(),
-                                  correction = evaluation.AppliedCorrection.ToString(),
-                                  uncertainty = evaluation.CombinedExpandedUncertainty.ToString() };
+            results[name] = CalibrationTests.Run(input);
             continue;
         }
 

@@ -149,6 +149,7 @@ jobs:
           report = json.load(open("results/report.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
+              print(f"\nCalibration vectors per library — {report['calibrationCases']}", file=out)
               for group in report["skipped"]:
                   print(f"::warning::Skipped {group}")
                   print(f"- Skipped {group}", file=out)
@@ -181,11 +182,11 @@ jobs:
                       print(f"| {profile} | | {cose['passed']} / {cose['expected']} | {cn_count} | | |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
-                  print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | CBOR | mCBOR-DCC | Errors |", file=out)
-                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Units | Calibration | CBOR | mCBOR-DCC | Errors |", file=out)
+                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
                   for engine, row in json.loads(browser.read_text()).items():
                       errs = len(row.get("errors", []))
-                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashMlXmlVerified'])} / {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('mcbor', 0)} | {row.get('mcborDcc', 0)} | {errs} |", file=out)
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashMlXmlVerified'])} / {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('units', 0)} | {row.get('calibration', 0)} | {row.get('mcbor', 0)} | {row.get('mcborDcc', 0)} | {errs} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

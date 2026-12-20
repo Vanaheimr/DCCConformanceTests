@@ -418,10 +418,38 @@ checks do not establish full 3.4.0 Schematron conformance.
 
 Both implementations convert scalar readings to volts, amperes and watts
 and must reject incompatible dimensions. Decimal expectations cover SI
-prefixes and precision boundaries. DCC.NET additionally evaluates a three-point
-calibration curve at endpoints, a knot and midpoints. Checks include
-correction sign, kV scaling, uncertainty in quadrature, range limits and
-unit mismatches. The pinned DCC.TS has no corresponding curve API.
+prefixes and precision boundaries.
+
+### Calibration curves and permissible errors
+
+The [calibration vectors](vectors/calibration.py) run against the public
+`DCCCalibrationCurve` APIs in DCC.NET and DCC.TS. CI runs 54 cases per
+library and Nightly runs 138, including a sweep through six segments of a
+shuffled table. The reference values come from explicit examples and a
+closed-form expression for the chords of a parabola. The suite compares
+decimal strings numerically, including 10⁻²⁸ A and integers above 2⁵³.
+Only the repeating third and irrational square root cases allow an absolute
+difference of 10⁻²⁶ in the reported unit.
+
+Tests cover correction and error signs, prefixes, independent uncertainties
+at both calibration inputs and the live reading, mixed coverage factors,
+extrapolation with explicit permission, invalid tables and unit mismatches.
+Both APIs also compare errors with a relative limit, an optional absolute
+floor and an optional guard band. These tests check the selected mathematical
+model and decision rule. They assume independent uncertainty contributions.
+
+For 26 cases each writer exports two D-SI tables in both `si:realList` and
+`si:realListXMLList` form, plus the live and corrected mCBOR Tag 44252 readings.
+The suite validates each table against the imported D-SI schema. The other
+library reconstructs the curve from XML and evaluates the binary input,
+then checks the separately decoded corrected reading. This gives 104 transfers
+across both directions. Browser runs replay the checked Node results and
+the .NET exports in Chromium, Firefox and WebKit.
+
+```sh
+python conformance.py --suite metrology --strict
+python conformance.py --suite metrology --extended --strict --export
+```
 
 ## Mutation tests
 

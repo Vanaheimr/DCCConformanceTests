@@ -442,9 +442,10 @@ def main():
                 check(f"signatures/coverage/{profile}", False, paths)
     if args.suite in ("all", "schematron"):
         domain_checks.schematron(check, xsd)
+    calibration_cases = 0
     if args.suite in ("all", "metrology"):
         domain_checks.metrology(run, check, positives)
-        domain_checks.calibration(run, check)
+        calibration_cases = domain_checks.calibration(run, check, xsd, extended, args.export)
     mcbor_paths = {}
     cose_net_paths = {}
     if args.suite in ("all", "mcbor"):
@@ -483,6 +484,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
+                  calibrationCases=calibration_cases,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, privateKeyPaths=private_paths,
