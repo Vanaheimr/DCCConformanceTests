@@ -420,7 +420,7 @@ or `python conformance.py --suite mcbor --extended`.
 
 ## Schematron for DCC 3.4.0-rc.4
 
-CI and Nightly validate the same [250 documents](vectors/schematron.py)
+CI and Nightly validate the same [516 documents](vectors/schematron.py)
 against the pinned DCC and D-SI schemas, then evaluate two Schematron
 profiles with SaxonC. The [inventory](schematron/INVENTORY.md) maps every
 upstream assertion and report to the corresponding local rule.
@@ -428,7 +428,7 @@ upstream assertion and report to the corresponding local rule.
 | Profile | Checks | IDs producing findings on these inputs |
 | --- | ---: | ---: |
 | [Unmodified PTB dcclib](libs/dcclib/src/dcclib/validation/schema/dcc.sch) | 59 | 54 |
-| [Vanaheimr DCC 3.4.0-rc.4](schematron/dcc-3.4.0-rc.4.sch) | 63 | 62 |
+| [Vanaheimr DCC 3.4.0-rc.4](schematron/dcc-3.4.0-rc.4.sch) | 96 | 95 |
 
 The local profile is an independent project specification. It covers shared,
 local and nested measurement context, references, translations, country and
@@ -444,6 +444,23 @@ it produces precisely the specified findings. For example, `ref-mixed` uses
 `refId="meter unknown"`. The PTB rule accepts one resolved ID. The local rule
 reports `REF-UNKNOWN` on the attribute.
 
+### Metrological rules
+
+The [266 metrology cases](vectors/schematron_metrology.py) exercise 33
+[additional project rules](schematron/INVENTORY.md#metrological-rules).
+They cover interval endpoints and coverage, uncertainty contributions,
+correlations, real and complex series, covariance matrices and alternative
+representations of a quantity. The validators compare finite decimal values
+exactly, including scientific notation. They skip numerical comparisons
+with unknown values such as `NaN`.
+
+For example, `hybrid-si` combines 800 V with 8,000 mV. The latter is 8 V.
+`HYBRID-VALUE` warns about the discrepancy because rounding can also cause
+unequal values. The vectors include exact matches for all 24 SI prefixes.
+Covariance checks include the pairwise bound `cᵢⱼ² ≤ cᵢᵢ cⱼⱼ` for like
+units. A full positive semidefiniteness test and general unit conversion
+are outside this profile.
+
 ### Native validation and exchange
 
 [DCC.NET](libs/DCC.NET/DCC/Schemas/DCCSchematron.cs) and
@@ -456,9 +473,11 @@ order is immaterial. XSD validity and the semantic verdict stay separate.
 
 | Input | .NET and Node | Chromium, Firefox and WebKit, each |
 | --- | ---: | ---: |
-| 250 XML documents | 1,000 | 750 |
-| 57 of those documents as typed certificate models | 228 | 171 |
-| **Total verdict comparisons** | **1,228** | **921** |
+| 516 XML documents | 2,064 | 1,548 |
+| 75 typed certificate exchanges | 300 | 225 |
+| 7 invalid interval models in .NET | 7 | — |
+| TypeScript parser rejection on both original and .NET output | 14 | 14 |
+| **Total checks** | **2,385** | **1,787** |
 
 Both libraries validate each original and each other's serialized XML.
 For raw XML, canonical comparison also checks that the exchange preserves
@@ -469,12 +488,18 @@ SaxonC rechecks their serialized models because a model can normalize XML.
 Each browser validates the originals and the .NET exports, then sends its
 own serialization back to .NET.
 
+Seven additional typed inputs have reversed bounds or exclude an equal
+endpoint. DCC.NET can represent them and reports the error via Schematron.
+DCC.TS rejects them with `ERR_DSI_QUANTITY_INVALID` before serialization.
+The suite checks these rejections separately. Both directions of the raw
+XML exchange still run for all seven.
+
 After building the adapters and installing the Playwright engines, run
 
 ```sh
 python conformance.py --suite schematron --strict --export
 node runners/browser.mjs --schematron
-python conformance.py --suite schematron --case ref-mixed --strict --export
+python conformance.py --suite schematron --case met-cov-1-bound --strict --export
 node runners/browser.mjs --schematron
 ```
 
@@ -486,9 +511,10 @@ reports passed and expected comparisons by exchange path. The `counts` and
 `ruleCounts` fields show occurrences and profile sizes. The comparison
 `differencesBeyondVersion` lists documents with differing ID or severity
 counts after excluding the version check from this statistic alone.
-With the reviewed PTB revision, 95 documents differ. Under the local
-profile, 121 have only informational findings, 13 have warnings without
-errors and 116 have at least one expected error.
+With the reviewed PTB revision, 253 documents differ. Under the local
+profile, 229 have only informational findings, 66 have warnings without
+errors and 221 have at least one expected error. The `metrology` field
+tracks case and rule coverage and expected interval rejections.
 
 ## Metrology
 

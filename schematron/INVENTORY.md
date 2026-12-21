@@ -78,10 +78,68 @@ Four additional local errors cover nonnegative relative uncertainty magnitudes
 (`REL-SIGN`), relative parameter counts (`REL-PARAMETERS`), univariate
 parameter counts (`MU-PARAMETERS`) and relative vector spacing (`SPACE-RELATIVE`).
 
+## Metrological rules
+
+The following 33 checks are local policies for the structures in the
+[D-SI 2.3.0 schema](../libs/DCC.NET/DCC/Schemas/v3.4.0/SI_Format.xsd) and
+[DCC 3.4.0-rc.4 schema](../libs/xsd-dcc/dcc.xsd). The
+[metrology vectors](../vectors/schematron_metrology.py) specify the expected
+diagnostics for both profiles independently. Each rule fires at most once
+per matching context node, even if several list entries fail it.
+
+| Rule | Role | Condition checked |
+| --- | --- | --- |
+| RANGE-COUNT | error | There is a nonempty pair of equally long endpoint lists. |
+| RANGE-ORDER | error | The lower endpoint cannot exceed the upper endpoint. |
+| RANGE-EMPTY | error | Equal endpoints require both ends to be included. |
+| RANGE-UNITS | error | A compact interval list has one unit or one per interval. |
+| MU-ORDER | error | Current and legacy coverage intervals have ordered endpoints. |
+| MU-OUTSIDE | warning | An estimate falls outside its ordered coverage interval. |
+| REL-COVERAGE | warning | A relative uncertainty supplies only part of the factor, probability and distribution triplet. |
+| LIST-UNIT | error | Each real or complex list member obtains its unit exactly once, locally or from the list. |
+| LIST-PHASE | error | The same rule applies to the phase unit of a polar member. |
+| SERIES-METADATA | error | Labels, significant digits, timestamps and unit or quantity PIDs are shared or aligned with the series. |
+| SERIES-IDS | error | Supplied series IDs are distinct and cover every reading. |
+| COMPLEX-COUNT | error | Real and imaginary or magnitude and phase lists have equal nonzero lengths. |
+| COMPLEX-UNITS | error | Supplied complex unit and phase unit lists have one entry or one per reading. |
+| COMPLEX-IDS | error | A single complex quantity with coordinate IDs has two distinct IDs. |
+| POLAR-SIGN | error | Magnitudes are nonnegative. |
+| DEP-COUNT | error | Each input ID has a corresponding signed uncertainty contribution. |
+| DEP-DUPLICATE | error | Each input occurs once per dependency record. |
+| DEP-SELF | error | A real quantity cannot list its own ID as an input. |
+| DEP-EXTERNAL | warning | An input ID has no D-SI declaration in this document. |
+| CORR-COUNT | error | Each target ID has a corresponding coefficient. |
+| CORR-DUPLICATE | error | Targets are distinct within one correlation record. |
+| CORR-EXTERNAL | warning | A target ID has no D-SI declaration in this document. |
+| COV-SQUARE | error | Each column has as many values as the matrix has columns, including chunked lists. |
+| COV-DIMENSION | error | The column count matches two coordinates for a complex quantity or the length of a real series. |
+| COV-DIAGONAL | error | Diagonal variances are nonnegative. |
+| COV-SYMMETRY | error | Mirrored cells with equal unit strings agree. |
+| COV-BOUND | error | For equal unit strings and nonnegative variances, each squared covariance is at most the product of its two variances. |
+| REGION-PARAMETERS | error | Each compact multivariate region parameter describes one region. |
+| HYBRID-SI | error | At least one real or constant alternative uses backslash-prefixed unit notation. |
+| HYBRID-UNITS | error | Scalar alternatives use distinct unit strings. |
+| HYBRID-DIMENSION | error | Recognized simple scalar units agree after removing SI prefixes. |
+| HYBRID-VALUE | warning | Finite scalar alternatives disagree after exact SI scaling. Rounding can explain small differences. |
+| HYBRID-COUNT | error | Alternative real series have equal lengths. |
+
+These comparisons use exact decimal coefficients and exponents. Unknown
+values such as `NaN` do not establish numerical contradictions. Single coverage
+bounds can be shared across a series. A length mismatch suppresses comparisons
+that would require guessing which values belong together. Matrix value checks
+require a square shape. Pairwise bounds alone cannot establish positive
+semidefiniteness in higher dimensions.
+
+The hybrid comparison recognizes all 24 SI prefixes on `volt`, `ampere`,
+`watt`, `ohm`, `metre`, `second`, `hertz`, `gram`, `kelvin`, `pascal`,
+`joule` and `newton`. Other units and compound expressions are excluded from
+dimension and value comparisons. External dependency and correlation targets
+are advisory because a certificate may refer to other documents.
+
 ## Coverage boundaries
 
 The [runner](../schematron_suite.py) requires findings for all 54 reachable
-upstream IDs and 62 local IDs on the complete [vector set](../vectors/schematron.py).
+upstream IDs and 95 local IDs on the complete [vector set](../vectors/schematron.py).
 These totals count distinct failed assertions and successful reports.
 
 - PTB-32, PTB-33 and PTB-35 require a nested

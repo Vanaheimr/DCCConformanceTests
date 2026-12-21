@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { calibration } from './calibration.mts';
 import {
-    DCCSchema, DCCSchematron, DigitalCalibrationCertificate, formatDSIDecimal, formatDSIProbability,
+    DCCSchema, DCCSchematron, DigitalCalibrationCertificate, DSIError, formatDSIDecimal, formatDSIProbability,
     parseXml, serializeXml,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
     tryToVolts, tryToAmperes, tryToWatts,
@@ -231,7 +231,10 @@ for (const [name, input] of Object.entries(/** @type {Record<string, string>} */
     try {
         outputs[name] = processInput(input);
     } catch (error) {
-        outputs[name] = { error: String(error instanceof Error ? error.stack ?? error : error) };
+        outputs[name] = {
+            error: String(error instanceof Error ? error.stack ?? error : error),
+            ...(error instanceof DSIError ? { code: error.code } : {}),
+        };
     }
 }
 process.stdout.write(JSON.stringify(outputs));

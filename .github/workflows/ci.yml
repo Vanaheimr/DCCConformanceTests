@@ -157,8 +157,12 @@ jobs:
                   for profile, total in semantic["ruleCounts"].items():
                       hits = len(semantic["counts"][profile])
                       print(f"- `{profile}` produced findings for {hits} of {total} rules", file=out)
+                  metrology = semantic["metrology"]
+                  print(f"- Metrology — {metrology['cases']} documents, "
+                        f"{metrology['observed']} of {metrology['rules']} rules exercised, "
+                        f"{metrology['rejectedIntervals']} expected TypeScript interval rejections", file=out)
                   for path, totals in semantic["interop"].items():
-                      print(f"- `{path}` matched SaxonC on {totals['passed']} / {totals['expected']} documents", file=out)
+                      print(f"- `{path}` passed {totals['passed']} / {totals['expected']} checks", file=out)
               for group in report["skipped"]:
                   print(f"::warning::Skipped {group}")
                   print(f"- Skipped {group}", file=out)

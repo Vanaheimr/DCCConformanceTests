@@ -172,8 +172,8 @@ async function exercise(engine) {
         if (semanticCases) {
             schematron = await checkSchematron(page, dll, semanticCases, errors);
             schematron += await checkSchematron(page, dll, semanticCases, errors, true);
-            const count = Object.values(semanticCases).reduce((n, c) => n + (c.model ? 2 : 1), 0);
-            console.log(engine.name(), 'Schematron:', schematron, '/', 3 * count);
+            const count = Object.values(semanticCases).reduce((n, c) => n + 3 + (c.model ? (c.tsRejectsInterval ? 2 : 3) : 0), 0);
+            console.log(engine.name(), 'Schematron:', schematron, '/', count);
         }
         if (schematronOnly) return { ...emptyResult(browser.version(), errors), schematron };
 

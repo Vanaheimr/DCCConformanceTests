@@ -28,12 +28,21 @@ SPACE-EXPANDED SPACE-FACTOR SPACE-PROBABILITY SPACE-DISTRIBUTION SPACE-STANDARD 
 SPACE-MAX SPACE-DCC-DATES SPACE-STATUS SPACE-REFTYPE SPACE-REFID
 """.split()
 EXTRA = {"MU-PARAMETERS", "REL-PARAMETERS", "REL-SIGN", "SPACE-RELATIVE"}
+METROLOGY = set("""
+RANGE-COUNT RANGE-ORDER RANGE-EMPTY RANGE-UNITS MU-ORDER MU-OUTSIDE REL-COVERAGE
+LIST-UNIT LIST-PHASE SERIES-METADATA SERIES-IDS COMPLEX-COUNT COMPLEX-UNITS COMPLEX-IDS POLAR-SIGN
+DEP-COUNT DEP-DUPLICATE DEP-SELF DEP-EXTERNAL CORR-COUNT CORR-DUPLICATE CORR-EXTERNAL
+COV-SQUARE COV-DIMENSION COV-DIAGONAL COV-SYMMETRY COV-BOUND REGION-PARAMETERS
+HYBRID-SI HYBRID-UNITS HYBRID-DIMENSION HYBRID-VALUE HYBRID-COUNT
+""".split())
+EXTRA |= METROLOGY
 # These PTB selectors do not address rc.4 elements. See schematron/INVENTORY.md.
 PTB_UNREACHABLE = {"REL-BASE", "REL-SCALAR", "REL-RATIO", "SPACE-DCC-DATES", "SPACE-STATUS"}
 INFORMATION = set("""
 METHOD-GLOBAL METHOD-LIST METHOD-LOCAL METHOD-ITEM SOFTWARE-GLOBAL SOFTWARE-LIST SOFTWARE-LOCAL SOFTWARE-ITEM CONDITION-GLOBAL CONDITION-LIST CONDITION-LOCAL CONDITION-ITEM
 """.split())
 WARNINGS = set("SOFTWARE-LIST-MISSING SOFTWARE-MISSING VERSION ID-UNUSED LANG-ABSENT UNIT-REPEATED".split())
+WARNINGS.update({"MU-OUTSIDE", "REL-COVERAGE", "DEP-EXTERNAL", "CORR-EXTERNAL", "HYBRID-VALUE"})
 
 
 def role(code, upstream):
@@ -116,13 +125,24 @@ def interop(run, check, inputs, results, folder, profile, model=False):
                   "The library must embed the exact reviewed .sch source")
         original = run(writer, inputs, "--schematron", "--model" if model else "--exchange")
         exchanged = {key: row["xml"] for key, row in original.items() if row.get("xml")}
-        replay = run(reader, exchanged, "--schematron", *(["--model"] if model else []))
+        replay = run(reader, exchanged, "--schematron", *(["--model"] if model else [])) if exchanged else {}
         if folder and writer == "DCC.NET":
             (folder / f"dotnet-{mode}.json").write_text(json.dumps(exchanged), encoding="utf8")
         for path, observations in ((writer, original), (f"{writer}->{reader}", replay)):
-            passed = 0
+            passed = expected_count = refused = refusal_count = 0
             for key, xml in inputs.items():
+                rejects = model and results[key]["tsRejectsInterval"]
+                if rejects and path == "DCC.TS->DCC.NET":
+                    continue  # No TS model can be serialized. The XML exchange is still mandatory.
                 verdict = observations.get(key, {})
+                if rejects and path.endswith("DCC.TS"):
+                    refusal_count += 1
+                    ok = (verdict.get("code") == "ERR_DSI_QUANTITY_INVALID"
+                          and "}realInterval" in verdict.get("error", "") and "xml" not in verdict)
+                    check(f"schematron/interval-rejection/{path}/{key}", ok, verdict.get("code"))
+                    refused += ok
+                    continue
+                expected_count += 1
                 expected = results[key]["dcc-3.4.0"]["findings"]
                 ok = matches(expected, verdict)
                 if model:
@@ -136,7 +156,10 @@ def interop(run, check, inputs, results, folder, profile, model=False):
                       dict(expected=expected, actual=verdict.get("error", verdict.get("findings")),
                            isValid=verdict.get("isValid")))
                 passed += ok
-            paths[f"{mode}/{path}"] = dict(passed=passed, expected=len(inputs))
+            if expected_count:
+                paths[f"{mode}/{path}"] = dict(passed=passed, expected=expected_count)
+            if refusal_count:
+                paths[f"interval-rejection/{path}"] = dict(passed=refused, expected=refusal_count)
     return paths
 
 
@@ -163,7 +186,7 @@ def exercise(run, check, xsd, export=False, case_id=None):
             (folder / f"{row.key}.xml").write_text(xml, "utf8")
         verdict = xsd.validate_tree(ET.fromstring(xml.encode()))
         check(f"schematron/{row.key}/xsd", verdict.is_valid, verdict.errors)
-        results[row.key] = dict(xsdValid=verdict.is_valid, model=row.model)
+        results[row.key] = dict(xsdValid=verdict.is_valid, model=row.model, tsRejectsInterval=row.ts_rejects_interval)
         observations = []
         for profile in profiles:
             codes = row.upstream if profile.upstream else row.local
@@ -192,6 +215,9 @@ def exercise(run, check, xsd, export=False, case_id=None):
     paths.update(interop(run, check, models, results, target, profiles[1], model=True))
     print(f"Schematron | {len(counts[profiles[0].name])} PTB and "
           f"{len(counts[profiles[1].name])} local checks produced findings | "
-          f"{sum(p['passed'] for p in paths.values())}/{sum(p['expected'] for p in paths.values())} native verdicts")
+          f"{sum(p['passed'] for p in paths.values())}/{sum(p['expected'] for p in paths.values())} native checks")
     return dict(counts=counts, cases=results, differencesBeyondVersion=differences, interop=paths,
+                metrology=dict(cases=sum(row.key.startswith("met-") for row in selected),
+                               rules=len(METROLOGY), observed=len(METROLOGY.intersection(counts[profiles[1].name])),
+                               rejectedIntervals=sum(row.ts_rejects_interval for row in selected)),
                 ruleCounts={p.name: len(p.lookup) for p in profiles})

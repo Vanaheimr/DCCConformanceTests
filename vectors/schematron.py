@@ -20,6 +20,7 @@ class Case:
     local: tuple[str, ...]
     upstream: tuple[str, ...]
     model: bool = False
+    ts_rejects_interval: bool = False
 
 
 def case(key, doc, expected="", upstream=None, declarations=GLOBAL):
@@ -389,7 +390,7 @@ def units():
                 add(statement, "nonSIDefinition", "Ten ticks per volt")
             if symbol:
                 add(statement, "nonSIUnit", symbol)
-        yield case("hybrid-" + key, doc, expected)
+        yield case("hybrid-" + key, doc, "HYBRID-VALUE" if key == "si" else expected, expected)
 
 
 def spacing():
@@ -445,3 +446,5 @@ def cases():
     yield from uncertainties()
     yield from units()
     yield from spacing()
+    from vectors.schematron_metrology import metrology_cases
+    yield from metrology_cases()

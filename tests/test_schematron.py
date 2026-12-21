@@ -5,9 +5,11 @@ import unittest
 from lxml import etree as ET
 
 from conformance import validator
-from schematron_suite import (ALIASES, EXTRA, PROFILE, PTB, SCH, Profile,
+from schematron_suite import (ALIASES, EXTRA, METROLOGY, PROFILE, PTB, SCH, Profile,
                               UnknownCase, exercise, matches, rules)
+from vectors import SI
 from vectors.schematron import cases, complete, find, relative, scalar
+from vectors.schematron_metrology import covariance, metrology_cases
 
 
 class SchematronTests(unittest.TestCase):
@@ -31,10 +33,43 @@ class SchematronTests(unittest.TestCase):
                                 for index, (node, code) in enumerate(zip(nodes, ALIASES, strict=True), 1)])
         self.assertEqual({node.get("id") for node in rules(PROFILE)}, set(ALIASES) | EXTRA)
 
+    def test_metrology_inventory_and_independent_expectations(self):
+        inventory = PROFILE.with_name("INVENTORY.md").read_text("utf8")
+        documented = [tuple(field.strip() for field in line.split("|")[1:3])
+                      for line in inventory.split("## Metrological rules")[1].split("## Coverage boundaries")[0].splitlines()
+                      if line.startswith("| ") and line.split("|")[2].strip() in {"warning", "error"}]
+        actual = [(node.get("id"), node.get("role")) for node in rules(PROFILE) if node.get("id") in METROLOGY]
+        self.assertCountEqual(documented, actual)
+        self.assertEqual(Counter(role for _, role in actual), {"error": 28, "warning": 5})
+        rows = list(metrology_cases())
+        self.assertEqual(len(rows), 266)
+        self.assertEqual({code for row in rows for code in row.local if code in METROLOGY}, METROLOGY)
+
+    def test_covariance_checks_later_coordinates_and_respects_units(self):
+        # The first row and column are independent. Only the last pair can fail.
+        doc = covariance(True, ("1 0 0", "0 4 7", "0 7 9"))
+        series = doc.find(".//" + SI + "realListXMLList")
+        series.find(SI + "valueXMLList").text = "1 2 3"
+        matrix = series.find(".//" + SI + "covarianceMatrixXMLList")
+
+        def issues():
+            self.assertTrue(self.xsd.validate_tree(doc).is_valid)
+            return [f["id"] for f in self.local.evaluate(ET.tostring(doc, encoding="unicode"))
+                    if f["role"] != "information"]
+
+        self.assertEqual(issues(), ["COV-BOUND"])
+        matrix[2][0].find(SI + "valueXMLList").text = "0 6 9"
+        self.assertCountEqual(issues(), ["COV-SYMMETRY", "COV-BOUND"])
+        matrix[1][0].find(SI + "unitXMLList").text = r"\volt\tothe{2} \volt\tothe{2} \milli\volt\tothe{2}"
+        self.assertEqual(issues(), [])
+
     def test_distinct_inputs_and_expected_version_warning(self):
         rows = list(cases())
-        self.assertEqual(len(rows), 250)
-        self.assertEqual(sum(row.model for row in rows), 57)
+        self.assertEqual(len(rows), 516)
+        self.assertEqual(sum(row.model for row in rows), 82)
+        rejected = [row for row in rows if row.ts_rejects_interval]
+        self.assertEqual(len(rejected), 7)
+        self.assertTrue(all(row.model and {"RANGE-ORDER", "RANGE-EMPTY"}.intersection(row.local) for row in rejected))
         self.assertEqual(len({row.key for row in rows}), len(rows))
         self.assertEqual(len({ET.tostring(row.document) for row in rows}), len(rows))
         for row in rows:

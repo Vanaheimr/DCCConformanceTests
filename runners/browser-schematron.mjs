@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSchematronFinding} Finding */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSchematronResult} Verdict */
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
-/** @typedef {Record<string, {model: boolean, 'dcc-3.4.0': { findings: Finding[] }}>} Cases */
+/** @typedef {Record<string, {model: boolean, tsRejectsInterval: boolean, 'dcc-3.4.0': { findings: Finding[] }}>} Cases */
 
 /** @param {readonly Finding[]} findings */
 function sorted(findings) {
@@ -30,11 +30,25 @@ export async function checkSchematron(page, dll, cases, errors, model = false) {
     assert.deepEqual(Object.keys(fromNet).sort(), [...keys].sort(), 'Stale .NET Schematron export');
     const inputs = keys.map(key => ({
         key, xml: readFileSync('results/schematron/' + key + '.xml', 'utf8'), fromNet: fromNet[key],
+        rejects: model && cases[key].tsRejectsInterval,
     }));
     const rows = await page.evaluate(({ batch, model }) => {
-        const { DCCSchematron, DigitalCalibrationCertificate, parseXml, serializeXml } =
+        const { DCCSchematron, DigitalCalibrationCertificate, DSIError, parseXml, serializeXml } =
             /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
-        return batch.map(({ key, xml, fromNet }) => {
+        return batch.map(({ key, xml, fromNet, rejects }) => {
+            if (rejects) {
+                for (const source of [xml, fromNet]) {
+                    try {
+                        DigitalCalibrationCertificate.parse(source);
+                    } catch (error) {
+                        if (error instanceof DSIError && error.code === 'ERR_DSI_QUANTITY_INVALID' &&
+                            error.message.includes('}realInterval')) continue;
+                        throw error;
+                    }
+                    throw new Error(key + ' unexpectedly created a model for an invalid interval');
+                }
+                return { key };
+            }
             if (model) {
                 const certificate = DigitalCalibrationCertificate.parse(xml);
                 return {
@@ -51,14 +65,19 @@ export async function checkSchematron(page, dll, cases, errors, model = false) {
             };
         });
     }, { batch: inputs, model });
-    const documents = Object.fromEntries(rows.map(row => [row.key, row.serialized]));
+    const documents = Object.fromEntries(rows.filter(row => row.serialized).map(row => [row.key, row.serialized]));
     /** @type {Record<string, Verdict>} */
-    const fromBrowser = JSON.parse(execFileSync('dotnet', [dll, '--schematron', ...(model ? ['--model'] : [])], {
+    const fromBrowser = Object.keys(documents).length === 0 ? {} : JSON.parse(execFileSync('dotnet', [dll, '--schematron', ...(model ? ['--model'] : [])], {
         input: JSON.stringify(documents), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
     }));
     assert.equal(rows.length, keys.length);
     let passed = 0;
     for (const { key, direct, replay } of rows) {
+        if (model && cases[key].tsRejectsInterval) {
+            passed += 2;
+            continue;
+        }
+        assert.ok(direct && replay);
         const expected = cases[key]['dcc-3.4.0'].findings;
         const isValid = !expected.some(f => f.role === 'error');
         const paths = { browser: direct, 'DCC.NET->browser': replay, 'browser->DCC.NET': fromBrowser[key] };

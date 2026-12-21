@@ -1,10 +1,91 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Independent Vanaheimr test profile. Run after DCC 3.4.0-rc.4 XSD validation. -->
-<sch:schema xmlns:sch="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+<sch:schema xmlns:sch="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2"
+            xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:m="urn:vanaheimr:dcc:metrology"
+            xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:si="https://ptb.de/si">
   <sch:title>DCC 3.4.0-rc.4 and D-SI 2.3.0 — Vanaheimr conformance profile</sch:title>
   <sch:ns prefix="dcc" uri="https://ptb.de/dcc"/>
   <sch:ns prefix="si" uri="https://ptb.de/si"/>
   <sch:ns prefix="xs" uri="http://www.w3.org/2001/XMLSchema"/>
+  <sch:ns prefix="m" uri="urn:vanaheimr:dcc:metrology"/>
+
+  <!-- Exact comparisons on finite D-SI decimals. Separate the sign, decimal
+       order and normalized significand so even 1e-500 needs no binary float. -->
+  <xsl:function name="m:tokens" as="xs:string*">
+    <xsl:param name="nodes" as="item()*"/>
+    <xsl:sequence select="for $n in $nodes return tokenize(normalize-space($n), '\s+')"/>
+  </xsl:function>
+  <xsl:function name="m:number" as="xs:decimal*">
+    <xsl:param name="value" as="xs:string?"/>
+    <xsl:param name="shift" as="xs:integer"/>
+    <xsl:if test="matches($value, '^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$')">
+      <xsl:variable name="parts" select="tokenize(replace($value, '^[+-]', ''), '[eE]')"/>
+      <xsl:variable name="digits" select="replace(replace($parts[1], '\.', ''), '^0+', '')"/>
+      <xsl:variable name="power" select="$shift + xs:integer(($parts[2], '0')[1]) + string-length($digits) - string-length(substring-after($parts[1], '.'))"/>
+      <xsl:sequence select="if ($digits = '') then (0,0,0) else
+          (if (starts-with($value,'-')) then -1 else 1, $power, xs:decimal(concat('0.', $digits)))"/>
+    </xsl:if>
+  </xsl:function>
+  <xsl:function name="m:compare" as="xs:integer?">
+    <xsl:param name="a" as="xs:decimal*"/>
+    <xsl:param name="b" as="xs:decimal*"/>
+    <xsl:sequence select="if (empty($a) or empty($b)) then ()
+        else if ($a[1] ne $b[1]) then (if ($a[1] lt $b[1]) then -1 else 1)
+        else if ($a[2] eq $b[2] and $a[3] eq $b[3]) then 0
+        else if ($a[2] lt $b[2] or ($a[2] eq $b[2] and $a[3] lt $b[3])) then -xs:integer($a[1])
+        else xs:integer($a[1])"/>
+  </xsl:function>
+  <xsl:function name="m:cmp" as="xs:integer?">
+    <xsl:param name="a" as="xs:string?"/>
+    <xsl:param name="b" as="xs:string?"/>
+    <xsl:sequence select="m:compare(m:number($a,0),m:number($b,0))"/>
+  </xsl:function>
+  <xsl:function name="m:at" as="xs:string?">
+    <xsl:param name="values" as="xs:string*"/>
+    <xsl:param name="i" as="xs:integer"/>
+    <xsl:sequence select="if (count($values) = 1) then $values else $values[$i]"/>
+  </xsl:function>
+  <!-- Compact columns may be split into several value/unit chunks. Flatten once. -->
+  <xsl:function name="m:matrix" as="element(m:column)*">
+    <xsl:param name="columns" as="element()*"/>
+    <xsl:for-each select="$columns">
+      <m:column>
+        <xsl:for-each select="si:covariance | si:covarianceXMLList">
+          <xsl:variable name="units" select="m:tokens(si:unit | si:unitXMLList)"/>
+          <xsl:for-each select="m:tokens(si:value | si:valueXMLList)">
+            <m:cell v="{.}" u="{m:at($units,position())}"/>
+          </xsl:for-each>
+        </xsl:for-each>
+      </m:column>
+    </xsl:for-each>
+  </xsl:function>
+  <xsl:function name="m:product" as="xs:decimal*">
+    <xsl:param name="a" as="xs:decimal*"/>
+    <xsl:param name="b" as="xs:decimal*"/>
+    <xsl:sequence select="if (empty($a) or empty($b)) then ()
+                          else m:number(string($a[3] * $b[3]),xs:integer($a[2] + $b[2]))"/>
+  </xsl:function>
+  <xsl:function name="m:bound" as="xs:boolean">
+    <xsl:param name="a" as="element()"/>
+    <xsl:param name="b" as="element()"/>
+    <xsl:param name="c" as="element()"/>
+    <xsl:variable name="x" select="m:number($a/@v,0)"/>
+    <xsl:variable name="y" select="m:number($b/@v,0)"/>
+    <xsl:variable name="z" select="m:number($c/@v,0)"/>
+    <xsl:sequence select="not($a/@u = $b/@u and $a/@u = $c/@u and $x[1] ge 0 and $y[1] ge 0
+                          and m:compare(m:product($z,$z),m:product($x,$y)) = 1)"/>
+  </xsl:function>
+  <xsl:function name="m:base" as="xs:string">
+    <xsl:param name="unit" as="xs:string?"/>
+    <xsl:sequence select="if (matches($unit, '^\\((quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)\\)?(volt|ampere|watt|ohm|metre|second|hertz|gram|kelvin|pascal|joule|newton)$'))
+                         then tokenize($unit,'\\')[last()] else ''"/>
+  </xsl:function>
+  <xsl:function name="m:scaled" as="xs:decimal*">
+    <xsl:param name="item" as="element()"/>
+    <xsl:variable name="prefix" select="tokenize($item/si:unit,'\\')[2]"/>
+    <xsl:variable name="index" select="index-of(('quecto','ronto','yocto','zepto','atto','femto','pico','nano','micro','milli','centi','deci','deca','hecto','kilo','mega','giga','tera','peta','exa','zetta','yotta','ronna','quetta'),$prefix)"/>
+    <xsl:sequence select="m:number(normalize-space($item/si:value), ((-30,-27,-24,-21,-18,-15,-12,-9,-6,-3,-2,-1,1,2,3,6,9,12,15,18,21,24,27,30)[position() = $index],0)[1])"/>
+  </xsl:function>
 
   <sch:pattern id="measurement-context">
     <sch:rule context="dcc:measurementResults | dcc:measurementResult">
@@ -137,7 +218,7 @@
           test="every $v in $mu/(si:uncertaintyXMLList | si:standardUncXMLList | si:valueExpandedMUXMLList | si:valueStandardMUXMLList)
                 satisfies count(tokenize(normalize-space($v), '\s+')) = (1, $size)">Uncertainty count must be one or match the readings.</sch:assert>
       <sch:assert id="MU-PARAMETERS" role="error"
-          test="every $v in $mu/(si:coverageFactorXMLList | si:coverageProbabilityXMLList | si:distributionXMLList | si:degreesOfFreedomXMLList | si:intervalMinXMLList | si:intervalMaxXMLList)
+          test="every $v in $mu/(si:coverageFactorXMLList | si:coverageProbabilityXMLList | si:distributionXMLList | si:distrParameter1XMLList | si:distrParameter2XMLList | si:degreesOfFreedomXMLList | si:intervalMinXMLList | si:intervalMaxXMLList)
                 satisfies count(tokenize(normalize-space($v), '\s+')) = (1, $size)">Uncertainty parameters must be shared or match the readings.</sch:assert>
     </sch:rule>
     <sch:rule context="si:real/si:unit">
@@ -211,6 +292,120 @@
     </sch:rule>
     <sch:rule context="dcc:relativeUncertaintyValueXMLList | si:unitRelativeUncertaintyXMLList">
       <sch:assert id="SPACE-RELATIVE" role="error" test="string-length(.) gt 0 and string(.) = normalize-space(.)">Use one space between tokens and no outer whitespace.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <sch:pattern id="intervals">
+    <sch:rule context="si:realInterval | si:realIntervalXMLList">
+      <sch:let name="lo" value="m:tokens(si:valueLowerBoundIncluded | si:valueLowerBoundExcluded | si:valueLowerBoundIncludedXMLList | si:valueLowerBoundExcludedXMLList)"/>
+      <sch:let name="hi" value="m:tokens(si:valueUpperBoundIncluded | si:valueUpperBoundExcluded | si:valueUpperBoundIncludedXMLList | si:valueUpperBoundExcludedXMLList)"/>
+      <sch:let name="open" value="si:valueLowerBoundExcluded | si:valueUpperBoundExcluded | si:valueLowerBoundExcludedXMLList | si:valueUpperBoundExcludedXMLList"/>
+      <sch:let name="cmp" value="if (count($lo) = count($hi)) then (for $i in 1 to count($lo) return m:cmp($lo[$i],$hi[$i])) else ()"/>
+      <sch:assert id="RANGE-COUNT" role="error" test="exists($lo) and count($lo) = count($hi)">Provide one lower and upper bound per interval.</sch:assert>
+      <sch:assert id="RANGE-ORDER" role="error" test="not($cmp = 1)">An interval starts above its upper bound.</sch:assert>
+      <sch:assert id="RANGE-EMPTY" role="error" test="not($open and $cmp = 0)">Equal bounds require two inclusive endpoints.</sch:assert>
+      <sch:assert id="RANGE-UNITS" role="error" test="not(si:unitXMLList) or count(m:tokens(si:unitXMLList)) = (1,count($lo))">Provide one shared unit or one per interval.</sch:assert>
+    </sch:rule>
+    <sch:rule context="si:coverageIntervalMU | si:coverageInterval | si:coverageIntervalMUXMLList | si:coverageIntervalXMLList">
+      <sch:let name="lo" value="m:tokens(si:intervalMin | si:intervalMinXMLList)"/>
+      <sch:let name="hi" value="m:tokens(si:intervalMax | si:intervalMaxXMLList)"/>
+      <sch:let name="owner" value="ancestor::*[self::si:real or self::si:realList or self::si:realListXMLList][1]"/>
+      <sch:let name="x" value="m:tokens($owner/(si:value | si:valueXMLList | si:real/si:value))"/>
+      <sch:let name="n" value="max((1,count($x)))"/>
+      <sch:let name="rows" value="if (count($lo) = (1,$n) and count($hi) = (1,$n)) then 1 to $n else ()"/>
+      <sch:assert id="MU-ORDER" role="error"
+          test="not(some $i in $rows satisfies m:cmp(m:at($lo,$i),m:at($hi,$i)) = 1)">Coverage interval bounds are reversed.</sch:assert>
+      <sch:report id="MU-OUTSIDE" role="warning"
+          test="some $i in $rows satisfies m:cmp(m:at($lo,$i),m:at($hi,$i)) le 0 and
+                (m:cmp($x[$i],m:at($lo,$i)) = -1 or m:cmp($x[$i],m:at($hi,$i)) = 1)">Check the estimate outside its coverage interval.</sch:report>
+    </sch:rule>
+    <sch:rule context="dcc:uncertainty/dcc:relativeUncertainty">
+      <sch:assert id="REL-COVERAGE" role="warning"
+          test="count(si:coverageFactor | si:coverageProbability | si:distribution | si:coverageFactorXMLList | si:coverageProbabilityXMLList | si:distributionXMLList) = (0,3)">For expanded relative uncertainty supply factor, probability and distribution together.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <sch:pattern id="measurement-series">
+    <sch:rule context="si:realList/si:real | si:complexList/si:complex">
+      <sch:assert id="LIST-UNIT" role="error" test="count(si:unit | ../si:listUnit) = 1">Provide the unit either on the list or on this member.</sch:assert>
+      <sch:assert id="LIST-PHASE" role="error" test="not(si:valuePhase) or count(si:unitPhase | ../si:listUnitPhase) = 1">Provide exactly one phase unit for a polar list member.</sch:assert>
+    </sch:rule>
+    <sch:rule context="si:realListXMLList | si:complexListXMLList">
+      <sch:let name="n" value="count(m:tokens(si:valueXMLList | si:valueRealXMLList | si:valueMagnitudeXMLList))"/>
+      <sch:let name="ids" value="m:tokens(si:uniqueIDXMLList)"/>
+      <sch:assert id="SERIES-METADATA" role="error"
+          test="every $v in (si:labelXMLList,si:significantDigitXMLList,si:dateTimeXMLList,si:quantityTypeSIDFXMLList,si:quantityTypeQUDTXMLList,si:unitPidSIDFXMLList,si:unitPidQUDTXMLList)
+                satisfies count(m:tokens($v)) = (1,$n)">Metadata must be shared or aligned with all readings.</sch:assert>
+      <sch:assert id="SERIES-IDS" role="error" test="not(si:uniqueIDXMLList) or (count($ids) = $n and count(distinct-values($ids)) = $n)">Each reading needs a distinct identifier when IDs are supplied.</sch:assert>
+      <sch:assert id="COMPLEX-COUNT" role="error" test="not(self::si:complexListXMLList) or ($n gt 0 and count(m:tokens(si:valueImagXMLList | si:valuePhaseXMLList)) = $n)">Both complex coordinates must have the same nonzero count.</sch:assert>
+      <sch:assert id="COMPLEX-UNITS" role="error" test="not(self::si:complexListXMLList) or (every $u in (si:unitXMLList,si:unitPhaseXMLList) satisfies count(m:tokens($u)) = (1,$n))">Complex unit lists must be shared or aligned with all readings.</sch:assert>
+    </sch:rule>
+    <sch:rule context="si:complex/si:uniqueIDXMLList">
+      <sch:let name="ids" value="m:tokens(.)"/>
+      <sch:assert id="COMPLEX-IDS" role="error" test="count($ids) = 2 and count(distinct-values($ids)) = 2">A complex quantity needs two distinct coordinate IDs when supplied.</sch:assert>
+    </sch:rule>
+    <sch:rule context="si:valueMagnitude | si:valueMagnitudeXMLList">
+      <sch:assert id="POLAR-SIGN" role="error" test="not(some $v in m:tokens(.) satisfies m:cmp($v,'0') = -1)">Polar magnitudes cannot be negative.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <sch:pattern id="uncertainty-links">
+    <sch:let name="declaredIDs" value="m:tokens(//si:uniqueID | //si:uniqueIDXMLList)"/>
+    <sch:rule context="si:dependenciesMU">
+      <sch:let name="inputs" value="m:tokens(si:inputQuantityID)"/>
+      <sch:assert id="DEP-COUNT" role="error" test="exists($inputs) and count($inputs) = count(m:tokens(si:valueContributionMU))">Provide one signed contribution per input ID.</sch:assert>
+      <sch:assert id="DEP-DUPLICATE" role="error" test="count(distinct-values($inputs)) = count($inputs)">Dependency inputs must be distinct.</sch:assert>
+      <sch:assert id="DEP-SELF" role="error" test="not(ancestor::si:real[1]/si:uniqueID = $inputs)">A result cannot depend directly on its own ID.</sch:assert>
+      <sch:report id="DEP-EXTERNAL" role="warning" test="some $v in $inputs satisfies not($v = $declaredIDs)">An input quantity ID cannot be resolved in this document.</sch:report>
+    </sch:rule>
+    <sch:rule context="si:correlations">
+      <sch:let name="targets" value="m:tokens(si:correlatedQuantityID)"/>
+      <sch:let name="coeff" value="m:tokens(si:valueCorrelation)"/>
+      <sch:assert id="CORR-COUNT" role="error" test="exists($targets) and count($targets) = count($coeff)">Provide one correlation coefficient per target ID.</sch:assert>
+      <sch:assert id="CORR-DUPLICATE" role="error" test="count(distinct-values($targets)) = count($targets)">Correlation targets must be distinct.</sch:assert>
+      <sch:report id="CORR-EXTERNAL" role="warning" test="some $v in $targets satisfies not($v = $declaredIDs)">A correlation target cannot be resolved in this document.</sch:report>
+    </sch:rule>
+  </sch:pattern>
+
+  <sch:pattern id="covariance">
+    <sch:rule context="si:covarianceMatrix | si:covarianceMatrixXMLList">
+      <sch:let name="cols" value="m:matrix(si:column | si:columnXMLList)"/>
+      <sch:let name="n" value="count($cols)"/>
+      <sch:let name="square" value="$n gt 0 and (every $col in $cols satisfies count($col/m:cell) = $n)"/>
+      <sch:let name="rows" value="if ($square) then 1 to $n else ()"/>
+      <sch:let name="owner" value="ancestor::*[self::si:complex or self::si:realList or self::si:realListXMLList][1]"/>
+      <sch:let name="dimension" value="if ($owner/self::si:complex) then 2 else if ($owner/self::si:realList) then count($owner/si:real)
+                            else if ($owner/self::si:realListXMLList) then count(m:tokens($owner/si:valueXMLList)) else $n"/>
+      <sch:assert id="COV-SQUARE" role="error" test="$square">Each column needs as many entries as the matrix has columns.</sch:assert>
+      <sch:assert id="COV-DIMENSION" role="error" test="$n = $dimension">Covariance dimension disagrees with the coordinate count.</sch:assert>
+      <sch:assert id="COV-DIAGONAL" role="error" test="not(some $i in $rows satisfies m:cmp($cols[$i]/m:cell[$i]/@v,'0') = -1)">A variance cannot be negative.</sch:assert>
+      <sch:assert id="COV-SYMMETRY" role="error"
+          test="not(some $i in $rows, $j in 1 to ($i - 1) satisfies $cols[$i]/m:cell[$j]/@u = $cols[$j]/m:cell[$i]/@u
+                and m:cmp($cols[$i]/m:cell[$j]/@v,$cols[$j]/m:cell[$i]/@v) ne 0)">Mirrored covariance entries with equal units must agree.</sch:assert>
+      <sch:assert id="COV-BOUND" role="error"
+          test="every $i in $rows, $j in $rows satisfies $i = $j or m:bound($cols[$i]/m:cell[$i],$cols[$j]/m:cell[$j],$cols[$i]/m:cell[$j])">Squared covariance exceeds the product of its variances.</sch:assert>
+    </sch:rule>
+    <sch:rule context="si:measurementUncertaintyMultivariateXMLList/si:ellipsoidalRegionMUXMLList | si:measurementUncertaintyMultivariateXMLList/si:rectangularRegionMUXMLList">
+      <sch:assert id="REGION-PARAMETERS" role="error"
+          test="every $p in (si:coverageFactorXMLList,si:coverageProbabilityXMLList,si:distributionXMLList,si:degreesOfFreedomXMLList) satisfies count(m:tokens($p)) = 1">Provide each coverage parameter once for the joint region.</sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <sch:pattern id="hybrid-quantities">
+    <sch:rule context="si:hybrid[si:real or si:constant]">
+      <sch:let name="items" value="si:real | si:constant"/>
+      <sch:let name="known" value="$items[m:base(si:unit) ne '']"/>
+      <sch:let name="bases" value="distinct-values(for $item in $known return m:base($item/si:unit))"/>
+      <sch:let name="finite" value="$known[not(normalize-space(si:value) = 'NaN')]"/>
+      <sch:assert id="HYBRID-SI" role="error" test="exists($items/si:unit[starts-with(.,'\')])">Include a machine-readable SI representation.</sch:assert>
+      <sch:assert id="HYBRID-UNITS" role="error" test="count(distinct-values($items/si:unit)) = count($items)">Use distinct units for alternative representations.</sch:assert>
+      <sch:assert id="HYBRID-DIMENSION" role="error" test="count($bases) le 1">Recognized scalar units have incompatible dimensions.</sch:assert>
+      <sch:report id="HYBRID-VALUE" role="warning" test="count($bases) = 1 and (some $item in $finite[position() gt 1] satisfies
+            m:compare(m:scaled($finite[1]),m:scaled($item)) ne 0)">SI prefix conversion gives different values. Check rounding.</sch:report>
+    </sch:rule>
+    <sch:rule context="si:hybrid[si:realListXMLList or si:realList]">
+      <sch:assert id="HYBRID-COUNT" role="error"
+          test="count(distinct-values(for $list in (si:realList | si:realListXMLList) return count($list/si:real) + count(m:tokens($list/si:valueXMLList)))) = 1">Alternative real lists need the same reading count.</sch:assert>
     </sch:rule>
   </sch:pattern>
 </sch:schema>
