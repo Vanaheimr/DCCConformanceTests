@@ -14,6 +14,7 @@ from pathlib import Path
 
 from lxml import etree as ET
 
+import conformity_checks
 import domain_checks
 import joint_checks
 import validation_checks
@@ -451,9 +452,10 @@ def main():
             schematron = schematron_suite.exercise(run, check, xsd, args.export, args.case)
         except schematron_suite.UnknownCase as exc:
             parser.error(str(exc))
-    calibration_cases = gum_cases = mc_cases = joint_cases = validation_cases = 0
+    calibration_cases = gum_cases = mc_cases = joint_cases = validation_cases = conformity_cases = 0
     if args.suite in ("all", "metrology"):
         domain_checks.metrology(run, check, positives)
+        conformity_cases = conformity_checks.exercise(run, check, xsd, extended, args.export)
         validation_cases = validation_checks.exercise(run, check, xsd, extended, args.export)
         joint_cases = joint_checks.exercise(run, check, xsd, extended, args.export)
         mc_cases = domain_checks.monte_carlo(run, check, xsd, extended, args.export)
@@ -506,7 +508,7 @@ def main():
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
     if gum_cases:
         semantic += f"GUM vectors {gum_cases} | Monte Carlo vectors {mc_cases} | Joint Monte Carlo vectors {joint_cases} | "
-        semantic += f"GUM validation vectors {validation_cases} | "
+        semantic += f"GUM validation vectors {validation_cases} | Conformity vectors {conformity_cases} | "
     if args.suite == "schematron":
         summary = (f"DCC {VERSION} | {semantic}documents with profile differences beyond version "
                    f"{len(schematron['differencesBeyondVersion'])} | {len(checks)} checks | {failed} unexpected failures")
@@ -522,7 +524,7 @@ def main():
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
                   calibrationCases=calibration_cases, gumCases=gum_cases, monteCarloCases=mc_cases,
-                  jointCases=joint_cases, validationCases=validation_cases, schematron=schematron,
+                  jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases, schematron=schematron,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,

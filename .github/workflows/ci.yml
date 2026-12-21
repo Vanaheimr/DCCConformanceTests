@@ -182,7 +182,7 @@ jobs:
           report = json.load(open("results/report.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
-              print(f"\nCalibration vectors per library — {report['calibrationCases']}, GUM vectors — {report['gumCases']}, Monte Carlo vectors — {report['monteCarloCases']}, joint Monte Carlo vectors — {report['jointCases']}, GUM validation vectors — {report['validationCases']}", file=out)
+              print(f"\nCalibration vectors per library — {report['calibrationCases']}, GUM vectors — {report['gumCases']}, Monte Carlo vectors — {report['monteCarloCases']}, joint Monte Carlo vectors — {report['jointCases']}, GUM validation vectors — {report['validationCases']}, JCGM 106 vectors — {report['conformityCases']}", file=out)
               semantic = report["schematron"]
               if semantic:
                   print(f"\nSchematron — {len(semantic['cases'])} documents, "
@@ -238,11 +238,11 @@ jobs:
                   print(f"\n**RFC 9360 X.509 `x5chain` (label `33`) COSE_Sign paths:** {x5_passed} / {x5_expected}", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
-                  print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Schematron | Units | Calibration | GUM | Monte Carlo | Joint MC | GUM validation | CBOR | mCBOR-DCC | Errors |", file=out)
-                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Schematron | Units | Calibration | GUM | Monte Carlo | Joint MC | GUM validation | JCGM 106 | CBOR | mCBOR-DCC | Errors |", file=out)
+                  print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |", file=out)
                   for engine, row in json.loads(browser.read_text()).items():
                       errs = len(row.get("errors", []))
-                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashMlXmlVerified'])} / {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('schematron', 0)} | {row.get('units', 0)} | {row.get('calibration', 0)} | {row.get('gum', 0)} | {row.get('monteCarlo', 0)} | {row.get('joint', 0)} | {row.get('validation', 0)} | {row.get('mcbor', 0)} | {row.get('mcborDcc', 0)} | {errs} |", file=out)
+                      print(f"| {engine} {row['version']} | {row['rfcVectors']} / {row['hashVectors']} | {len(row['hashMlXmlVerified'])} / {len(row['hashXmlVerified'])} | {len(row['node'])} / {len(row['dotnet'])} | {row.get('xml', 0)} | {row.get('schematron', 0)} | {row.get('units', 0)} | {row.get('calibration', 0)} | {row.get('gum', 0)} | {row.get('monteCarlo', 0)} | {row.get('joint', 0)} | {row.get('validation', 0)} | {row.get('conformity', 0)} | {row.get('mcbor', 0)} | {row.get('mcborDcc', 0)} | {errs} |", file=out)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

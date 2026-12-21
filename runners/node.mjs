@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { conformity } from './conformity.mts';
 import { validation } from './validation.mts';
 import { joint } from './joint.mts';
 import { monteCarlo } from './monte-carlo.mts';
@@ -177,6 +178,7 @@ function processInput(input) {
         const doc = parseXml(input, { preserveWhitespace: true });
         return { ...result, xml: serializeXml(doc, { pretty: false, includeDeclaration: false }) };
     }
+    if (process.argv.includes('--conformity')) return conformity(input);
     if (process.argv.includes('--validation')) return validation(input);
     if (process.argv.includes('--joint')) return joint(input);
     if (process.argv.includes('--mc')) return monteCarlo(input);

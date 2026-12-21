@@ -633,6 +633,32 @@ region type, probability and common factor from schema-validated XML.
 Each browser imports .NET documents and generates its own for .NET to
 read. This gives 77 checks per browser in CI and 84 in Nightly.
 
+### Conformity assessment and decision risks
+
+The [conformity vectors](vectors/conformity.py) exercise binary decision rules
+from [JCGM 106:2012, sections 7–9 and Annex A.5](https://www.bipm.org/documents/20126/2071204/JCGM_106_2012_E.pdf).
+CI runs 63 cases per library and Nightly runs 96, including 16 invalid requests.
+Tests cover inclusive one- and two-sided limits, asymmetric acceptance,
+guarded acceptance and rejection, existing MPE decisions, measurement
+capability, bounds from coverage intervals and empirical distributions.
+The diode, pressure vessel, motor oil and resistor examples use the original
+inputs with unrounded intermediate values.
+
+The independent Python reference evaluates normal probabilities with a
+positive-term series. For process risks it conditions on the measurement and
+integrates with Simpson's rule. The libraries condition on the true property
+and use Gauss-Legendre quadrature. Comparisons with the numerical process
+reference allow an absolute difference of 10⁻¹⁵. Both libraries must agree
+at every reported digit. Tests count false acceptances and false rejections
+over the entire population and check conservation of probability.
+
+Fourteen cases exchange XSD-validated D-SI quantities and sample lists in each
+direction. Each reader receives the specification separately and recomputes
+the decision from `si:standardMU`, `si:expandedMU`, `si:coverageIntervalMU`
+or the output samples in `si:realListXMLList`. For sample lists the measured
+value also travels separately. Each browser runs 91 checks in CI and 124
+in Nightly, including imports from .NET and browser exports read by .NET.
+
 ### Calibration curves and permissible errors
 
 The [calibration vectors](vectors/calibration.py) run against the public
