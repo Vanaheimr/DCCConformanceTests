@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { gum } from './gum.mts';
 import { calibration } from './calibration.mts';
 import {
     DCCSchema, DCCSchematron, DigitalCalibrationCertificate, DSIError, formatDSIDecimal, formatDSIProbability,
@@ -173,6 +174,7 @@ function processInput(input) {
         const doc = parseXml(input, { preserveWhitespace: true });
         return { ...result, xml: serializeXml(doc, { pretty: false, includeDeclaration: false }) };
     }
+    if (process.argv.includes('--gum')) return gum(input);
     if (process.argv.includes('--curve')) return calibration(input);
     if (process.argv.includes('--mcbor-dcc-encode')) {
         const cert = DigitalCalibrationCertificate.parse(input);

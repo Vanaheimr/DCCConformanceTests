@@ -7,6 +7,7 @@ from lxml import etree as ET
 
 from vectors import SI, READINGS
 from vectors.calibration import vectors
+from vectors.gum import vectors as gum_vectors
 
 
 def metrology(run, check, docs):
@@ -99,4 +100,89 @@ def calibration(run, check, xsd, extended, export):
             verify(f"calibration/{writer}->{reader}/{name}", key, result, incoming[name], True)
     if export:
         Path("results/calibration.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
+    return len(cases)
+
+
+def gum_matches(result, expected):
+    """Check moments exactly. Allow rounding only on irrational or out-of-precision square roots."""
+    if "rejected" in expected:
+        return result == expected and result.get("rejected") is True
+    if result.keys() != expected.keys():
+        return False
+
+    def close(actual, target):
+        if isinstance(target, list):
+            return isinstance(actual, list) and len(actual) == len(target) and all(map(close, actual, target))
+        if isinstance(target, dict):
+            return isinstance(actual, dict) and actual.keys() == target.keys() and all(
+                close(actual[k], v) if k not in ("variance", "k") else matches(actual[k], v)
+                for k, v in target.items())
+        value = Decimal(target)
+        exact = value.as_tuple().exponent >= -28 and len(value.as_tuple().digits) <= 28
+        return matches(actual, target, Decimal(0) if exact else max(Decimal("5e-29"), abs(value) * Decimal("1e-28")))
+
+    return close(result["outputs"], expected["outputs"]) and matches_matrix(result["covariance"], expected["covariance"])
+
+
+def matches_matrix(actual, expected):
+    return isinstance(actual, list) and len(actual) == len(expected) and all(
+        isinstance(row, list) and len(row) == len(target) and all(map(matches, row, target))
+        for row, target in zip(actual, expected))
+
+
+def gum(run, check, xsd, extended, export):
+    cases = {}
+    for key, request, expected in gum_vectors(extended):
+        if key in cases:
+            raise ValueError(f"Duplicate GUM vector {key}")
+        cases[key] = (request, expected)
+    browser = {}
+
+    def verify(path, key, result, request, reader):
+        expected = cases[key][1]
+        check(path, gum_matches(result, expected), (expected, result))
+        if export and reader == "DCC.TS":
+            browser[path] = dict(input=request, expected=result)
+
+    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+        requests = {k: json.dumps(row[0]) for k, row in cases.items()}
+        for key, result in run(writer, requests, "--gum").items():
+            verify(f"gum/{writer}/{key}", key, result, requests[key], writer)
+
+        outgoing = {f"{fmt}/{key}": json.dumps(dict(request, format=fmt))
+                    for key, (request, expected) in cases.items() if "covariance" in request and "outputs" in expected
+                    for fmt in ("structured", "compact")}
+        incoming = {}
+        for name, result in run(writer, outgoing, "--gum").items():
+            fmt, key = name.split("/")
+            path = f"gum/{writer}/export/{name}"
+            xml = result.get("xml")
+            if not xml:
+                check(path, False, result)
+                continue
+            matrix = ET.fromstring(xml.encode())
+            tag = SI + ("covarianceMatrixXMLList" if fmt == "compact" else "covarianceMatrix")
+            request = cases[key][0]
+            root = matrix
+            if fmt == "compact":
+                # The XML-list type is local to the multivariate uncertainty region in D-SI.
+                root = ET.Element(SI + "realListXMLList")
+                ET.SubElement(root, SI + "valueXMLList").text = " ".join(["0"] * len(request["covariance"]))
+                ET.SubElement(root, SI + "unitXMLList").text = r"\one"
+                mu = ET.SubElement(root, SI + "measurementUncertaintyMultivariateXMLList")
+                region = ET.SubElement(mu, SI + "ellipsoidalRegionMUXMLList")
+                region.append(matrix)
+                ET.SubElement(region, SI + "coverageFactorXMLList").text = "2"
+                ET.SubElement(region, SI + "coverageProbabilityXMLList").text = "0.95"
+            verdict = xsd.validate_tree(root)
+            check(path, matrix.tag == tag and verdict.is_valid, verdict.errors or matrix.tag)
+            # Receiver only gets the serialized matrix and the model parameters.
+            incoming[name] = json.dumps(dict(xml=xml, format=fmt, jacobian=request["jacobian"], k=request["k"]))
+
+        for name, result in run(reader, incoming, "--gum").items():
+            verify(f"gum/{writer}->{reader}/{name}", name.split("/")[1], result, incoming[name], reader)
+            if export and writer == "DCC.TS":
+                browser[f"gum/browser->DCC.NET/{name}"] = dict(input=outgoing[name], expected=result)
+    if export:
+        Path("results/gum.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
     return len(cases)

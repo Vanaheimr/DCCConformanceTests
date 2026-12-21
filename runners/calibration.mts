@@ -16,6 +16,7 @@ interface Transfer {
 }
 
 interface Request {
+    correlations?: string[][];
     reference: string[];
     indicated: string[];
     live: string;
@@ -77,7 +78,9 @@ export function calibration(input: string) {
         const curve = wire
             ? DCCCalibrationCurve.fromDSIRealLists(readTable(wire.referenceXml), readTable(wire.indicatedXml))
             : DCCCalibrationCurve.fromMetrologicalVectors(data.reference.map(parse), data.indicated.map(parse));
-        const result = curve.evaluate(live, data.extrapolate);
+        const result = data.correlations
+            ? curve.evaluateCorrelated(live, data.correlations, options.coverageFactor, data.extrapolate)
+            : curve.evaluate(live, data.extrapolate);
         const corrected = result.correctedValue;
         const decoded = wire ? decode(wire.correctedHex) : undefined;
         if (decoded && !sameUnitQuantity(decoded.unit, corrected.unit)) throw Error('Corrected unit changed');

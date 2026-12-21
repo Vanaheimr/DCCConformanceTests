@@ -534,11 +534,37 @@ Both implementations convert scalar readings to volts, amperes and watts
 and must reject incompatible dimensions. Decimal expectations cover SI
 prefixes and precision boundaries.
 
+### First-order GUM propagation for correlated inputs
+
+The [GUM vectors](vectors/gum.py) exercise the public `DCCGum` APIs using
+D-SI covariance matrices or standard uncertainties and correlation matrices.
+CI runs 34 cases per library, including 17 expected rejections. Nightly runs
+60 cases with additional full-rank and singular Gram matrices up to 10 × 10.
+The Python reference uses exact fractions to sum diagonal and pair terms
+and evaluates square roots with 180 decimal digits. The suite compares
+all variances and cross-covariances exactly and allows rounding of roots
+at the precision of the common decimal range.
+
+The signed sensitivities are supplied at the operating point. Cases cover
+power and resistance derived from a shared voltage and current, SI prefix
+changes, perfect and near-perfect correlations, cancellation down to
+10⁻²⁸, zero uncertainties, incompatible units and invalid matrices.
+The model is linearized. It does not infer a distribution or confidence
+level from a coverage factor.
+
+For 7 CI and 33 Nightly matrices the suite exchanges structured D-SI XML
+and compact XML lists in both directions. Each receiver gets the matrix
+only through XML, together with the Jacobian and coverage factor. The XSD
+check embeds the local compact type in a multivariate uncertainty region.
+Chromium, Firefox and WebKit import .NET matrices and send their own XML
+back to .NET. The report counts direct vectors and browser exchanges separately
+from calibration tests.
+
 ### Calibration curves and permissible errors
 
 The [calibration vectors](vectors/calibration.py) run against the public
-`DCCCalibrationCurve` APIs in DCC.NET and DCC.TS. CI runs 54 cases per
-library and Nightly runs 138, including a sweep through six segments of a
+`DCCCalibrationCurve` APIs in DCC.NET and DCC.TS. CI runs 60 cases per
+library and Nightly runs 144, including a sweep through six segments of a
 shuffled table. The reference values come from explicit examples and a
 closed-form expression for the chords of a parabola. The suite compares
 decimal strings numerically, including 10⁻²⁸ A and integers above 2⁵³.
@@ -550,19 +576,23 @@ at both calibration inputs and the live reading, mixed coverage factors,
 extrapolation with explicit permission, invalid tables and unit mismatches.
 Both APIs also compare errors with a relative limit, an optional absolute
 floor and an optional guard band. These tests check the selected mathematical
-model and decision rule. They assume independent uncertainty contributions.
+model and decision rule. Six additional curve cases explicitly correlate the
+sorted point corrections and live reading. They check the reference slope,
+exact cancellation at one third, signed extrapolation weights, the right-hand
+derivative at an interior knot and conversion between amperes and milliamperes.
 
-For 26 cases each writer exports two D-SI tables in both `si:realList` and
+For 32 cases each writer exports two D-SI tables in both `si:realList` and
 `si:realListXMLList` form, plus the live and corrected mCBOR Tag 44252 readings.
 The suite validates each table against the imported D-SI schema. The other
 library reconstructs the curve from XML and evaluates the binary input,
-then checks the separately decoded corrected reading. This gives 104 transfers
+then checks the separately decoded corrected reading. This gives 128 transfers
 across both directions. Browser runs replay the checked Node results and
 the .NET exports in Chromium, Firefox and WebKit.
 
 ```sh
 python conformance.py --suite metrology --strict
 python conformance.py --suite metrology --extended --strict --export
+node runners/browser.mjs --metrology
 ```
 
 ## Mutation tests

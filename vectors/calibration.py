@@ -101,6 +101,28 @@ def vectors(extended=False):
     ]:
         yield key, normal | overrides, dict(rejected=reason), False
 
+    # Correlation order is sorted correction points followed by the live reading.
+    # Reference chord slope 2, t = 1/3. Weighted point uncertainties are both 2/3 A.
+    table = dict(reference=["(0 ±1) A", "(6 ±2) A"], indicated=["0 A", "3 A"])
+    cancel = [["1", "-1", "0"], ["-1", "1", "0"], ["0", "0", "1"]]
+    yield "gum-cancel", dict(table, live="(1000 ±100) mA", correlations=cancel), evaluation(
+        "2000", "1000", "0", combined="400", prefix=-3), True
+    # At the midpoint the two correction contributions total 1.5 A and the live contribution is 0.5 A.
+    for sign, magnitude in (("1", "6"), ("-1", "3")):
+        matrix = [["1", "1", sign], ["1", "1", sign], [sign, sign, "1"]]
+        yield f"gum-live-{sign}", dict(table, live="(1.5 ±0.5) A, k=2", correlations=matrix, factor="3"), evaluation(
+            "3", "1.5", "4.5", combined=magnitude, k="3"), True
+    identity = [[str(int(i == j)) for i in range(3)] for j in range(3)]
+    yield "gum-independent", dict(reference=["(0 ±6) V", "(2 ±8) V"], indicated=["0 V", "2 V"],
+                                  live="(1 ±12) V", correlations=identity), evaluation(
+        "1", "0", "10", combined="26"), True
+    yield "gum-extrapolation", dict(table, live="6 A", correlations=cancel, extrapolate=True), evaluation(
+        "12", "6", "10", extrapolated=True), True
+    yield "gum-knot-right", dict(reference=["8 V", "0 V", "2 V"], indicated=["4 V", "0 V", "2 V"],
+                                 live="(2 ±1) V", correlations=[[str(int(i == j)) for i in range(4)]
+                                                              for j in range(4)]), evaluation(
+        "2", "0", "0", combined="6"), True
+
     # At x = i + t the chord through (i, i²) and (i+1, (i+1)²) is i² + (2i+1)t.
     # Deliberately shuffle the table to exercise sorting and interior segment selection.
     indices = [4, -2, 1, 0, 3, -1, 2]

@@ -449,9 +449,10 @@ def main():
             schematron = schematron_suite.exercise(run, check, xsd, args.export, args.case)
         except schematron_suite.UnknownCase as exc:
             parser.error(str(exc))
-    calibration_cases = 0
+    calibration_cases = gum_cases = 0
     if args.suite in ("all", "metrology"):
         domain_checks.metrology(run, check, positives)
+        gum_cases = domain_checks.gum(run, check, xsd, extended, args.export)
         calibration_cases = domain_checks.calibration(run, check, xsd, extended, args.export)
     mcbor_paths = {}
     cose_net_paths = {}
@@ -498,6 +499,8 @@ def main():
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
+    if gum_cases:
+        semantic += f"GUM vectors {gum_cases} | "
     if args.suite == "schematron":
         summary = (f"DCC {VERSION} | {semantic}documents with profile differences beyond version "
                    f"{len(schematron['differencesBeyondVersion'])} | {len(checks)} checks | {failed} unexpected failures")
@@ -512,7 +515,7 @@ def main():
                  for p in Path("libs").iterdir() if (p / ".git").exists()}
     findings = Counter(c["finding"] for c in checks if c["finding"])
     report = dict(summary=summary, revisions=revisions, strict=args.strict, findings=findings, skipped=skipped,
-                  calibrationCases=calibration_cases, schematron=schematron,
+                  calibrationCases=calibration_cases, gumCases=gum_cases, schematron=schematron,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,

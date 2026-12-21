@@ -119,6 +119,11 @@ foreach (var (name, input) in inputs)
             results[name] = new { reading = Reading(reading) };
             continue;
         }
+        if (args.Contains("--gum"))
+        {
+            results[name] = GumTests.Run(input);
+            continue;
+        }
         if (args.Contains("--curve"))
         {
             results[name] = CalibrationTests.Run(input);

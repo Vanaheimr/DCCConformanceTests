@@ -63,7 +63,9 @@ internal static class CalibrationTests
 
             var curve = importing ? ReadTables(transfer)
                                   : DCCCalibrationCurve.FromMetrologicalVectors(Vector("reference"), Vector("indicated"));
-            var result = curve.Evaluate(live, Flag("extrapolate"));
+            var result = data.TryGetProperty("correlations", out var correlations)
+                ? curve.EvaluateCorrelated(live, GumTests.Rows(correlations), Number("factor", 2m), Flag("extrapolate"))
+                : curve.Evaluate(live, Flag("extrapolate"));
             var corrected = result.CorrectedValue;
             object? exported = null;
             object? received = null;

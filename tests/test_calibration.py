@@ -15,10 +15,10 @@ class CalibrationTests(unittest.TestCase):
             return by_id
 
         ci, nightly = collect(False), collect(True)
-        self.assertEqual((len(ci), len(nightly)), (54, 138))
+        self.assertEqual((len(ci), len(nightly)), (60, 144))
         for key, row in ci.items():
             self.assertEqual(row, nightly[key])
-        self.assertEqual(sum(row[2] for row in ci.values()), 26)
+        self.assertEqual(sum(row[2] for row in ci.values()), 32)
         self.assertEqual({row[1]["rejected"] for row in ci.values() if "rejected" in row[1]},
                          {"points", "range", "unit", "limit"})
 
