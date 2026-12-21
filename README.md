@@ -659,6 +659,33 @@ or the output samples in `si:realListXMLList`. For sample lists the measured
 value also travels separately. Each browser runs 91 checks in CI and 124
 in Nightly, including imports from .NET and browser exports read by .NET.
 
+### Conformity statements in complete certificates
+
+The [decision vectors](vectors/decisions.py) exercise
+[ILAC-G8:09/2019 §4.2](https://sys.global-aci.org/uploads/documents/ILAC_G8_09_2019.pdf#page=9)
+and [JCGM 106 §8](https://www.bipm.org/documents/20126/2071204/JCGM_106_2012_E.pdf).
+CI runs 35 cases per library and Nightly runs 53. Both exchange complete
+certificates between .NET, Node and Chromium, Firefox and WebKit. Each
+direction covers 17 certificates in CI and 34 in Nightly, each as canonical
+XML and mCBOR-DCC. Writers must agree byte for byte. Each browser runs 103
+decision checks in CI and 189 in Nightly.
+
+The Python reference uses signed distances to each tolerance limit. The
+binary rule accepts the endpoints. With a positive non-binary guard the
+inner edge and tolerance limit are conditional passes and the outer edge
+is a conditional failure. A zero guard includes the tolerance endpoint.
+Separate DCC policies allow pass/noPass and noFail/fail. The
+`DCC-Decision/1` convention and tie choices are local to this profile.
+
+The receiver gets the agreed limits and rule separately. It reads the
+measurements and expanded uncertainties from the certificate, recomputes
+the decisions and checks `dcc:convention`, the ordered `refId` tokens and
+`dcc:conformity` or `dcc:conformityXMLList`. Mutations include swapped
+references, changed readings, uncertainties, rule text, list lengths,
+status order and incorrect scalar/list selection. Native Schematron
+checks also exercise `REF-UNKNOWN` and `SPACE-STATUS` on the original XML.
+A schema-valid certificate can contain inconsistent decisions.
+
 ### Calibration curves and permissible errors
 
 The [calibration vectors](vectors/calibration.py) run against the public

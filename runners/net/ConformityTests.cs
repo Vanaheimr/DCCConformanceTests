@@ -37,6 +37,54 @@ internal static class ConformityTests
         => new(e.TryGetProperty("lower", out var lo) ? Number(lo) : null,
                e.TryGetProperty("upper", out var hi) ? Number(hi) : null);
 
+    public static object Decision(string input)
+    {
+        using var document = JsonDocument.Parse(input);
+        var d = document.RootElement;
+        if (d.TryGetProperty("xml", out var raw) && !DCCSchema.Validate(new XDocument(Read(raw.GetString()!))).IsValid)
+            return new { rejected = true, errors = DCCSchematron.Validate(raw.GetString()!).Findings
+                .Where(f => f.Role == "error").Select(f => f.Id) };
+        var source = d.TryGetProperty("hex", out var hex)
+            ? DigitalCalibrationCertificate.ParseAuto(Convert.FromHexString(hex.GetString()!))
+            : DigitalCalibrationCertificate.Parse(d.GetProperty("xml").GetString()!);
+        var quantities = source.MeasurementResults.MeasurementResults.SelectMany(g => g.Results)
+            .SelectMany(r => r.Data.Items).Select(i => i.Quantity ?? throw new FormatException("Expected quantity")).ToArray();
+        var admin = source.AdministrativeData;
+        var capture = d.TryGetProperty("capture", out var c) && c.GetBoolean();
+        try
+        {
+            var t = Limits(d.GetProperty("tolerance"));
+            var limits = d.TryGetProperty("guard", out var guard) ? DCCConformity.Guarded(t, Number(guard))
+                : new DCCConformity(t, d.TryGetProperty("acceptance", out var a) ? Limits(a) : null);
+            var mode = Enum.Parse<DCCDecisionMode>(d.GetProperty("mode").GetString()!, true);
+            var rule = new DCCDecisionRule(limits, d.GetProperty("unit").GetString()!, mode,
+                d.TryGetProperty("multiplier", out var r) ? Number(r) : null);
+            var statement = capture ? rule.CreateStatement(quantities) : admin.Statements!.Single();
+            var cert = capture ? new DigitalCalibrationCertificate(
+                new DCCAdministrativeData(admin.DccSoftware, admin.CoreData, admin.Items, admin.CalibrationLaboratory,
+                    admin.ResponsiblePersons, admin.Customer, admin.RefTypeDefinitions, [statement]),
+                source.MeasurementResults, source.ReportTitle, source.Comment, source.Document,
+                source.SchemaVersion, schemaLocation: source.SchemaLocation) : source;
+            var xml = cert.ToCanonicalXmlString();
+            var semantic = DCCSchematron.Validate(capture || d.TryGetProperty("hex", out _) ? xml : d.GetProperty("xml").GetString()!);
+            var result = new Dictionary<string, object?> {
+                ["statuses"] = (statement.ConformityXmlList ?? [statement.Conformity!.Value])
+                    .Select(x => JsonNamingPolicy.CamelCase.ConvertName(x.ToString())),
+                ["convention"] = statement.Convention,
+                ["consistent"] = rule.Matches(statement, quantities),
+                ["valid"] = DCCSchema.Validate(new XDocument(Read(xml))).IsValid,
+                ["errors"] = semantic.Findings.Where(f => f.Role == "error").Select(f => f.Id)
+            };
+            if (capture)
+            {
+                result["xml"] = xml;
+                result["hex"] = Convert.ToHexStringLower(cert.ToMcborBytes());
+            }
+            return result;
+        }
+        catch (ArgumentException) { return new { rejected = true }; }
+    }
+
     public static object Run(string input)
     {
         using var document = JsonDocument.Parse(input);

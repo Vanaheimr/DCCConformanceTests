@@ -119,6 +119,11 @@ foreach (var (name, input) in inputs)
             results[name] = new { reading = Reading(reading) };
             continue;
         }
+        if (args.Contains("--decision"))
+        {
+            results[name] = ConformityTests.Decision(input);
+            continue;
+        }
         if (args.Contains("--conformity"))
         {
             results[name] = ConformityTests.Run(input);

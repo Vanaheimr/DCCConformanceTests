@@ -1,4 +1,5 @@
 // Browser bundle entry point for Playwright interoperability tests.
+export { decision } from './decision.mts';
 export { conformity } from './conformity.mts';
 export { validation } from './validation.mts';
 export { joint } from './joint.mts';
