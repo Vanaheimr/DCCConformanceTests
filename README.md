@@ -8,6 +8,8 @@ This suite targets **DCC 3.4.0 only**. The exact baseline is the PTB
 with D-SI 2.3.0. Results apply to that release candidate. Moving to a final
 release requires updating the schema pin, version guard and fixtures together.
 
+The [roadmap](ROADMAP.md) tracks completed phases, open issues and proposals for future work.
+
 ## What runs
 
 | Implementation | Role |
@@ -685,6 +687,39 @@ references, changed readings, uncertainties, rule text, list lengths,
 status order and incorrect scalar/list selection. Native Schematron
 checks also exercise `REF-UNKNOWN` and `SPACE-STATUS` on the original XML.
 A schema-valid certificate can contain inconsistent decisions.
+
+### Joint conformity of several properties
+
+The [joint vectors](vectors/joint_conformity.py) extend the specific and
+global risk concepts of [JCGM 106](https://www.bipm.org/documents/20126/2071204/JCGM_106_2012_E.pdf)
+to a complete vector of properties. See also the
+[IUPAC/CITAC guide on multicomponent risks](https://doi.org/10.1515/pac-2019-0906).
+The geometry follows the boxes and ellipsoids used for coverage in
+[JCGM 102 §7.7](https://www.bipm.org/documents/20126/2071204/JCGM_102_2011_E.pdf#page=36).
+Here the parties supply the tolerance and acceptance regions separately.
+The profile does not infer a specification from a coverage region.
+
+- Acceptance depends on the measured vector. Conformance probability
+  counts complete posterior vectors inside tolerance. Two fixtures have
+  identical marginal pass rates of 50% but joint rates of 50% and 0%.
+  Probability thresholds use the exact sample counts before rounding.
+- Global risks count false acceptance and false rejection over the full
+  set of property and measurement pairs. The Gaussian models exercise
+  process variation, measurement error, bias and singular covariances.
+- The [Python reference tests](tests/test_joint_conformity.py) check
+  analytic probability limits and risk accounting. The reference solves
+  the ellipsoid equations with rational elimination, including the
+  support constraint for singular shapes.
+
+CI checks 51 cases per library and Nightly checks 62, including 16 invalid
+inputs and five schema-valid mutations of readings, references, convention
+or statuses. Six certificates in CI and nine in Nightly travel each way
+as XML and mCBOR-DCC. Each carries individual decisions plus one aggregate
+`dcc:conformity` with ordered references. Each reader recomputes the
+decisions using the separately agreed rule. The local `DCC-Joint/1`
+description records both regions and coordinate units. It is specific to
+this profile. Chromium, Firefox and WebKit each run 75 joint checks in
+CI and 98 in Nightly, including exchanges with .NET in both directions.
 
 ### Calibration curves and permissible errors
 

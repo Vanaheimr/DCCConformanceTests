@@ -10,7 +10,7 @@ import { checkSchematron } from './browser-schematron.mjs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -31,7 +31,7 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
 const metrologyOnly = process.argv.includes('--metrology');
@@ -39,7 +39,7 @@ const semanticCases = report.schematron?.cases;
 // Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 if (schematronOnly) assert.ok(semanticCases && Object.keys(semanticCases).length, 'Export the Schematron suite first');
-else if (metrologyOnly) assert.ok(report.decisionCases && report.conformityCases && report.validationCases && report.jointCases && report.monteCarloCases && report.gumCases && report.calibrationCases, 'Export the metrology suite first');
+else if (metrologyOnly) assert.ok(report.jointDecisionCases && report.decisionCases && report.conformityCases && report.validationCases && report.jointCases && report.monteCarloCases && report.gumCases && report.calibrationCases, 'Export the metrology suite first');
 else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const calibrationCases = report.calibrationCases ? JSON.parse(read('results/calibration.json')) : {};
@@ -81,7 +81,9 @@ const validationCases = report.validationCases ? JSON.parse(read('results/valida
 const decisionCases = report.decisionCases ? JSON.parse(read('results/decisions.json')) : {};
 if (report.decisionCases) {
     const direct = Object.keys(decisionCases).filter(k => k.startsWith('decision/DCC.TS/'));
-    assert.equal(direct.length, report.decisionCases);
+    const joint = direct.filter(k => JSON.parse(decisionCases[k].input).joint);
+    assert.equal(direct.length - joint.length, report.decisionCases);
+    assert.equal(joint.length, report.jointDecisionCases);
     const issued = direct.filter(k => JSON.parse(decisionCases[k].input).capture && !decisionCases[k].expected.rejected);
     assert.ok(issued.length > 0);
     for (const key of issued) {
@@ -211,7 +213,7 @@ function runBatch(command, args, documents, label, errors) {
 function emptyResult(version, errors) {
     return {
         version, errors, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
-        node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, gum: 0, monteCarlo: 0, joint: 0, validation: 0, conformity: 0, decisions: 0, mcbor: 0, mcborDcc: 0,
+        node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, gum: 0, monteCarlo: 0, joint: 0, validation: 0, conformity: 0, decisions: 0, jointDecisions: 0, mcbor: 0, mcborDcc: 0,
     };
 }
 
@@ -245,6 +247,7 @@ async function exercise(engine) {
         let jointPassed = 0;
         let validationPassed = 0;
         let decisionsPassed = 0;
+        let jointDecisionsPassed = 0;
         /** @type {Record<string, string>} */
         const decisionExports = {};
         let conformityPassed = 0;
@@ -323,7 +326,8 @@ async function exercise(engine) {
                             decisionExports[key] = JSON.stringify({ ...rule, [wire]: result[wire] });
                         }
                     }
-                    decisionsPassed++;
+                    if (JSON.parse(row.input).joint) jointDecisionsPassed++;
+                    else decisionsPassed++;
                 }
                 else if (category === 'conformity') conformityPassed++;
                 else if (category === 'validation') validationPassed++;
@@ -350,7 +354,10 @@ async function exercise(engine) {
                     if (mode === '--gum') gumPassed++;
                     else if (mode === '--joint') jointPassed++;
                     else if (mode === '--validation') validationPassed++;
-                    else if (mode === '--decision') decisionsPassed++;
+                    else if (mode === '--decision') {
+                        if (JSON.parse(docs[name]).joint) jointDecisionsPassed++;
+                        else decisionsPassed++;
+                    }
                     else if (mode === '--conformity') conformityPassed++;
                     else mcPassed++;
                 } catch (error) {
@@ -358,9 +365,9 @@ async function exercise(engine) {
                 }
             }
         }
-        assert.equal(decisionsPassed, Object.keys(decisionCases).length, 'Incomplete decision exchanges: ' + errors.slice(-2).join(', ').slice(0, 1000));
-        console.log(engine.name(), 'GUM:', gumPassed, 'Monte Carlo:', mcPassed, 'joint:', jointPassed, 'validation:', validationPassed, 'conformity:', conformityPassed, 'decisions:', decisionsPassed, 'calibration:', calibrationPassed);
-        if (metrologyOnly) return { ...emptyResult(browser.version(), errors), calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed };
+        assert.equal(decisionsPassed + jointDecisionsPassed, Object.keys(decisionCases).length, 'Incomplete decision exchanges: ' + errors.slice(-2).join(', ').slice(0, 1000));
+        console.log(engine.name(), 'GUM:', gumPassed, 'Monte Carlo:', mcPassed, 'joint:', jointPassed, 'validation:', validationPassed, 'conformity:', conformityPassed, 'decisions:', decisionsPassed, 'joint decisions:', jointDecisionsPassed, 'calibration:', calibrationPassed);
+        if (metrologyOnly) return { ...emptyResult(browser.version(), errors), calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed, jointDecisions: jointDecisionsPassed };
 
         // 1. RFC 10073 Known-Answer Tests
         let rfcVectors = 0;
@@ -702,7 +709,7 @@ async function exercise(engine) {
             xml: xmlPassed,
             schematron,
             units: unitsPassed,
-            calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed,
+            calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed, jointDecisions: jointDecisionsPassed,
             mcbor: mcborPassed,
             mcborDcc: mcborDccPassed,
             errors,

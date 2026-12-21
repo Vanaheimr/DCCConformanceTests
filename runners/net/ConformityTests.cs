@@ -5,7 +5,7 @@ using System.Xml.Linq;
 using org.GraphDefined.Vanaheimr.DCC;
 using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
-internal static class ConformityTests
+internal static partial class ConformityTests
 {
     private static XElement Read(string xml)
     {
@@ -41,6 +41,8 @@ internal static class ConformityTests
     {
         using var document = JsonDocument.Parse(input);
         var d = document.RootElement;
+        var joint = d.TryGetProperty("joint", out var j);
+        if (joint && j.GetProperty("kind").GetString() != "dcc") return AssessJoint(j);
         if (d.TryGetProperty("xml", out var raw) && !DCCSchema.Validate(new XDocument(Read(raw.GetString()!))).IsValid)
             return new { rejected = true, errors = DCCSchematron.Validate(raw.GetString()!).Findings
                 .Where(f => f.Role == "error").Select(f => f.Id) };
@@ -53,16 +55,34 @@ internal static class ConformityTests
         var capture = d.TryGetProperty("capture", out var c) && c.GetBoolean();
         try
         {
-            var t = Limits(d.GetProperty("tolerance"));
-            var limits = d.TryGetProperty("guard", out var guard) ? DCCConformity.Guarded(t, Number(guard))
-                : new DCCConformity(t, d.TryGetProperty("acceptance", out var a) ? Limits(a) : null);
-            var mode = Enum.Parse<DCCDecisionMode>(d.GetProperty("mode").GetString()!, true);
-            var rule = new DCCDecisionRule(limits, d.GetProperty("unit").GetString()!, mode,
-                d.TryGetProperty("multiplier", out var r) ? Number(r) : null);
-            var statement = capture ? rule.CreateStatement(quantities) : admin.Statements!.Single();
+            DCCStatementMetaData[] statements;
+            bool consistent;
+            if (joint)
+            {
+                var jointRule = JointRule(j);
+                var axes = j.GetProperty("individual").EnumerateArray().Select((t, i) =>
+                    new DCCDecisionRule(new DCCConformity(Limits(t)), j.GetProperty("units")[i].GetString()!)).ToArray();
+                statements = capture
+                    ? [jointRule.CreateStatement(quantities), .. axes.Select((rule, i) => rule.CreateStatement([quantities[i]]))]
+                    : admin.Statements!.ToArray();
+                consistent = statements.Length == 1 + axes.Length && jointRule.Matches(statements[0], quantities) &&
+                    axes.Select((rule, i) => rule.Matches(statements[i + 1], [quantities[i]])).All(x => x);
+            }
+            else
+            {
+                var t = Limits(d.GetProperty("tolerance"));
+                var limits = d.TryGetProperty("guard", out var guard) ? DCCConformity.Guarded(t, Number(guard))
+                    : new DCCConformity(t, d.TryGetProperty("acceptance", out var a) ? Limits(a) : null);
+                var mode = Enum.Parse<DCCDecisionMode>(d.GetProperty("mode").GetString()!, true);
+                var rule = new DCCDecisionRule(limits, d.GetProperty("unit").GetString()!, mode,
+                    d.TryGetProperty("multiplier", out var r) ? Number(r) : null);
+                statements = capture ? [rule.CreateStatement(quantities)] : admin.Statements!.ToArray();
+                consistent = statements.Length == 1 && rule.Matches(statements[0], quantities);
+            }
+            var statement = statements[0];
             var cert = capture ? new DigitalCalibrationCertificate(
                 new DCCAdministrativeData(admin.DccSoftware, admin.CoreData, admin.Items, admin.CalibrationLaboratory,
-                    admin.ResponsiblePersons, admin.Customer, admin.RefTypeDefinitions, [statement]),
+                    admin.ResponsiblePersons, admin.Customer, admin.RefTypeDefinitions, statements),
                 source.MeasurementResults, source.ReportTitle, source.Comment, source.Document,
                 source.SchemaVersion, schemaLocation: source.SchemaLocation) : source;
             var xml = cert.ToCanonicalXmlString();
@@ -71,10 +91,11 @@ internal static class ConformityTests
                 ["statuses"] = (statement.ConformityXmlList ?? [statement.Conformity!.Value])
                     .Select(x => JsonNamingPolicy.CamelCase.ConvertName(x.ToString())),
                 ["convention"] = statement.Convention,
-                ["consistent"] = rule.Matches(statement, quantities),
+                ["consistent"] = consistent,
                 ["valid"] = DCCSchema.Validate(new XDocument(Read(xml))).IsValid,
                 ["errors"] = semantic.Findings.Where(f => f.Role == "error").Select(f => f.Id)
             };
+            if (joint) result["individual"] = statements.Skip(1).Select(s => JsonNamingPolicy.CamelCase.ConvertName(s.Conformity!.Value.ToString()));
             if (capture)
             {
                 result["xml"] = xml;

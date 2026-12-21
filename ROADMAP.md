@@ -1,0 +1,59 @@
+# DCC conformance roadmap
+
+The suite targets DCC 3.4.0. The current [schema baseline](README.md#digital-calibration-certificate-conformance-tests)
+is PTB 3.4.0-rc.4 with D-SI 2.3.0. Keep the schema pins, version guards,
+fixtures and both library bundles in sync for any later migration.
+
+## Metrology and validation
+
+| Phase | State | Deliverable and evidence |
+| --- | --- | --- |
+| 1–3 | Done | [Schematron](README.md#schematron-for-dcc-340-rc4) rule inventory, PTB comparison, local profile and fixtures. See the [inventory](schematron/INVENTORY.md). |
+| 4 | Done | [Native Schematron](README.md#native-validation-and-exchange) in DCC.NET, Node and browsers with cross-reader checks. |
+| 5 | Done | [Metrological assertions](README.md#metrological-rules) and full positive semidefiniteness checks on covariance matrices. |
+| 6 | Done | [First-order GUM](vectors/gum.py) for correlated inputs, Jacobians and output covariances. |
+| 7 | Done | [Scalar Monte Carlo](vectors/monte_carlo.py), fixed and adaptive trials, coverage intervals and D-SI exchange. |
+| 8 | Done | [Joint Monte Carlo](vectors/joint.py), correlated outputs, rank and coverage regions. |
+| 9 | Done | [JCGM 101 section 8](vectors/validation.py) validation of scalar GUM predictions with Monte Carlo. |
+| 10 | Done | [JCGM 106](vectors/conformity.py) scalar probabilities, specific and global decision risks. |
+| 11 | Done | [ILAC-G8 and JCGM 106 decisions](vectors/decisions.py) and complete XML and mCBOR-DCC statement exchange. The boundary choices and `DCC-Decision/1` description are local conventions. |
+| 12 | Done | [Joint conformity](README.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](vectors/joint_conformity.py) cover .NET, Node and browser interoperability. |
+
+## Other completed work
+
+- [Shared XML vectors](README.md#shared-vectors), PTB XSD comparison, round trips, [mutation tests](README.md#mutation-tests), CI and extended Nightly checks.
+- [XML signatures](README.md#xml-signatures) and [private key exchange](README.md#private-key-exchange-between-dccnet-and-dccts) with classical, post-quantum, dual-hybrid and atomic composite profiles. See the README for the exact coverage by provider.
+- [Lossless mCBOR-DCC and COSE](MCBOR-DCC.md), including independent COSE.NET and COSE.TS checks.
+- [Calibration curves and maximum permissible errors](README.md#calibration-curves-and-permissible-errors) in both libraries.
+
+## Open and deferred work
+
+| Topic | Next action |
+| --- | --- |
+| PTB reader differences | Keep raw and adapted results visible. Retire the targeted adaptations when the three original checks for [XML-01 and JS-01](FINDINGS.md) pass upstream. NET-01 and NET-02 are resolved. |
+| PTB GitLab connectivity | Continue [monitoring](README.md#diagnosing-ptb-gitlab-connectivity) all source attempts. The [first Nightly attempt](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156917526429) timed out on Azure, the [retry](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156926749991) succeeded. The cause remains open. |
+| DCC and COSE ownership | Deferred by agreement. Revisit the [architecture proposals](CRYPTO.md) before introducing new runtime dependencies. |
+| Decision interchange | Document and version local conventions. Check for an agreed external profile before claiming portability beyond these implementations. |
+
+## Proposed next phases
+
+The following ideas have no implementation commitment or release date.
+
+| Phase | Candidate scope |
+| --- | --- |
+| 13 | Effective degrees of freedom, Welch–Satterthwaite and Student-t coverage factors. |
+| 14 | Uncertainty budgets with signed sensitivities, correlations and contribution analysis. |
+| 15 | Weighted and generalized least squares, inverse calibration, residuals and uncertainty bands. |
+| 16 | Drift, stability and time-dependent uncertainty. |
+| 17 | Metrological traceability and propagation across chains of calibration certificates. |
+| 18 | Instrument history and comparison of successive calibrations. |
+| 19 | X.509 trust paths, revocation, timestamps and long-term signature validation. Existing signature checks do not establish chain trust. |
+| 20 | Generative certificate testing and minimization of failing examples. |
+
+Other ideas include broader unit algebra and performance benchmarks for large
+certificates, long measurement series and post-quantum signatures.
+
+When closing a phase, link its executable evidence here and update the
+[README](README.md) with its scope, limitations and test coverage. Use
+[GitHub Actions](https://github.com/Vanaheimr/DCCConformanceTests/actions)
+for live CI and Nightly results.

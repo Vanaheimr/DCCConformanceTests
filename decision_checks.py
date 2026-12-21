@@ -1,12 +1,14 @@
 """ILAC-G8 decisions, DCC statement mutations and XML/mCBOR-DCC interchange."""
 import json
 from decimal import Decimal
+from itertools import chain
 from pathlib import Path
 
 from lxml import etree as ET
 
 from vectors import DCC, SI
 from vectors.decisions import vectors
+from vectors.joint_conformity import vectors as joint_vectors
 
 
 def inspect(xml, request, expected, xsd):
@@ -33,10 +35,16 @@ def inspect(xml, request, expected, xsd):
         if id1 != id2 or list(canonical(a)) != list(canonical(b)):
             return False
     statements = list(doc.iter(DCC + "statement"))
-    if len(statements) != 1:
+    if "joint" in request:
+        if len(statements) != 1 + len(after):
+            return False
+        for axis, (key, _), status in zip(statements[1:], after, expected["individual"], strict=True):
+            if axis.get("refId") != key or axis.findtext(DCC + "conformity") != status:
+                return False
+    elif len(statements) != 1:
         return False
     statement = statements[0]
-    tag = "conformity" if len(after) == 1 else "conformityXMLList"
+    tag = "conformity" if len(after) == 1 or "joint" in request else "conformityXMLList"
     return (statement.get("refId") == " ".join(i for i, _ in after) and
             statement.findtext(DCC + "convention") == expected["convention"] and
             statement.findtext(DCC + tag) == " ".join(expected["statuses"]))
@@ -44,12 +52,13 @@ def inspect(xml, request, expected, xsd):
 
 def exercise(run, check, xsd, extended, export):
     inputs, expected, browser, previous = {}, {}, {}, {}
-    for key, request, target in vectors(extended):
+    for key, request, target in chain(vectors(extended), joint_vectors(extended)):
         if key in inputs:
             raise ValueError(f"Duplicate decision case {key}")
         inputs[key], expected[key] = request, target
-        verdict = xsd.validate_tree(ET.fromstring(request["xml"].encode()))
-        check(f"decision/input/{key}", verdict.is_valid, verdict.errors)
+        if "xml" in request:
+            verdict = xsd.validate_tree(ET.fromstring(request["xml"].encode()))
+            check(f"decision/input/{key}", verdict.is_valid, verdict.errors)
     requests = {k: json.dumps(v) for k, v in inputs.items()}
     for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
         incoming = {}
@@ -60,7 +69,7 @@ def exercise(run, check, xsd, extended, export):
                 browser[path] = dict(input=requests[key], expected=dict(response))
             xml, binary = response.pop("xml", None), response.pop("hex", None)
             check(path, response == target, (target, response))
-            if not inputs[key]["capture"] or target.get("rejected"):
+            if not inputs[key].get("capture") or target.get("rejected"):
                 continue
             check(path + "/export", bool(xml and binary and inspect(xml, inputs[key], target, xsd)), xml)
             if not xml or not binary:
@@ -84,4 +93,5 @@ def exercise(run, check, xsd, extended, export):
 
     if export:
         Path("results/decisions.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
-    return len(requests)
+    joint = sum("joint" in r for r in inputs.values())
+    return len(requests) - joint, joint
