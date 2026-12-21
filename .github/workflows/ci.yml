@@ -25,28 +25,49 @@ env:
 jobs:
   sources:
     runs-on: ubuntu-26.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Record PTB GitLab destination and runner egress
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          PTB_RUNNER_ENV: ${{ runner.environment }}
+        run: python3 ptb_diagnostics.py start
       - name: Resolve submodules once for both platforms
         shell: bash
+        timeout-minutes: 12
         env:
           NIGHTLY: ${{ inputs.nightly }}
+          TZ: UTC
+          GIT_TRACE_CURL_NO_DATA: '1'
+          GIT_TRACE_REDACT: '1'
         run: |
+          diagnostics="$RUNNER_TEMP/ptb-diagnostics"
+          if [[ -f "$diagnostics/ptb-connectivity.json" ]]; then
+            exec 2> >(tee >(python3 ptb_diagnostics.py errors) >&2)
+          fi
           retry() {
-            for delay in 10 30; do
-              if "$@"; then return 0; fi
+            local phase=$1 attempt=0 delay status GIT_TRACE_CURL
+            shift
+            for delay in 10 30 0; do
+              attempt=$((attempt + 1))
+              if [[ -f "$diagnostics/ptb-connectivity.json" ]]; then
+                date -u +%FT%TZ > "$diagnostics/$phase-$attempt.utc"
+                export GIT_TRACE_CURL="$diagnostics/$phase-$attempt.trace"
+              fi
+              if "$@"; then return 0; else status=$?; fi
+              if [[ "$delay" == 0 ]]; then return "$status"; fi
               sleep "$delay"
             done
-            "$@"
           }
-          retry git submodule update --init --checkout --jobs 3
+          retry pinned git submodule update --init --checkout --jobs 3
           if [[ "$NIGHTLY" == true ]]; then
-            retry git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS libs/COSE.NET \
+            retry upstream git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS libs/COSE.NET \
               libs/MetrologicalCBOR.NET libs/dcc-js libs/dcclib
           fi
           git submodule status
@@ -54,6 +75,18 @@ jobs:
           for name in $DCC_DEPENDENCIES; do
             git -C "libs/$name" bundle create "../../bundles/$name.bundle" HEAD
           done
+      - name: Summarize PTB Git connections
+        if: always()
+        continue-on-error: true
+        run: python3 ptb_diagnostics.py finish
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: ptb-connectivity-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ptb-diagnostics/ptb-connectivity.json
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           name: dependency-bundles

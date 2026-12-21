@@ -651,6 +651,34 @@ Both workflows support manual dispatch, run the adapted suite with `--strict`,
 list the original PTB failures in the job summary and retain JSON reports
 and XML inputs for 14 days.
 
+### Diagnosing PTB GitLab connectivity
+
+The `sources` job records Git connections to `gitlab1.ptb.de:443` during the
+normal checkout. It sends no extra Git requests to PTB. After a failure,
+open the affected **run attempt**, then inspect **Set up job** for the
+runner's cloud, region and worker ID. The job summary and the
+`ptb-connectivity-<attempt>` artifact contain the filtered report. The
+workflow reserves time to publish it even when the checkout step hits
+its 12-minute timeout. A cancelled runner may leave only the live log.
+
+- `resolved_ips` records the runner's DNS snapshot. `transport` contains UTC
+  events from [Git's curl trace](https://git-scm.com/docs/git#Documentation/git.txt-GITTRACECURL).
+  The batch distinguishes pinned checkouts from Nightly updates and retries.
+  A `trying` event identifies an attempted address. A `connected` event
+  records a connection reported by curl. Parallel requests can interleave.
+- `git_errors` contains the original PTB connection errors and their UTC
+  arrival times on stderr. Git can buffer these lines during parallel clones.
+  Use the trace for connection timing and the Git error for the repository URL.
+- On GitHub-hosted runners, `egress_at_ipify` records the public address seen
+  by [ipify](https://www.ipify.org/) for each resolved address family when
+  available. These HTTPS lookups send no repository data. The route and NAT
+  address seen by PTB may differ. Only PTB can confirm the source at its edge.
+
+The [diagnostic script](ptb_diagnostics.py) exports only selected events.
+Raw traces stay in the runner's temporary directory. Headers, cookies,
+query strings and response bodies are excluded from the artifact. Missing
+diagnostic data does not change checkout success or failure.
+
 ## Other readers considered
 
 [Awazira.PDF](https://awazira.com/products/pdf/docs/industrial/conformity)
