@@ -585,6 +585,29 @@ or seed and separately reads the interval. Each browser both imports
 .NET XML and sends its own exports back to .NET. Including the exchanges,
 there are 45 browser checks per engine in CI and 52 in Nightly.
 
+### Validate GUM results with Monte Carlo
+
+The [validation vectors](vectors/validation.py) exercise
+[JCGM 101:2008, section 8](https://www.bipm.org/documents/20126/2071204/JCGM_101_2008_E.pdf#page=41)
+in DCC.NET, Node and browsers. CI runs 29 cases per library and Nightly
+runs 34. Ten requests check rejection of incompatible units and probabilities,
+invalid intervals, precision, factors and batch budgets.
+
+The Python reference uses pooled sample statistics to derive the comparison
+tolerance δ. It tests the four batch statistics against δ/5 and compares
+both endpoint differences with δ, including ties. Cases cover the first
+adaptive rows in JCGM 101 tables 2 and 3, a Gaussian input, a squared
+uniform input with zero sensitivity at the origin and a controlled shift
+between batches. The shift produces endpoint agreement before the simulation
+stabilizes. The outcome remains inconclusive until the stricter test passes.
+
+Ten cases transfer pairs of D-SI quantities in both directions. The suite
+validates each `si:expandedMU` and `si:coverageIntervalMU` document against
+the D-SI schema. The receiving library recomputes the endpoint comparison
+using only those two readings and the requested precision. The data do
+not establish convergence. Including XML imports and exports, each browser
+runs 49 checks in CI and 54 in Nightly.
+
 ### Joint Monte Carlo propagation under GUM Supplement 2
 
 The [joint vectors](vectors/joint.py) exercise

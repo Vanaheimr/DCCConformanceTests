@@ -29,8 +29,13 @@ def draws(request):
                     yield (z * multiplier).quantize(D("1e-24"))
 
     z = normals()
+    i = 0
     while True:
         match request["model"]:
+            case "shift":
+                offset = D(request["shift"]) if i >= 10000 else D(0)
+                yield (1 if i % 2 else -1) + offset
+                i += 1
             case "constant":
                 yield D("17.125")
             case "rectangular":
@@ -71,7 +76,7 @@ def summary(values, probability, interval):
                 lower=str(ordered[rank]), upper=str(ordered[rank + q]))
 
 
-def reference(request):
+def reference(request, *, validation=False):
     """Evaluate scalar fixtures and the four adaptive stopping statistics independently."""
     with localcontext() as ctx:
         ctx.prec = 78
@@ -97,6 +102,9 @@ def reference(request):
             digits = request.get("digits", 2)
             rounded = u.quantize(D(1).scaleb(u.adjusted() - digits + 1))
             delta = D(".5").scaleb(rounded.adjusted() - digits + 1) if u else D(0)
+
+            if validation:
+                delta /= 5  # JCGM 101 section 8.2
 
             def stable(field):
                 stats = [D(row[field]) for row in batches]

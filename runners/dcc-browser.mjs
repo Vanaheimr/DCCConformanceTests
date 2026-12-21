@@ -1,4 +1,5 @@
 // Browser bundle entry point for Playwright interoperability tests.
+export { validation } from './validation.mts';
 export { joint } from './joint.mts';
 export { monteCarlo } from './monte-carlo.mts';
 export { gum } from './gum.mts';
