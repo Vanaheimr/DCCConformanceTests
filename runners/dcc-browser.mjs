@@ -1,4 +1,5 @@
 // Browser bundle entry point for Playwright interoperability tests.
+export { monteCarlo } from './monte-carlo.mts';
 export { gum } from './gum.mts';
 export { calibration } from './calibration.mts';
 export { DCCSchematron, DigitalCalibrationCertificate, DSIError, parseXml, serializeXml } from '../libs/DCC.TS/dist/index.js';

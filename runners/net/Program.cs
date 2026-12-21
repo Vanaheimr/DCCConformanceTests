@@ -119,6 +119,11 @@ foreach (var (name, input) in inputs)
             results[name] = new { reading = Reading(reading) };
             continue;
         }
+        if (args.Contains("--mc"))
+        {
+            results[name] = MonteCarloTests.Run(input);
+            continue;
+        }
         if (args.Contains("--gum"))
         {
             results[name] = GumTests.Run(input);

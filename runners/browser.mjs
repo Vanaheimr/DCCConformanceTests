@@ -10,7 +10,7 @@ import { checkSchematron } from './browser-schematron.mjs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -31,7 +31,7 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
 const metrologyOnly = process.argv.includes('--metrology');
@@ -39,7 +39,7 @@ const semanticCases = report.schematron?.cases;
 // Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 if (schematronOnly) assert.ok(semanticCases && Object.keys(semanticCases).length, 'Export the Schematron suite first');
-else if (metrologyOnly) assert.ok(report.gumCases && report.calibrationCases, 'Export the metrology suite first');
+else if (metrologyOnly) assert.ok(report.monteCarloCases && report.gumCases && report.calibrationCases, 'Export the metrology suite first');
 else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const calibrationCases = report.calibrationCases ? JSON.parse(read('results/calibration.json')) : {};
@@ -55,6 +55,14 @@ if (report.gumCases) {
     const imports = Object.keys(gumCases).filter(k => k.startsWith('gum/DCC.NET->DCC.TS/'));
     assert.ok(imports.length > 0);
     for (const key of imports) assert.ok(gumCases[key.replace('DCC.NET->DCC.TS', 'browser->DCC.NET')]);
+}
+/** @type {Record<string, {input: string, expected: unknown}>} */
+const mcCases = report.monteCarloCases ? JSON.parse(read('results/monte-carlo.json')) : {};
+if (report.monteCarloCases) {
+    assert.equal(Object.keys(mcCases).filter(k => k.startsWith('mc/DCC.TS/')).length, report.monteCarloCases);
+    const imports = Object.keys(mcCases).filter(k => k.startsWith('mc/DCC.NET->DCC.TS/'));
+    assert.ok(imports.length > 0);
+    for (const key of imports) assert.ok(mcCases[key.replace('DCC.NET->DCC.TS', 'browser->DCC.NET')]);
 }
 const bundle = await build({
     entryPoints: ['runners/dcc-browser.mjs'], bundle: true, format: 'iife',
@@ -160,7 +168,7 @@ function runBatch(command, args, documents, label, errors) {
 function emptyResult(version, errors) {
     return {
         version, errors, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
-        node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, gum: 0, mcbor: 0, mcborDcc: 0,
+        node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, gum: 0, monteCarlo: 0, mcbor: 0, mcborDcc: 0,
     };
 }
 
@@ -190,18 +198,32 @@ async function exercise(engine) {
         // Replay checked Node cases, import .NET XML and have .NET read the browser's own exports.
         let calibrationPassed = 0;
         let gumPassed = 0;
+        let mcPassed = 0;
+        /** @type {Record<string, string>} */
+        const samples = {};
         /** @type {Record<string, string>} */
         const matrices = {};
-        for (const [name, row] of Object.entries({ ...calibrationCases, ...gumCases })) {
+        for (const [name, row] of Object.entries({ ...calibrationCases, ...gumCases, ...mcCases })) {
             try {
                 const gum = name.startsWith('gum/');
+                const mc = name.startsWith('mc/');
                 const result = await page.evaluate(
-                    /** @param {{input: string, gum: boolean}} request */
+                    /** @param {{input: string, gum: boolean, mc: boolean}} request */
                     request => {
                         const api = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                        if (request.mc) return api.monteCarlo(request.input);
                         return request.gum ? api.gum(request.input) : api.calibration(request.input);
-                    }, { input: row.input, gum },
+                    }, { input: row.input, gum, mc },
                 );
+                if (name.startsWith('mc/browser->DCC.NET/')) {
+                    assert.ok('xml' in result && result.xml);
+                    const { probability, interval } = JSON.parse(row.input);
+                    if (name.includes('/interval/')) {
+                        assert.ok('resultXml' in result && result.resultXml);
+                        samples[name] = JSON.stringify({ resultXml: result.resultXml });
+                    } else samples[name] = JSON.stringify({ xml: result.xml, probability, interval });
+                    continue;
+                }
                 if (name.startsWith('gum/browser->DCC.NET/')) {
                     assert.ok('xml' in result && result.xml);
                     const { jacobian, k, format } = JSON.parse(row.input);
@@ -209,27 +231,32 @@ async function exercise(engine) {
                     continue;
                 }
                 assert.deepEqual(result, row.expected);
-                if (gum) gumPassed++;
+                if (mc) mcPassed++;
+                else if (gum) gumPassed++;
                 else calibrationPassed++;
             } catch (error) {
                 errors.push(`${name} failed: ${String(error)}`);
             }
         }
-        if (Object.keys(matrices).length) {
-            const received = JSON.parse(execFileSync('dotnet', [dll, '--gum'], {
-                input: JSON.stringify(matrices), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+        for (const [mode, docs, cases] of /** @type {const} */ ([
+            ['--gum', matrices, gumCases], ['--mc', samples, mcCases],
+        ])) {
+            if (!Object.keys(docs).length) continue;
+            const received = JSON.parse(execFileSync('dotnet', [dll, mode], {
+                input: JSON.stringify(docs), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
             }));
-            for (const name of Object.keys(matrices)) {
+            for (const name of Object.keys(docs)) {
                 try {
-                    assert.deepEqual(received[name], gumCases[name].expected);
-                    gumPassed++;
+                    assert.deepEqual(received[name], cases[name].expected);
+                    if (mode === '--gum') gumPassed++;
+                    else mcPassed++;
                 } catch (error) {
                     errors.push(`${name} failed: ${String(error)}`);
                 }
             }
         }
-        console.log(engine.name(), 'GUM:', gumPassed, 'calibration:', calibrationPassed);
-        if (metrologyOnly) return { ...emptyResult(browser.version(), errors), calibration: calibrationPassed, gum: gumPassed };
+        console.log(engine.name(), 'GUM:', gumPassed, 'Monte Carlo:', mcPassed, 'calibration:', calibrationPassed);
+        if (metrologyOnly) return { ...emptyResult(browser.version(), errors), calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed };
 
         // 1. RFC 10073 Known-Answer Tests
         let rfcVectors = 0;
@@ -571,7 +598,7 @@ async function exercise(engine) {
             xml: xmlPassed,
             schematron,
             units: unitsPassed,
-            calibration: calibrationPassed, gum: gumPassed,
+            calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed,
             mcbor: mcborPassed,
             mcborDcc: mcborDccPassed,
             errors,

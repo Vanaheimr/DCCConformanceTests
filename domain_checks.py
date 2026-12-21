@@ -8,6 +8,7 @@ from lxml import etree as ET
 from vectors import SI, READINGS
 from vectors.calibration import vectors
 from vectors.gum import vectors as gum_vectors
+from vectors.monte_carlo import vectors as mc_vectors, reference as mc_reference
 
 
 def metrology(run, check, docs):
@@ -186,3 +187,73 @@ def gum(run, check, xsd, extended, export):
     if export:
         Path("results/gum.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
     return len(cases)
+
+
+def monte_carlo_matches(result, expected):
+    if "rejected" in expected:
+        return result == expected and result.get("rejected") is True
+    if result.keys() != expected.keys():
+        return False
+    for field, value in expected.items():
+        if field in ("interval", "trials", "converged", "batches"):
+            if type(result[field]) is not type(value) or result[field] != value:
+                return False
+        else:
+            # Only arithmetic involving rounded roots or non-terminating decimals can differ.
+            number = Decimal(value)
+            exact = len(number.as_tuple().digits) <= 28 and number.as_tuple().exponent >= -28
+            tolerance = Decimal(0) if exact else max(Decimal("5e-29"), abs(number) * Decimal("1e-26"))
+            if not matches(result[field], value, tolerance):
+                return False
+    return True
+
+
+def monte_carlo(run, check, xsd, extended, export):
+    requests, expected, samples, browser = {}, {}, {}, {}
+    for key, request, invalid in mc_vectors(extended):
+        if key in requests:
+            raise ValueError(f"Duplicate Monte Carlo vector {key}")
+        requests[key] = json.dumps(request)
+        expected[key], values = (dict(rejected=True), []) if invalid else mc_reference(request)
+        if values:
+            samples[key] = values
+    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+        incoming = {}
+        for key, result in run(writer, requests, "--mc").items():
+            path = f"mc/{writer}/{key}"
+            if export and writer == "DCC.TS":
+                browser[path] = dict(input=requests[key], expected=dict(result))
+            xml = result.pop("xml", None)
+            result_xml = result.pop("resultXml", None)
+            check(path, monte_carlo_matches(result, expected[key]), (expected[key], result))
+            if key not in samples:
+                continue
+            if not xml or not result_xml:
+                check(path + "/export", False, result)
+                continue
+            root = ET.fromstring(xml.encode())
+            verdict = xsd.validate_tree(root)
+            values = list(map(Decimal, root.findtext(SI + "valueXMLList", "").split()))
+            check(path + "/export", root.tag == SI + "realListXMLList" and verdict.is_valid
+                  and root.findtext(SI + "unitXMLList") == r"\volt" and values == samples[key], verdict.errors or values[:3])
+            reading = ET.fromstring(result_xml.encode())
+            verdict = xsd.validate_tree(reading)
+            check(path + "/interval", reading.tag == SI + "real" and verdict.is_valid
+                  and reading.find(".//" + SI + "coverageIntervalMU") is not None, verdict.errors or reading.tag)
+            incoming["interval/" + key] = json.dumps(dict(resultXml=result_xml))
+            # No model or seed leaves the writer. Recompute the statistics from the received values.
+            incoming[key] = json.dumps(dict(xml=xml, probability=result["probability"], interval=result["interval"]))
+        for key, result in run(reader, incoming, "--mc").items():
+            path = f"mc/{writer}->{reader}/{key}"
+            original = key.removeprefix("interval/")
+            target = expected[original]
+            if original != key:
+                target = {k: v for k, v in target.items() if k not in ("trials", "interval")}
+            check(path, monte_carlo_matches(result, target), (target, result))
+            if export and reader == "DCC.TS":
+                browser[path] = dict(input=incoming[key], expected=result)
+            if export and writer == "DCC.TS":
+                browser[f"mc/browser->DCC.NET/{key}"] = dict(input=requests[original], expected=result)
+    if export:
+        Path("results/monte-carlo.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
+    return len(requests)

@@ -560,6 +560,31 @@ Chromium, Firefox and WebKit import .NET matrices and send their own XML
 back to .NET. The report counts direct vectors and browser exchanges separately
 from calibration tests.
 
+### Monte Carlo propagation under GUM Supplement 1
+
+The [Monte Carlo vectors](vectors/monte_carlo.py) check the scalar method
+in [JCGM 101:2008, sections 7.6–7.9](https://www.bipm.org/documents/20126/2071204/JCGM_101_2008_E.pdf#page=38).
+CI runs 33 cases per library. Nightly runs 40, including 32,768-trial
+simulations and an adaptive 99.5 % interval. Thirteen invalid requests
+exercise input and budget validation. Fixed trial counts are test fixtures
+and make no general claim about the precision of a measurement.
+
+The Python reference uses a shared deterministic seed, independent decimal
+logarithms and square roots, centered residuals and explicit order statistics.
+It checks both symmetric and shortest coverage intervals, ties, singular
+covariances and the four adaptive stopping statistics. Tests also compare
+sample moments with analytical results for a squared rectangular input and
+the power of correlated voltage and current inputs.
+
+Both implementations exchange all 128 output values of each of three
+seeded simulations as `si:realListXMLList` and the corresponding scalar
+results as `si:real` with `si:coverageIntervalMU`. The suite checks the XML
+against the D-SI schema and verifies the sample order. The receiver
+recomputes the statistics from the sample list without access to the model
+or seed and separately reads the interval. Each browser both imports
+.NET XML and sends its own exports back to .NET. Including the exchanges,
+there are 45 browser checks per engine in CI and 52 in Nightly.
+
 ### Calibration curves and permissible errors
 
 The [calibration vectors](vectors/calibration.py) run against the public
