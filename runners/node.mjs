@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { joint } from './joint.mts';
 import { monteCarlo } from './monte-carlo.mts';
 import { gum } from './gum.mts';
 import { calibration } from './calibration.mts';
@@ -175,6 +176,7 @@ function processInput(input) {
         const doc = parseXml(input, { preserveWhitespace: true });
         return { ...result, xml: serializeXml(doc, { pretty: false, includeDeclaration: false }) };
     }
+    if (process.argv.includes('--joint')) return joint(input);
     if (process.argv.includes('--mc')) return monteCarlo(input);
     if (process.argv.includes('--gum')) return gum(input);
     if (process.argv.includes('--curve')) return calibration(input);

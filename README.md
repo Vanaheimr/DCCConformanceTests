@@ -585,6 +585,31 @@ or seed and separately reads the interval. Each browser both imports
 .NET XML and sends its own exports back to .NET. Including the exchanges,
 there are 45 browser checks per engine in CI and 52 in Nightly.
 
+### Joint Monte Carlo propagation under GUM Supplement 2
+
+The [joint vectors](vectors/joint.py) exercise
+[JCGM 102:2011, sections 7.6–7.8](https://www.bipm.org/documents/20126/2071204/JCGM_102_2011_E.pdf#page=36).
+CI runs 37 cases per library, including ten invalid requests. Nightly runs
+44 with larger simulations and models of up to eight outputs. Each trial
+keeps its outputs together. The example in equation (22) uses one common
+rectangular input and two independent normal inputs. Its two output
+variances are both 2 and the covariance is 1.9.
+
+The independent Python reference orthogonalizes centered columns in
+observation space to check the Mahalanobis distances. It also checks
+rectangular regions, rank-deficient samples, boundary ties, small
+covariances and grid approximations to the smallest coverage region.
+Closed regions include the point at rank ceil(pM) and all ties. Three
+controlled adaptive runs test stabilization, changing correlation and
+changing tail weight with fixed marginal means and variances.
+
+Ten cases exchange both structured `si:realList` and compact
+`si:realListXMLList` in both directions. The receiving library reads
+the estimates, units, covariance entries with their product units,
+region type, probability and common factor from schema-validated XML.
+Each browser imports .NET documents and generates its own for .NET to
+read. This gives 77 checks per browser in CI and 84 in Nightly.
+
 ### Calibration curves and permissible errors
 
 The [calibration vectors](vectors/calibration.py) run against the public
