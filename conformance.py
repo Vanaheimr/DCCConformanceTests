@@ -446,7 +446,7 @@ def main():
     schematron = {}
     if args.suite in ("all", "schematron"):
         try:
-            schematron = schematron_suite.exercise(check, xsd, args.export, args.case)
+            schematron = schematron_suite.exercise(run, check, xsd, args.export, args.case)
         except schematron_suite.UnknownCase as exc:
             parser.error(str(exc))
     calibration_cases = 0

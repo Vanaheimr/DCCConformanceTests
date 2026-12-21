@@ -1,6 +1,6 @@
 """XSD-valid DCC 3.4.0-rc.4 examples with explicit semantic expectations."""
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 
 from lxml import etree as ET
@@ -19,6 +19,7 @@ class Case:
     document: ET._Element
     local: tuple[str, ...]
     upstream: tuple[str, ...]
+    model: bool = False
 
 
 def case(key, doc, expected="", upstream=None, declarations=GLOBAL):
@@ -436,7 +437,9 @@ def spacing():
 
 
 def cases():
-    yield from placement()
+    # These exercise inheritance across the typed certificate models as well as raw XML.
+    for row in placement():
+        yield replace(row, model=True)
     yield from administration()
     yield from references()
     yield from uncertainties()

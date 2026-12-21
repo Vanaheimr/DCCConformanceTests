@@ -4,12 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium, firefox, webkit } from 'playwright';
+import { checkSchematron } from './browser-schematron.mjs';
 
 /** @typedef {import('playwright').BrowserType} BrowserType */
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, units: number, calibration: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -30,11 +31,14 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ calibrationCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
+const schematronOnly = process.argv.includes('--schematron');
+const semanticCases = report.schematron?.cases;
 // Verify every selected HashSLH-DSA profile. Limit expensive browser key generation to 128f.
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
-assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
+if (schematronOnly) assert.ok(semanticCases && Object.keys(semanticCases).length, 'Export the Schematron suite first');
+else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const calibrationCases = report.calibrationCases ? JSON.parse(read('results/calibration.json')) : {};
 if (report.calibrationCases) {
@@ -142,6 +146,14 @@ function runBatch(command, args, documents, label, errors) {
     return verified;
 }
 
+/** @param {string} version @param {string[]} errors @returns {EngineResult} */
+function emptyResult(version, errors) {
+    return {
+        version, errors, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
+        node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, mcbor: 0, mcborDcc: 0,
+    };
+}
+
 /**
  * @param {BrowserType} engine
  * @returns {Promise<EngineResult>}
@@ -156,6 +168,14 @@ async function exercise(engine) {
         await page.goto('http://localhost/');
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
+        let schematron = 0;
+        if (semanticCases) {
+            schematron = await checkSchematron(page, dll, semanticCases, errors);
+            schematron += await checkSchematron(page, dll, semanticCases, errors, true);
+            const count = Object.values(semanticCases).reduce((n, c) => n + (c.model ? 2 : 1), 0);
+            console.log(engine.name(), 'Schematron:', schematron, '/', 3 * count);
+        }
+        if (schematronOnly) return { ...emptyResult(browser.version(), errors), schematron };
 
         // 1. RFC 10073 Known-Answer Tests
         let rfcVectors = 0;
@@ -510,6 +530,7 @@ async function exercise(engine) {
             node: verifiedNode,
             dotnet: [...verifiedNet, ...verifiedPortable],
             xml: xmlPassed,
+            schematron,
             units: unitsPassed,
             calibration: calibrationPassed,
             mcbor: mcborPassed,
@@ -528,21 +549,7 @@ for (const engine of [chromium, firefox, webkit]) {
     try {
         results[engine.name()] = await exercise(engine);
     } catch (error) {
-        results[engine.name()] = {
-            version: 'unavailable',
-            rfcVectors: 0,
-            hashVectors: 0,
-            hashXmlVerified: [],
-            hashMlXmlVerified: [],
-            node: [],
-            dotnet: [],
-            xml: 0,
-            units: 0,
-            calibration: 0,
-            mcbor: 0,
-            mcborDcc: 0,
-            errors: [String(error)],
-        };
+        results[engine.name()] = emptyResult('unavailable', [String(error)]);
     }
     writeFileSync('results/browser.json', JSON.stringify(results, null, 2));
 }

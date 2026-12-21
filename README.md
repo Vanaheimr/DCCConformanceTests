@@ -444,14 +444,45 @@ it produces precisely the specified findings. For example, `ref-mixed` uses
 `refId="meter unknown"`. The PTB rule accepts one resolved ID. The local rule
 reports `REF-UNKNOWN` on the attribute.
 
+### Native validation and exchange
+
+[DCC.NET](libs/DCC.NET/DCC/Schemas/DCCSchematron.cs) and
+[DCC.TS](libs/DCC.TS/src/schemas/schematron.ts) implement the fixed Vanaheimr
+profile offline. The suite compares both libraries' embedded sources with
+the reviewed `.sch` file. SaxonC independently evaluates that file. For
+every case the native result must agree on validity and every occurrence
+of each rule ID, role, namespace-qualified XPath and message. Diagnostic
+order is immaterial. XSD validity and the semantic verdict stay separate.
+
+| Input | .NET and Node | Chromium, Firefox and WebKit, each |
+| --- | ---: | ---: |
+| 250 XML documents | 1,000 | 750 |
+| 57 of those documents as typed certificate models | 228 | 171 |
+| **Total verdict comparisons** | **1,228** | **921** |
+
+Both libraries validate each original and each other's serialized XML.
+For raw XML, canonical comparison also checks that the exchange preserves
+content, including whitespace inside lists. The typed cases cover measurement
+context at shared, result, nested list and quantity level. They call
+`ValidateSchematron()` and `validateSchematron()` on parsed certificates.
+SaxonC rechecks their serialized models because a model can normalize XML.
+Each browser validates the originals and the .NET exports, then sends its
+own serialization back to .NET.
+
+After building the adapters and installing the Playwright engines, run
+
 ```sh
 python conformance.py --suite schematron --strict --export
+node runners/browser.mjs --schematron
 python conformance.py --suite schematron --case ref-mixed --strict --export
+node runners/browser.mjs --schematron
 ```
 
-Each export replaces `results/schematron/` with the selected XML inputs.
+Each export replaces `results/schematron/` with the selected XML inputs
+and .NET exchanges. The browser runner writes `results/browser.json`.
 In `results/report.json`, `schematron.cases` contains expected findings and
-actual SVRL diagnostics with locations and messages. The `counts` and
+actual SVRL diagnostics with locations and messages. The `interop` field
+reports passed and expected comparisons by exchange path. The `counts` and
 `ruleCounts` fields show occurrences and profile sizes. The comparison
 `differencesBeyondVersion` lists documents with differing ID or severity
 counts after excluding the version check from this statistic alone.

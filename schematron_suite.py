@@ -1,4 +1,5 @@
-"""Run the unmodified PTB source and the independent rc.4 profile on identical XML."""
+"""Compare PTB, the rc.4 profile and native validators on original and exchanged XML."""
+import json
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -93,7 +94,53 @@ class UnknownCase(ValueError):
     pass
 
 
-def exercise(check, xsd, export=False, case_id=None):
+def matches(findings, verdict):
+    """Compare every occurrence independently of the Schematron pattern traversal order."""
+    def sorted_rows(rows):
+        return sorted(rows, key=lambda row: (row["id"], row["role"], row["location"], row["message"]))
+
+    return (verdict.get("isValid") is (not any(f["role"] == "error" for f in findings))
+            and sorted_rows(verdict["findings"]) == sorted_rows(findings))
+
+
+def interop(run, check, inputs, results, folder, profile, model=False):
+    if not inputs:
+        return {}
+    paths = {}
+    mode = "model" if model else "xml"
+    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+        if not model:
+            bundled = run(writer, {"profile": ""}, "--schematron-profile")["profile"]
+            check(f"schematron/{writer}/profile",
+                  isinstance(bundled, str) and bundled.replace("\r\n", "\n") == PROFILE.read_text("utf8"),
+                  "The library must embed the exact reviewed .sch source")
+        original = run(writer, inputs, "--schematron", "--model" if model else "--exchange")
+        exchanged = {key: row["xml"] for key, row in original.items() if row.get("xml")}
+        replay = run(reader, exchanged, "--schematron", *(["--model"] if model else []))
+        if folder and writer == "DCC.NET":
+            (folder / f"dotnet-{mode}.json").write_text(json.dumps(exchanged), encoding="utf8")
+        for path, observations in ((writer, original), (f"{writer}->{reader}", replay)):
+            passed = 0
+            for key, xml in inputs.items():
+                verdict = observations.get(key, {})
+                expected = results[key]["dcc-3.4.0"]["findings"]
+                ok = matches(expected, verdict)
+                if model:
+                    # Models may change formatting. Independently validate the serialized model's findings.
+                    ok = ok and bool(verdict.get("xml")) and matches(profile.evaluate(verdict["xml"]), verdict)
+                elif path == writer:
+                    ok = (ok and key in exchanged and
+                          ET.canonicalize(xml, rewrite_prefixes=True) ==
+                          ET.canonicalize(exchanged[key], rewrite_prefixes=True))
+                check(f"schematron/{mode}/{path}/{key}", ok,
+                      dict(expected=expected, actual=verdict.get("error", verdict.get("findings")),
+                           isValid=verdict.get("isValid")))
+                passed += ok
+            paths[f"{mode}/{path}"] = dict(passed=passed, expected=len(inputs))
+    return paths
+
+
+def exercise(run, check, xsd, export=False, case_id=None):
     selected = [row for row in cases() if case_id is None or row.key == case_id]
     if not selected:
         raise UnknownCase(f"Unknown Schematron case {case_id!r}")
@@ -106,15 +153,17 @@ def exercise(check, xsd, export=False, case_id=None):
             rmtree(folder)
         folder.mkdir(parents=True)
     results = {}
+    inputs = {}
     differences = []
     counts = {p.name: Counter() for p in profiles}
     for row in selected:
         xml = ET.tostring(row.document, encoding="unicode")
+        inputs[row.key] = xml
         if export:
             (folder / f"{row.key}.xml").write_text(xml, "utf8")
         verdict = xsd.validate_tree(ET.fromstring(xml.encode()))
         check(f"schematron/{row.key}/xsd", verdict.is_valid, verdict.errors)
-        results[row.key] = dict(xsdValid=verdict.is_valid)
+        results[row.key] = dict(xsdValid=verdict.is_valid, model=row.model)
         observations = []
         for profile in profiles:
             codes = row.upstream if profile.upstream else row.local
@@ -137,7 +186,12 @@ def exercise(check, xsd, export=False, case_id=None):
             observed = counts[profile.name].keys()
             check(f"schematron/coverage/{profile.name}", observed == reachable,
                   dict(missing=sorted(reachable - observed), unexpected=sorted(observed - reachable)))
+    target = folder if export else None
+    paths = interop(run, check, inputs, results, target, profiles[1])
+    models = {row.key: inputs[row.key] for row in selected if row.model}
+    paths.update(interop(run, check, models, results, target, profiles[1], model=True))
     print(f"Schematron | {len(counts[profiles[0].name])} PTB and "
-          f"{len(counts[profiles[1].name])} local checks produced findings")
-    return dict(counts=counts, cases=results, differencesBeyondVersion=differences,
+          f"{len(counts[profiles[1].name])} local checks produced findings | "
+          f"{sum(p['passed'] for p in paths.values())}/{sum(p['expected'] for p in paths.values())} native verdicts")
+    return dict(counts=counts, cases=results, differencesBeyondVersion=differences, interop=paths,
                 ruleCounts={p.name: len(p.lookup) for p in profiles})

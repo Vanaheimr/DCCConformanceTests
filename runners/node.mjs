@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { calibration } from './calibration.mts';
 import {
-    DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal, formatDSIProbability,
+    DCCSchema, DCCSchematron, DigitalCalibrationCertificate, formatDSIDecimal, formatDSIProbability,
+    parseXml, serializeXml,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
     tryToVolts, tryToAmperes, tryToWatts,
 } from '../libs/DCC.TS/dist/index.js';
@@ -161,6 +162,17 @@ function projectModel(certificate) {
 
 /** @param {string} input */
 function processInput(input) {
+    if (process.argv.includes('--schematron-profile')) return DCCSchematron.getProfileSource();
+    if (process.argv.includes('--schematron')) {
+        if (process.argv.includes('--model')) {
+            const model = DigitalCalibrationCertificate.parse(input);
+            return { ...model.validateSchematron(), xml: model.toXmlString() };
+        }
+        const result = DCCSchematron.validate(input);
+        if (!process.argv.includes('--exchange')) return result;
+        const doc = parseXml(input, { preserveWhitespace: true });
+        return { ...result, xml: serializeXml(doc, { pretty: false, includeDeclaration: false }) };
+    }
     if (process.argv.includes('--curve')) return calibration(input);
     if (process.argv.includes('--mcbor-dcc-encode')) {
         const cert = DigitalCalibrationCertificate.parse(input);

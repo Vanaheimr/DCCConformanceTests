@@ -16,6 +16,36 @@ foreach (var (name, input) in inputs)
 {
     try
     {
+        if (args.Contains("--schematron-profile"))
+        {
+            results[name] = DCCSchematron.GetProfileSource();
+            continue;
+        }
+        if (args.Contains("--schematron"))
+        {
+            var model = args.Contains("--model") ? DigitalCalibrationCertificate.Parse(input) : null;
+            var verdict = model?.ValidateSchematron() ?? DCCSchematron.Validate(input);
+            string? xml = model?.ToXmlString();
+            if (args.Contains("--exchange"))
+            {
+                using var source = XmlReader.Create(new StringReader(input),
+                    new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                var document = XDocument.Load(source, LoadOptions.PreserveWhitespace);
+                var output = new StringBuilder();
+                using (var writer = XmlWriter.Create(output, new XmlWriterSettings {
+                    OmitXmlDeclaration = true, NewLineHandling = NewLineHandling.Entitize
+                }))
+                    document.WriteTo(writer);
+                xml = output.ToString();
+            }
+            results[name] = new {
+                isValid = verdict.IsValid, xml,
+                findings = verdict.Findings.Select(f => new {
+                    id = f.Id, role = f.Role, location = f.Location, message = f.Message
+                })
+            };
+            continue;
+        }
         if (args.Contains("--export-key") || args.Contains("--import-key"))
         {
             results[name] = SignatureTests.ExchangePrivateKey(name, input, provider, args.Contains("--import-key"));

@@ -6,7 +6,7 @@ from lxml import etree as ET
 
 from conformance import validator
 from schematron_suite import (ALIASES, EXTRA, PROFILE, PTB, SCH, Profile,
-                              UnknownCase, exercise, rules)
+                              UnknownCase, exercise, matches, rules)
 from vectors.schematron import cases, complete, find, relative, scalar
 
 
@@ -34,6 +34,7 @@ class SchematronTests(unittest.TestCase):
     def test_distinct_inputs_and_expected_version_warning(self):
         rows = list(cases())
         self.assertEqual(len(rows), 250)
+        self.assertEqual(sum(row.model for row in rows), 57)
         self.assertEqual(len({row.key for row in rows}), len(rows))
         self.assertEqual(len({ET.tostring(row.document) for row in rows}), len(rows))
         for row in rows:
@@ -72,6 +73,16 @@ class SchematronTests(unittest.TestCase):
                 findings = self.local.evaluate(ET.tostring(doc, encoding="unicode"))
                 self.assertEqual("REL-SIGN" in {f["id"] for f in findings}, negative)
 
+    def test_native_comparison_preserves_locations_messages_multiplicity_and_severity(self):
+        findings = self.local.evaluate(ET.tostring(complete(), encoding="unicode"))
+        self.assertTrue(matches(findings, dict(isValid=True, findings=findings[::-1])))
+        self.assertFalse(matches(findings, dict(isValid=False, findings=findings)))
+        self.assertFalse(matches(findings, dict(isValid=True, findings=findings + findings[:1])))
+        self.assertFalse(matches(findings, {"error": "parse failed"}))
+        for field in ("id", "location", "message", "role"):
+            altered = [{**findings[0], field: "changed"}, *findings[1:]]
+            self.assertFalse(matches(findings, dict(isValid=True, findings=altered)))
+
     def test_unknown_replay_id_is_rejected(self):
         with self.assertRaises(UnknownCase):
-            exercise(self.fail, self.xsd, case_id="does-not-exist")
+            exercise(self.fail, self.fail, self.xsd, case_id="does-not-exist")
