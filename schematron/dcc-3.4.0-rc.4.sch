@@ -75,6 +75,87 @@
     <xsl:sequence select="not($a/@u = $b/@u and $a/@u = $c/@u and $x[1] ge 0 and $y[1] ge 0
                           and m:compare(m:product($z,$z),m:product($x,$y)) = 1)"/>
   </xsl:function>
+  <!-- Fraction-free symmetric elimination. Each trailing block is a positive
+       multiple of the Schur complement. A zero pivot forces a zero row.
+       Skip that row without changing the last nonzero Bareiss divisor. -->
+  <xsl:function name="m:eliminate" as="xs:boolean">
+    <xsl:param name="a" as="xs:integer*"/>
+    <xsl:param name="n" as="xs:integer"/>
+    <xsl:param name="previous" as="xs:integer"/>
+    <xsl:variable name="p" select="$a[1]"/>
+    <xsl:choose>
+      <xsl:when test="$p lt 0 or ($p eq 0 and (some $j in 2 to $n satisfies $a[$j] ne 0))">
+        <xsl:sequence select="false()"/>
+      </xsl:when>
+      <xsl:when test="$n eq 1"><xsl:sequence select="true()"/></xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="next" as="xs:integer*" select="
+          for $i in 1 to ($n - 1), $j in 2 to $n return
+          if ($p eq 0) then $a[$i*$n + $j]
+          else ($p * $a[$i*$n + $j] - $a[$i*$n + 1] * $a[$j]) idiv $previous"/>
+        <xsl:sequence select="m:eliminate($next,$n - 1,if ($p eq 0) then $previous else $p)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:function>
+  <!-- Like units are comparable directly. For mixed coordinates accept
+       literal squared units on the diagonal and their products off diagonal. -->
+  <xsl:function name="m:coordinate" as="xs:string?">
+    <xsl:param name="unit" as="xs:string"/>
+    <xsl:sequence select="if ($unit = '\one') then ''
+        else if (matches($unit, '^(\\(quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|ronna|yotta|quetta))?\\[a-zA-Z]+\\tothe\{2\}$'))
+        then substring-before($unit,'\tothe{2}') else ()"/>
+  </xsl:function>
+  <xsl:function name="m:compatible" as="xs:boolean">
+    <xsl:param name="a" as="xs:string"/>
+    <xsl:param name="b" as="xs:string"/>
+    <xsl:param name="c" as="xs:string"/>
+    <xsl:variable name="x" select="m:coordinate($a)"/>
+    <xsl:variable name="y" select="m:coordinate($b)"/>
+    <xsl:sequence select="$c ne '' and (($a = $b and $b = $c) or
+        (exists($x) and exists($y) and $c = (concat($x,$y),concat($y,$x))))"/>
+  </xsl:function>
+  <xsl:function name="m:order" as="xs:integer">
+    <xsl:param name="value" as="xs:string"/>
+    <xsl:sequence select="xs:integer((m:number($value,0)[2],0)[1])"/>
+  </xsl:function>
+  <xsl:function name="m:psd" as="xs:string">
+    <xsl:param name="cols" as="element(m:column)*"/>
+    <xsl:variable name="n" select="count($cols)"/>
+    <!-- Rescale coordinate i by 10^(-shift[i]). Congruence preserves PSD
+         and avoids expanding large differences in coordinate scales. -->
+    <xsl:variable name="shifts" as="xs:integer*" select="for $i in 1 to $n return
+        (m:order($cols[$i]/m:cell[$i]/@v) idiv 2)"/>
+    <xsl:variable name="cells" as="element(m:value)*">
+      <xsl:for-each select="for $col in $cols return $col/m:cell">
+        <xsl:variable name="v" select="m:number(@v,0)"/>
+        <xsl:if test="exists($v)">
+          <xsl:variable name="digits" select="substring-after(string($v[3]),'.')"/>
+          <xsl:variable name="i" select="1 + ((position() - 1) idiv $n)"/>
+          <xsl:variable name="j" select="1 + ((position() - 1) mod $n)"/>
+          <m:value d="{if ($v[1] eq 0) then 0 else xs:integer($digits) * $v[1]}" e="{$v[2] - string-length($digits) - $shifts[$i] - $shifts[$j]}"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="orders" select="for $c in $cells[@d != '0'] return xs:integer($c/@e)"/>
+    <xsl:variable name="base" select="min($orders)"/>
+    <xsl:choose>
+      <xsl:when test="count($cells) ne $n*$n or (some $i in 1 to $n, $j in 1 to $n satisfies
+          not(m:compatible($cols[$i]/m:cell[$i]/@u,$cols[$j]/m:cell[$j]/@u,$cols[$i]/m:cell[$j]/@u)))">
+        <xsl:sequence select="'unknown'"/>
+      </xsl:when>
+      <xsl:when test="some $i in 1 to $n, $j in 1 to ($i - 1) satisfies
+          m:cmp($cols[$i]/m:cell[$j]/@v,$cols[$j]/m:cell[$i]/@v) ne 0">
+        <xsl:sequence select="'invalid'"/>
+      </xsl:when>
+      <xsl:when test="empty($orders)"><xsl:sequence select="'valid'"/></xsl:when>
+      <xsl:when test="max($orders) - $base gt 4096"><xsl:sequence select="'unknown'"/></xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="a" select="for $c in $cells return if ($c/@d = '0') then 0 else
+           xs:integer(concat($c/@d,string-join(for $k in 1 to (xs:integer($c/@e) - $base) return '0','')))"/>
+        <xsl:sequence select="if (m:eliminate($a,$n,1)) then 'valid' else 'invalid'"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:function>
   <xsl:function name="m:base" as="xs:string">
     <xsl:param name="unit" as="xs:string?"/>
     <xsl:sequence select="if (matches($unit, '^\\((quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)\\)?(volt|ampere|watt|ohm|metre|second|hertz|gram|kelvin|pascal|joule|newton)$'))
@@ -376,14 +457,20 @@
       <sch:let name="owner" value="ancestor::*[self::si:complex or self::si:realList or self::si:realListXMLList][1]"/>
       <sch:let name="dimension" value="if ($owner/self::si:complex) then 2 else if ($owner/self::si:realList) then count($owner/si:real)
                             else if ($owner/self::si:realListXMLList) then count(m:tokens($owner/si:valueXMLList)) else $n"/>
+      <sch:let name="negative" value="some $i in $rows satisfies m:cmp($cols[$i]/m:cell[$i]/@v,'0') = -1"/>
+      <sch:let name="asymmetric" value="some $i in $rows, $j in 1 to ($i - 1) satisfies
+          $cols[$i]/m:cell[$j]/@u = $cols[$j]/m:cell[$i]/@u and m:cmp($cols[$i]/m:cell[$j]/@v,$cols[$j]/m:cell[$i]/@v) ne 0"/>
+      <sch:let name="bounded" value="every $i in $rows, $j in $rows satisfies $i = $j or
+          m:bound($cols[$i]/m:cell[$i],$cols[$j]/m:cell[$j],$cols[$i]/m:cell[$j])"/>
+      <sch:let name="psd" value="if ($square and not($negative or $asymmetric) and $bounded)
+          then m:psd($cols) else 'diagnosed'"/>
       <sch:assert id="COV-SQUARE" role="error" test="$square">Each column needs as many entries as the matrix has columns.</sch:assert>
       <sch:assert id="COV-DIMENSION" role="error" test="$n = $dimension">Covariance dimension disagrees with the coordinate count.</sch:assert>
-      <sch:assert id="COV-DIAGONAL" role="error" test="not(some $i in $rows satisfies m:cmp($cols[$i]/m:cell[$i]/@v,'0') = -1)">A variance cannot be negative.</sch:assert>
-      <sch:assert id="COV-SYMMETRY" role="error"
-          test="not(some $i in $rows, $j in 1 to ($i - 1) satisfies $cols[$i]/m:cell[$j]/@u = $cols[$j]/m:cell[$i]/@u
-                and m:cmp($cols[$i]/m:cell[$j]/@v,$cols[$j]/m:cell[$i]/@v) ne 0)">Mirrored covariance entries with equal units must agree.</sch:assert>
-      <sch:assert id="COV-BOUND" role="error"
-          test="every $i in $rows, $j in $rows satisfies $i = $j or m:bound($cols[$i]/m:cell[$i],$cols[$j]/m:cell[$j],$cols[$i]/m:cell[$j])">Squared covariance exceeds the product of its variances.</sch:assert>
+      <sch:assert id="COV-DIAGONAL" role="error" test="not($negative)">A variance cannot be negative.</sch:assert>
+      <sch:assert id="COV-SYMMETRY" role="error" test="not($asymmetric)">Mirrored covariance entries with equal units must agree.</sch:assert>
+      <sch:assert id="COV-BOUND" role="error" test="$bounded">Squared covariance exceeds the product of its variances.</sch:assert>
+      <sch:assert id="COV-PSD" role="error" test="$psd ne 'invalid'">The covariance matrix must be positive semidefinite.</sch:assert>
+      <sch:report id="COV-PSD-UNKNOWN" role="warning" test="$psd = 'unknown'">Cannot establish positive semidefiniteness with missing values, incompatible units or excessive decimal scaling.</sch:report>
     </sch:rule>
     <sch:rule context="si:measurementUncertaintyMultivariateXMLList/si:ellipsoidalRegionMUXMLList | si:measurementUncertaintyMultivariateXMLList/si:rectangularRegionMUXMLList">
       <sch:assert id="REGION-PARAMETERS" role="error"

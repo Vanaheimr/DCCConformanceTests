@@ -80,7 +80,7 @@ parameter counts (`MU-PARAMETERS`) and relative vector spacing (`SPACE-RELATIVE`
 
 ## Metrological rules
 
-The following 33 checks are local policies for the structures in the
+The following 35 checks are local policies for the structures in the
 [D-SI 2.3.0 schema](../libs/DCC.NET/DCC/Schemas/v3.4.0/SI_Format.xsd) and
 [DCC 3.4.0-rc.4 schema](../libs/xsd-dcc/dcc.xsd). The
 [metrology vectors](../vectors/schematron_metrology.py) specify the expected
@@ -116,6 +116,8 @@ per matching context node, even if several list entries fail it.
 | COV-DIAGONAL | error | Diagonal variances are nonnegative. |
 | COV-SYMMETRY | error | Mirrored cells with equal unit strings agree. |
 | COV-BOUND | error | For equal unit strings and nonnegative variances, each squared covariance is at most the product of its two variances. |
+| COV-PSD | error | The full covariance matrix must be symmetric and positive semidefinite, including when singular. |
+| COV-PSD-UNKNOWN | warning | An unknown value, incompatible units or an excessive exponent spread prevents a conclusive check. |
 | REGION-PARAMETERS | error | Each compact multivariate region parameter describes one region. |
 | HYBRID-SI | error | At least one real or constant alternative uses backslash-prefixed unit notation. |
 | HYBRID-UNITS | error | Scalar alternatives use distinct unit strings. |
@@ -136,10 +138,40 @@ The hybrid comparison recognizes all 24 SI prefixes on `volt`, `ampere`,
 dimension and value comparisons. External dependency and correlation targets
 are advisory because a certificate may refer to other documents.
 
+### Covariance matrices
+
+The profile retains specific errors for shape, negative variances, unequal
+mirrored values and violated pairwise bounds. It performs the full check on
+the remaining square matrices. A positive determinant alone is insufficient.
+For example, the `positive-determinant` cases have two indefinite blocks.
+The `hidden` cases have a zero first row and column, so every leading
+principal minor vanishes despite a negative principal minor elsewhere.
+
+The validators apply the same power-of-ten scaling to row and column *i*,
+using half the decimal order of variance *i* truncated toward zero. This
+preserves positive semidefiniteness. They then clear the common decimal
+scale and perform symmetric Bareiss elimination with exact integer division.
+Each negative pivot fails. A zero pivot requires the remaining entries in
+that column to be zero. Skipping a zero row preserves the last nonzero
+divisor and permits singular matrices. No tolerance or rounding is applied.
+
+Equal unit strings are directly comparable. For mixed coordinates, supported
+diagonal units are `\one` or simple squared units with an optional SI prefix.
+The off-diagonal unit must match the literal product in either order, such
+as `\volt\ampere` for `\volt\tothe{2}` and `\ampere\tothe{2}`. Conversion between
+different representations of the same unit is outside this check.
+
+`COV-PSD-UNKNOWN` warns when a cell is unknown, the unit relationship cannot
+be established, or the remaining nonzero integer coefficients require more
+than 4,096 decimal places of relative scaling. This bound limits expansion
+of untrusted XML exponents. A warning leaves the profile valid in the
+absence of errors. Applications requiring proof of positive semidefiniteness
+must also check for this warning.
+
 ## Coverage boundaries
 
 The [runner](../schematron_suite.py) requires findings for all 54 reachable
-upstream IDs and 95 local IDs on the complete [vector set](../vectors/schematron.py).
+upstream IDs and 97 local IDs on the complete [vector set](../vectors/schematron.py).
 These totals count distinct failed assertions and successful reports.
 
 - PTB-32, PTB-33 and PTB-35 require a nested

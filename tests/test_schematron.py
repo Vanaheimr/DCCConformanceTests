@@ -1,5 +1,8 @@
 """Audit rule mappings, XML fixtures and actual SVRL independently of the adapters."""
 from collections import Counter
+from fractions import Fraction
+from functools import cache
+from itertools import combinations
 import unittest
 
 from lxml import etree as ET
@@ -9,7 +12,24 @@ from schematron_suite import (ALIASES, EXTRA, METROLOGY, PROFILE, PTB, SCH, Prof
                               UnknownCase, exercise, matches, rules)
 from vectors import SI
 from vectors.schematron import cases, complete, find, relative, scalar
-from vectors.schematron_metrology import covariance, metrology_cases
+from vectors.schematron_metrology import covariance, metrology_cases, psd_matrices
+
+
+def principal_minors(columns):
+    """Independent oracle via exact Laplace expansion on the small test matrices."""
+    a = [list(map(Fraction, col.split())) for col in columns]
+    assert a == [list(row) for row in zip(*a, strict=True)]
+
+    @cache
+    def determinant(rows, cols):
+        if not rows:
+            return Fraction(1)
+        return sum((-1)**i * a[rows[0]][col] * determinant(rows[1:], cols[:i] + cols[i+1:])
+                   for i, col in enumerate(cols) if a[rows[0]][col])
+
+    for size in range(1, len(a) + 1):
+        for indices in combinations(range(len(a)), size):
+            yield size, determinant(indices, indices)
 
 
 class SchematronTests(unittest.TestCase):
@@ -40,9 +60,9 @@ class SchematronTests(unittest.TestCase):
                       if line.startswith("| ") and line.split("|")[2].strip() in {"warning", "error"}]
         actual = [(node.get("id"), node.get("role")) for node in rules(PROFILE) if node.get("id") in METROLOGY]
         self.assertCountEqual(documented, actual)
-        self.assertEqual(Counter(role for _, role in actual), {"error": 28, "warning": 5})
+        self.assertEqual(Counter(role for _, role in actual), {"error": 29, "warning": 6})
         rows = list(metrology_cases())
-        self.assertEqual(len(rows), 266)
+        self.assertEqual(len(rows), 350)
         self.assertEqual({code for row in rows for code in row.local if code in METROLOGY}, METROLOGY)
 
     def test_covariance_checks_later_coordinates_and_respects_units(self):
@@ -61,12 +81,20 @@ class SchematronTests(unittest.TestCase):
         matrix[2][0].find(SI + "valueXMLList").text = "0 6 9"
         self.assertCountEqual(issues(), ["COV-SYMMETRY", "COV-BOUND"])
         matrix[1][0].find(SI + "unitXMLList").text = r"\volt\tothe{2} \volt\tothe{2} \milli\volt\tothe{2}"
-        self.assertEqual(issues(), [])
+        self.assertEqual(issues(), ["COV-PSD-UNKNOWN"])
+
+    def test_covariance_expectations_against_all_principal_minors(self):
+        for key, columns, valid in psd_matrices():
+            with self.subTest(case=key):
+                minors = list(principal_minors(columns))
+                self.assertEqual(len(minors), 2**len(columns) - 1)
+                self.assertTrue(all(value >= 0 for size, value in minors if size <= 2))
+                self.assertEqual(all(value >= 0 for _, value in minors), valid)
 
     def test_distinct_inputs_and_expected_version_warning(self):
         rows = list(cases())
-        self.assertEqual(len(rows), 516)
-        self.assertEqual(sum(row.model for row in rows), 82)
+        self.assertEqual(len(rows), 600)
+        self.assertEqual(sum(row.model for row in rows), 146)
         rejected = [row for row in rows if row.ts_rejects_interval]
         self.assertEqual(len(rejected), 7)
         self.assertTrue(all(row.model and {"RANGE-ORDER", "RANGE-EMPTY"}.intersection(row.local) for row in rejected))

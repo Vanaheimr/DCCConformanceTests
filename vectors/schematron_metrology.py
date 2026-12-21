@@ -213,11 +213,18 @@ def dependencies():
             yield example(prefix.lower() + "-" + key, doc, prefix + "-" + issue if issue else "")
 
 
-def covariance(compact, columns, parameter=None, split=False, rectangular=False):
+def covariance(compact, columns, parameter=None, split=False, rectangular=False, dimension=None):
     if compact:
-        doc = table(values="1 2")
+        doc = table(values=" ".join(str(i + 1) for i in range(dimension or 2)))
         parent = doc.find(".//" + SI + "realListXMLList")
         owner = si(parent, "measurementUncertaintyMultivariateXMLList")
+    elif dimension is not None:
+        doc, group = payload("hybrid")
+        parent = si(group, "realList")
+        si(parent, "listUnit", r"\volt")
+        for i in range(dimension):
+            si(si(parent, "real"), "value", str(i + 1))
+        owner = si(parent, "measurementUncertaintyMultivariate")
     else:
         doc, parent = payload("complex")
         si(parent, "valueReal", "1")
@@ -245,7 +252,7 @@ def matrices():
             ("identity", ("1 0", "0 1"), ""),
             ("singular", ("1 -2", "-2 4"), ""),
             ("equivalent", ("1.0 .001", "1e-3 2"), ""),
-            ("unknown", ("1 NaN", "NaN 1"), ""),
+            ("unknown", ("1 NaN", "NaN 1"), "COV-PSD-UNKNOWN"),
             ("ragged", ("1 .5", ".5"), "COV-SQUARE"),
             ("dimension", ("1",), "COV-DIMENSION"),
             ("negative", ("-1 0", "0 1"), "COV-DIAGONAL"),
@@ -264,6 +271,87 @@ def matrices():
         yield example("region-" + field, covariance(True, ("1 0", "0 1"), field, rectangular=True), "REGION-PARAMETERS")
     yield example("cov-chunks", covariance(True, ("4 -1", "-1 2"), split=True))
     yield example("cov-chunks-reverse", covariance(True, ("4 -1", "1 2"), split=True), "COV-SYMMETRY")
+
+
+def psd_matrices():
+    """Symmetric matrices passing every pairwise bound. Expectations use exact signs."""
+    yield "zero", ("0 0 0", "0 -0.0 0", "0 0 0"), True
+    yield "zero-first", ("0 0 0", "0 2 -1", "0 -1 1"), True
+    yield "zero-middle", ("4 0 2", "0 0 0", "2 0 1"), True
+    yield "rank-one", ("1 -2 3", "-2 4 -6", "3 -6 9"), True
+    yield "singular", ("2 1 1", "1 1 0", "1 0 1"), True
+    yield "definite", ("7 -2 1", "-2 6 3", "1 3 4"), True
+    yield "frustrated", ("1 1 1", "1 1 -1", "1 -1 1"), False
+    yield "zero-residual", ("4 2 0", "2 1 1", "0 1 2"), False
+    yield "skip-valid", ("4 2 2 2", "2 1 1 1", "2 1 3 1", "2 1 1 5"), True
+    yield "skip-invalid", ("4 2 2 2", "2 1 1 1", "2 1 3 -2", "2 1 -2 5"), False
+    # Leading principal minors are all nonnegative, yet the last 3x3 block fails.
+    yield "hidden", ("0 0 0 0", "0 1 1 1", "0 1 1 -1", "0 1 -1 1"), False
+    # Two negative eigenvalues give a positive determinant.
+    yield "positive-determinant", ("1 1 1 0 0 0", "1 1 -1 0 0 0", "1 -1 1 0 0 0",
+                                   "0 0 0 1 1 1", "0 0 0 1 1 -1", "0 0 0 1 -1 1"), False
+    # Equicorrelation family. The final eigenvalue is d - (n-1), all others d + 1.
+    for n in (3, 4, 5, 6, 8):
+        for offset, label in ((-1, "negative"), (0, "singular"), (1, "positive")):
+            d = str(n - 1 + offset)
+            columns = tuple(" ".join(d if i == j else "-1" for j in range(n)) for i in range(n))
+            yield f"equicorr-{n}-{label}", columns, offset >= 0
+    for label, cross, valid in [
+        ("below", "-0.4999999999999999999999999999", True),
+        ("boundary", "-.5000", True),
+        ("above", "-0.5000000000000000000000000001", False),
+        ("beyond-decimal", "-0.50000000000000000000000000000000000001", False),
+    ]:
+        yield label, tuple(" ".join("1" if i == j else cross for j in range(3)) for i in range(3)), valid
+    # Positive diagonal congruence preserves inertia, including very distant scales.
+    for label, powers in [("tiny", (-250,)*3), ("huge", (250,)*3), ("spread", (-250, 0, 250))]:
+        for d in (1, 2):
+            yield f"{label}-{d}", tuple(
+                " ".join(f"{d if i == j else -1}E{x+y}" for j, y in enumerate(powers))
+                for i, x in enumerate(powers)), d == 2
+
+
+def psd_cases():
+    for compact in (False, True):
+        for key, columns, valid in psd_matrices():
+            typed = key not in {"beyond-decimal", "boundary"} and not key.startswith(("tiny-", "huge-", "spread-"))
+            doc = covariance(compact, columns, dimension=len(columns), split=compact and key.startswith("skip-"),
+                             rectangular=key.startswith("equicorr"))
+            yield example(f"psd-{int(compact)}-{key}", doc, "" if valid else "COV-PSD", model=typed)
+
+        for key, d, issue in [("mixed", "2", ""), ("mixed-invalid", "1", "COV-PSD"),
+                              ("incompatible", "1", "COV-PSD-UNKNOWN")]:
+            columns = (f"{d} -1 -1", f"-1 {d} -1", f"-1 -1 {d}")
+            doc = covariance(compact, columns, dimension=3, split=True)
+            suffix = "XMLList" if compact else ""
+            matrix = doc.find(".//" + SI + "covarianceMatrix" + suffix)
+            units = [r"\volt", r"\ampere", r"\second"]
+            series = doc.find(".//" + SI + "realList" + suffix)
+            if compact:
+                series.find(SI + "unitXMLList").text = " ".join(units)
+            else:
+                remove(series.find(SI + "listUnit"))
+                for item, unit in zip(series.findall(SI + "real"), units, strict=True):
+                    si(item, "unit", unit)
+            for i, col in enumerate(matrix):
+                for j, cell in enumerate(col):
+                    unit = units[i] + (r"\tothe{2}" if i == j else units[j])
+                    if key == "incompatible" and i == 2 and j == 1:
+                        unit = r"\metre"
+                    cell.find(SI + "unit" + suffix).text = unit
+            yield example(f"psd-{int(compact)}-{key}", doc, issue, "UNIT-REPEATED" if compact else "", model=True)
+
+    for d in (1, 2):
+        scales = (-9000000, 0, 9000000)
+        columns = tuple(" ".join(f"{d if i == j else -1}e{x+y}" for j, y in enumerate(scales))
+                        for i, x in enumerate(scales))
+        yield example(f"psd-extreme-{d}", covariance(True, columns, dimension=3), "COV-PSD" if d == 1 else "")
+
+    for name, diagonal, issue in [("shared-scale", "1e9000000", "COV-PSD"),
+                                  ("scale-limit", "1e9000000", "COV-PSD-UNKNOWN")]:
+        off = "-1e9000000" if name == "shared-scale" else "-1"
+        columns = tuple(" ".join(diagonal if i == j else off for i in range(3)) for j in range(3))
+        yield example("psd-" + name, covariance(True, columns, dimension=3), issue)
 
 
 def hybrids():
@@ -318,4 +406,5 @@ def metrology_cases():
     yield from coordinates()
     yield from dependencies()
     yield from matrices()
+    yield from psd_cases()
     yield from hybrids()
