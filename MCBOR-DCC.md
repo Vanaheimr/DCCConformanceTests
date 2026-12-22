@@ -266,7 +266,7 @@ Each `COSE_Signature` entry signs the deterministic CBOR encoding of:
 Sig_structure = [
     context        : "Signature",
     body_protected : bstr,   ; deterministic CBOR of { 3: "application/vnd.ptb.dcc+cbor" }
-    sign_protected : bstr,   ; deterministic CBOR of { 1: algId, ? 4: kid }
+    sign_protected : bstr,   ; deterministic CBOR of { 1: algId, ? 4: kid, ? 33: x5chain, ? 34: x5t }
     external_aad   : h'',    ; empty byte string by default
     payload        : bstr    ; deterministic UnsignedMcborDcc (#6.55799(DccRootMap))
 ]
@@ -292,7 +292,9 @@ Sig_structure = [
 
 ### 6.3 Key Material Headers & Policies
 - **Protected Header:** MUST contain `1: algId` (and optional `4: kid`). Placing `alg` in unprotected headers MUST be rejected.
-- **Unprotected Header:** Carries optional `33: x5chain` (DER X.509 certificate `bstr` or `[+ bstr]`, RFC 9360 — prohibited for `hash-ml-dsa-*` per RFC 9881 §8.3) and/or `"spki": bstr` (DER `SubjectPublicKeyInfo` matching XMLDSig `<dsig11:DEREncodedKeyValue>`).
+- The protected signer header binds `33: x5chain` as a DER X.509 certificate `bstr` or a leaf-first array of DER byte strings. The signature covers the full ordered chain. The profile forbids X.509 for `hash-ml-dsa-*` per RFC 9881 §8.3.
+- An unprotected `33: x5chain` requires a protected `34: x5t` matching the exact leaf DER using SHA-256, SHA-384 or SHA-512. This alternative leaves the issuers outside the binding. Reject duplicate chains, unprotected thumbprints, orphan thumbprints and certificate headers on the shared body. See [RFC 9360 §2](https://www.rfc-editor.org/rfc/rfc9360.html#section-2).
+- An optional unprotected `"spki": bstr` carries a DER `SubjectPublicKeyInfo` and must match the leaf when present. Embedded key material never establishes trust on its own.
 - **Verification Policies:** Identical to `DCCXmlSignature`: `RequireAllPresentValid`, `RequirePostQuantum`, and `RequireHybrid` (satisfied by either an atomic `HybridComposite` signature or a parallel co-signature combination of at least one `Classical` and at least one `PostQuantum` signature).
 
 ---

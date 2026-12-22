@@ -16,6 +16,11 @@ foreach (var (name, input) in inputs)
 {
     try
     {
+        if (args.Contains("--assessment"))
+        {
+            results[name] = VerificationTests.Assess(input);
+            continue;
+        }
         if (args.Contains("--schematron-profile"))
         {
             results[name] = DCCSchematron.GetProfileSource();

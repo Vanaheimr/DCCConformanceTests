@@ -1,9 +1,11 @@
 """Tests for the comparison rules and vector generator, independent of the adapters."""
+import base64
 import json
 import unittest
 from copy import deepcopy
 from itertools import chain
 
+import cbor2
 from lxml import etree as ET
 
 import composite
@@ -537,10 +539,17 @@ class SuiteTests(unittest.TestCase):
 
             def mock_x5_run(runner, docs, flag):
                 if flag == "--mcbor-x509-sign":
-                    return {
-                        k: {"hex": sample_cose.hex(), "certs": ["MIIB", "MIIC"], "spki": "AQID", "subject": f"CN={runner}"}
-                        for k in docs
-                    }
+                    out = {}
+                    for spec in docs:
+                        mode = spec.split("#")[1]
+                        certs = ["MIIB", "MIIC"] if mode.startswith("chain-") else ["MIIB"]
+                        chain = list(map(base64.b64decode, certs))
+                        headers = {1: -7, 33: chain if len(chain) > 1 else chain[0]}
+                        hints = {"spki": b"\x01\x02\x03"} if mode.endswith("-with-spki") else {}
+                        slot = [cbor2.dumps(headers), hints, b"signature"]
+                        cose = cbor2.CBORTag(98, [b"\xa0", {}, bytes.fromhex("1a00013880"), [slot]])
+                        out[spec] = dict(hex=cbor2.dumps(cose).hex(), certs=certs, spki="AQID", subject=f"CN={runner}")
+                    return out
                 if flag == "--mcbor-sign":
                     return {k: {"hex": sample_cose.hex(), "keys": ["AQID"]} for k in docs}
                 if flag == "--mcbor-verify":
@@ -549,7 +558,8 @@ class SuiteTests(unittest.TestCase):
                 for k in docs:
                     ok = k.endswith("/trusted-cert") or k.endswith("/embedded-x5chain")
                     subj = "CN=DCC.NET" if "/DCC.NET->" in k else "CN=DCC.TS+Node"
-                    out[k] = {"valid": ok, "subjects": [subj] if ok else [], "errors": [] if ok else ["rejected"]}
+                    out[k] = {"valid": ok, "authenticated": k.endswith("/trusted-cert"),
+                              "subjects": [subj] if ok else [], "errors": [] if ok else ["rejected"]}
                 return out
 
             x5_counts = mcbor_suite.exercise_x5chain_interop(mock_x5_run, record_x5, True, extended)

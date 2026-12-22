@@ -1,9 +1,11 @@
 """Lossless mCBOR-DCC (v1) wire-identity, XMLDSig-preservation, COSE_Sign (Tag 98), and COSE.NET interoperability."""
 import base64
+import hashlib
 import json
 import shutil
 from pathlib import Path
 
+import cbor2
 from lxml import etree as ET
 
 import composite
@@ -633,8 +635,27 @@ def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
     return counts
 
 
+def _certificate_headers(signed, mode):
+    """Compare the actual protected bytes with the independently supplied DER chain."""
+    envelope = cbor2.loads(bytes.fromhex(signed["hex"]))
+    body, extra, payload, slots = envelope.value
+    (protected, hints, signature), = slots
+    headers = cbor2.loads(protected)
+    chain = [base64.b64decode(cert) for cert in signed["certs"]]
+    spki = {"spki": base64.b64decode(signed["spki"])} if mode.endswith("-with-spki") else {}
+    expected = chain if mode.startswith("chain-") else chain[0]
+    ok = (envelope.tag == 98 and len(chain) == (2 if mode.startswith("chain-") else 1)
+          and headers.get(33) == expected and 34 not in headers and dict(hints) == spki
+          and not {33, 34}.intersection(cbor2.loads(body)) and not {33, 34}.intersection(extra))
+    # Keep the leaf and its public key. Removing the issuer must still break the signature.
+    headers[33] = chain[0] if len(chain) > 1 else [chain[0], chain[0]]
+    changed = [golden.encode(headers), dict(hints), signature]
+    mutated = golden.encode(cbor2.CBORTag(98, [body, dict(extra), payload, [changed]]))
+    return ok, mutated.hex()
+
+
 def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
-    """Verify RFC 9360 COSE x5chain (unprotected header label 33) interoperability and security invariants."""
+    """Verify RFC 9360 COSE x5chain (protected signer label 33) interoperability."""
     source = Path("vectors/certificate.xml").read_text("utf8")
     specs = X5CHAIN_EXTENDED_SPECS if extended else X5CHAIN_CI_SPECS
     writers = (NET, LIBRARY)
@@ -661,6 +682,8 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
             other_cert = other["certs"][0]
             other_cert_der = base64.b64decode(other_cert)
             own_spki_der = base64.b64decode(signed["spki"])
+            headers_ok, changed_chain = _certificate_headers(signed, mode)
+            check(f"mcbor-x5chain/{writer}/{spec}/protected-chain", headers_ok, spec)
 
             for reader in writers:
                 counts[spec]["expected"] += 2
@@ -694,7 +717,20 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
                     dict(hex=_flip_payload_reading(raw).hex(), profile=alg, certs=[leaf_cert], policy=ALL, embedded=False)
                 )
 
-                # Negative 3: Mismatched x5chain (33) vs "spki" header OR swapped x5chain-only certificate
+                changes = {
+                    "changed-issuer": changed_chain,
+                    "duplicate-chain": _replace_sig0_unprotected(
+                        raw, golden.encode({33: base64.b64decode(leaf_cert)})).hex(),
+                    "mismatched-spki": _replace_sig0_unprotected(
+                        raw, golden.encode({"spki": base64.b64decode(other["spki"])})).hex(),
+                }
+                for suffix, changed in changes.items():
+                    name = f"{base_name}/{suffix}"
+                    expected[name] = False
+                    verify_batches[reader][name] = json.dumps(
+                        dict(hex=changed, profile=alg, certs=[leaf_cert], policy=ALL, embedded=False))
+
+                # Conflicting unprotected chain alongside the protected signer certificate.
                 if include_spki:
                     # RFC 8949 canonical map key order: int 33 (0x18 0x21) precedes text "spki" (0x64 ...)
                     mismatched_unprot = (
@@ -738,7 +774,8 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
         for test_name, res in run(reader, batch, "--mcbor-x509-verify").items():
             subj = expected_subject.get(test_name)
             subj_ok = True if subj is None else any(subj in s for s in res.get("subjects", ()))
-            ok = (res.get("valid") is expected[test_name]) and subj_ok
+            ok = (res.get("valid") is expected[test_name] and subj_ok and
+                  res.get("authenticated") is test_name.endswith("/trusted-cert"))
             check(test_name, ok, res)
             if ok and (test_name.endswith("/trusted-cert") or test_name.endswith("/embedded-x5chain")):
                 counts[test_name.split("/")[2]]["passed"] += 1
@@ -776,6 +813,35 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
                     )
 
     return counts
+
+
+def exercise_x5t_interop(run, check):
+    """DCC.TS also signs a leaf thumbprint with the chain outside the protected map."""
+    spec = "p256#chain-x5chain-only#x5t"
+    source = Path("vectors/certificate.xml").read_text("utf8")
+    signed = run(LIBRARY, {spec: source}, "--mcbor-x509-sign")[spec]
+    raw = bytes.fromhex(signed["hex"])
+    protected, extra, _ = cbor2.loads(raw).value[3][0]
+    headers = cbor2.loads(protected)
+    leaf, issuer = map(base64.b64decode, signed["certs"])
+    check("mcbor-x5t/protected-thumbprint",
+          headers.get(34) == [-16, hashlib.sha256(leaf).digest()] and 33 not in headers
+          and list(extra[33]) == [leaf, issuer] and 34 not in extra)
+    variants = {"original": (raw, True), "leaf-only": (_replace_sig0_unprotected(raw, golden.encode({33: leaf})), True),
+                "missing": (_replace_sig0_unprotected(raw, golden.encode({})), False),
+                "swapped": (_replace_sig0_unprotected(raw, golden.encode({33: issuer})), False)}
+    for reader in (NET, LIBRARY):
+        requests = {}
+        for name, (wire, valid) in variants.items():
+            for mode in ("embedded", "trusted"):
+                requests[f"{name}/{mode}"] = json.dumps(dict(
+                    hex=wire.hex(), profile="p256", policy=ALL, embedded=mode == "embedded",
+                    certs=signed["certs"][:1] if mode == "trusted" else []))
+        for name, result in run(reader, requests, "--mcbor-x509-verify").items():
+            variant, mode = name.split("/")
+            valid = variants[variant][1]
+            check(f"mcbor-x5t/{reader}/{name}", result.get("valid") is valid and
+                  result.get("authenticated") is (valid and mode == "trusted"), result)
 
 
 def exercise_signatures(run, check, export, extended=False, profile_filter=None):

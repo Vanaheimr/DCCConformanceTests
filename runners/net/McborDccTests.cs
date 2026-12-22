@@ -8,7 +8,6 @@ using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
 using org.GraphDefined.Vanaheimr.DCC;
-using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
 internal static class McborDccTests
 {
@@ -206,7 +205,7 @@ internal static class McborDccTests
                 return new { hex = Convert.ToHexStringLower(appended), keys = new[] { spki } };
             }
 
-            var cert = DigitalCalibrationCertificate.Parse(input);
+            var cert = DigitalCalibrationCertificate.Parse(input, validateSchema: profile != "p256#invalid-xsd");
             var keys = new List<string>(parts.Length);
             byte[] signedBytes;
             if (parts.Length == 2)
@@ -323,29 +322,6 @@ internal static class McborDccTests
         }
     }
 
-    private static byte[] RewriteX5ChainUnprotected(
-        byte[] signedBytes, byte[][] certChainDer, byte[] spkiBytes, bool includeSpki)
-    {
-        var outer = CBORValue.Parse(signedBytes, CBORReaderOptions.Canonical);
-        var coseArr = outer.UntaggedValue.AsArray();
-        var sigArr = coseArr[3].AsArray()[0].AsArray();
-        var x5Val = certChainDer.Length == 1
-            ? CBORValue.FromBytes(certChainDer[0])
-            : CBORValue.FromArray(certChainDer.Select(CBORValue.FromBytes).ToArray());
-        var unprot = new List<KeyValuePair<CBORValue, CBORValue>>(2)
-        {
-            new(CBORValue.FromInt64(33), x5Val)
-        };
-        if (includeSpki)
-            unprot.Add(new(CBORValue.FromText("spki"), CBORValue.FromBytes(spkiBytes)));
-
-        var newSig = CBORValue.FromArray([sigArr[0], CBORValue.FromMap(unprot), sigArr[2]]);
-        var rebuilt = CBORValue.Tagged(
-            CBORTag.COSESign,
-            CBORValue.FromArray([coseArr[0], coseArr[1], coseArr[2], CBORValue.FromArray([newSig])]));
-        return rebuilt.ToByteArray(CBORWriterOptions.Canonical);
-    }
-
     internal static object SignX509(string spec, string xmlInput)
     {
         var split = spec.Split('#', 2);
@@ -446,10 +422,9 @@ internal static class McborDccTests
             disposables.Add(credential);
 
             var cert = DigitalCalibrationCertificate.Parse(xmlInput);
-            var signedBytes = DCCMcborSignature.Sign(cert, credential);
+            var signedBytes = DCCMcborSignature.SignWithCertificateChain(
+                cert, credential, caCert is null ? [] : [caCert], includeSpki);
             var chainDer = caCert is not null ? new[] { leafCert.RawData, caCert.RawData } : new[] { leafCert.RawData };
-            if (!includeSpki || useChain)
-                signedBytes = RewriteX5ChainUnprotected(signedBytes, chainDer, leafSpki, includeSpki);
 
             return new
             {
@@ -482,6 +457,7 @@ internal static class McborDccTests
             return new
             {
                 valid = emb.AllValid && emb.Signatures.Count == 1,
+                authenticated = emb.Authenticated,
                 errors = emb.Errors,
                 subjects = emb.SignerSubjects
             };
@@ -495,6 +471,7 @@ internal static class McborDccTests
         return new
         {
             valid = result.AllValid && result.Signatures.Count == 1,
+            authenticated = result.Authenticated,
             errors = result.Errors,
             subjects = result.SignerSubjects
         };

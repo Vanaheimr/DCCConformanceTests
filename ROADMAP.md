@@ -25,7 +25,7 @@ fixtures and both library bundles in sync for any later migration.
 | --- | --- | --- |
 | P1.1 | Done | [Versioned corpus](vectors/golden/README.md) with canonical XML, mCBOR-DCC, COSE, XMLDSig and [independent reference tests](tests/test_golden.py). |
 | P1.2 | Done | [Byte comparisons](README.md#golden-vectors-and-byte-comparisons) of both writers and readers, including signing inputs and the reproducible Ed25519 fixture. |
-| P1.3 | Proposed | Separate signature validity, key trust, schema and metrology checks from the decision on the instrument in an overall report. |
+| P1.3 | Done | [Independent verification verdicts](README.md#independent-document-verdicts) for XMLDSig and COSE in .NET, Node and three browsers. Strict document acceptance and instrument decisions remain separate. |
 | P1.4 | Proposed | Common resource limits and boundary tests for XML, CBOR and metrology. |
 | P1.5 | Partial | [Real browser tests](README.md#browser-interoperability) include crypto. Exercise the packaged npm entry points with and without the optional crypto module. |
 
@@ -33,13 +33,14 @@ fixtures and both library bundles in sync for any later migration.
 
 - [Shared XML vectors](README.md#shared-vectors), PTB XSD comparison, round trips, [mutation tests](README.md#mutation-tests), CI and extended Nightly checks.
 - [XML signatures](README.md#xml-signatures) and [private key exchange](README.md#private-key-exchange-between-dccnet-and-dccts) with classical, post-quantum, dual-hybrid and atomic composite profiles. See the README for the exact coverage by provider.
-- [Lossless mCBOR-DCC and COSE](MCBOR-DCC.md), including independent COSE.NET and COSE.TS checks.
+- [Lossless mCBOR-DCC and COSE](MCBOR-DCC.md), including COSE.NET and cross-version COSE.TS checks.
 - [Calibration curves and maximum permissible errors](README.md#calibration-curves-and-permissible-errors) in both libraries.
 
 ## Open and deferred work
 
 | Topic | Next action |
 | --- | --- |
+| Legacy D-SI uncertainty | Both writers drop `si:expandedUnc` when signing through the certificate model or round-tripping mCBOR-DCC. Preserve this field and its parameters in both models and codecs. Reproduce with `relative(scalar(uncertainty="legacy"), "0.2", legacy=True)` from [the Schematron fixtures](vectors/schematron.py). Signing the original XML directly retains the field. |
 | PTB reader differences | Keep raw and adapted results visible. Retire the targeted adaptations when the three original checks for [XML-01 and JS-01](FINDINGS.md) pass upstream. NET-01 and NET-02 are resolved. |
 | PTB GitLab connectivity | Continue [monitoring](README.md#diagnosing-ptb-gitlab-connectivity) all source attempts. The [first Nightly attempt](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156917526429) timed out on Azure, the [retry](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156926749991) succeeded. The cause remains open. |
 | DCC and COSE ownership | Deferred by agreement. Revisit the [architecture proposals](CRYPTO.md) before introducing new runtime dependencies. |

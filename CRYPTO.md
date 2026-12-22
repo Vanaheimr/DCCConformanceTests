@@ -1,11 +1,17 @@
 # Where DCC and COSE should share cryptography
 
-**Recommendation.** Keep DCC and COSE as peers. Share the code that operates
+**DCC.TS 0.5.0 update.** DCC.TS now uses [COSE.TS 0.20.0](libs/DCC.TS/docs/cose.md)
+for headers, envelopes and `Sig_structure`. The standalone runner still uses
+COSE.TS 0.17.0 for cross-version checks. DCC.NET and COSE.NET retain separate
+envelope implementations. The comparison and proposals below describe the
+earlier DCC.TS 0.3.0 baseline.
+
+**Original recommendation.** Keep DCC and COSE as peers. Share the code that operates
 on keys and bytes. Keep the rules for constructing and trusting a signed
 document in the library that understands its format. A DCC user should be
 able to sign XML without installing a COSE message implementation.
 
-## What works today
+## Comparison at DCC.TS 0.3.0
 
 This comparison covers the DCC.NET working tree including private key
 support, [COSE.NET at cac66df](https://github.com/Vanaheimr/COSE.NET/tree/cac66df89661a51774527b2435dc101c68240e9f),
@@ -66,7 +72,7 @@ COSE.NET supports deterministic signing and streaming, while the DCC
 provider currently signs complete messages. Keep plain XML ECDSA's fixed
 width encoding distinct from the DER ECDSA component of a composite.
 
-## Dependency decision for DCC.TS
+## Original dependency proposal for DCC.TS (superseded)
 
 Keep `@vanaheimr/dcc` free of a required `@vanaheimr/cose` dependency.
 Both packages accept `@vanaheimr/metrological-cbor ^0.13.0`. The current

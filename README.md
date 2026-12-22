@@ -20,8 +20,11 @@ The [roadmap](ROADMAP.md) tracks completed phases, open issues and proposals for
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
-[COSE.NET](libs/COSE.NET) and [@vanaheimr/cose](https://www.npmjs.com/package/@vanaheimr/cose) (`0.17.0`) are wired into the conformance runners only (`Runner.csproj` and `runners/package.json`) as two independent RFC 9052 `COSE_Sign` interoperability oracles for `mCBOR-DCC`. Neither DCC library depends on a COSE package. See the
-[crypto API comparison and recommendations](CRYPTO.md).
+The runners also exchange `COSE_Sign` envelopes with [COSE.NET](libs/COSE.NET)
+and [@vanaheimr/cose](https://www.npmjs.com/package/@vanaheimr/cose).
+DCC.NET implements the envelope independently of COSE.NET. DCC.TS 0.5.0
+uses COSE.TS 0.20.0 directly, so the standalone COSE.TS 0.17.0 runner
+checks compatibility across versions. See the [crypto API comparison](CRYPTO.md).
 
 The suite compares both bundled DCC schemas with the independent PTB checkout and
 checks that the bundled D-SI and XMLDSig schemas agree across libraries. Validation
@@ -96,6 +99,37 @@ node runners/browser.mjs --golden
 
 The default and unfiltered `--suite mcbor` runs include the same fixtures
 and compare fresh signatures across the selected provider matrix.
+
+## Independent document verdicts
+
+[Verification cases](verification_suite.py) compare 12 fields of each native
+XMLDSig and COSE result against explicit expectations. DCC.NET and DCC.TS
+each issue 21 XML and 22 COSE cases using ephemeral P-256 keys. The other
+implementation adds a second signature for the co-signature cases. Both
+readers check all 86 cases, giving 2,064 comparisons. Chromium, Firefox and
+WebKit replay the same cases from `results/verification.json`.
+
+| Evidence | Assertion |
+| --- | --- |
+| `integrity`, `signers` | All signatures must verify. Distinguish invalid, unavailable and unsigned. Check signer order and the matching trusted-key index. |
+| `keyTrust`, `authenticated` | An embedded key alone cannot authenticate a signer. Empty or incorrect trust lists must never fall back to embedded keys. |
+| `policyStatus` | A failed PQ or hybrid requirement retains the evidence for valid classical signatures. |
+| `schema`, `schematron`, `rules`, `warnings` | Check PTB XSD separately from the Vanaheimr profile. A negative relative uncertainty fails `REL-SIGN`. A `REL-RATIO` warning permits acceptance. |
+| `domainValidity` | Requires both XSD and Schematron for success. XSD failure is decisive. Skipping either check cannot produce a positive verdict. |
+| `allValid`, `accepted` | The compatibility result covers requested checks. Strict acceptance additionally requires trusted authentication and full domain validation. |
+
+An authentic COSE payload can fail XSD. A well-formed DCC can have an
+invalid signature or incorrect external AAD. Tests also combine independent
+failures. The verdict applies to the document. Assessing the instrument
+against tolerances still requires a separate [decision rule](#conformity-statements-in-complete-certificates).
+Key trust comes from caller-provisioned keys. No certificate path is built.
+
+Both CI and Nightly include these checks. To run just this group after building
+
+```sh
+python conformance.py --suite verification --strict --export
+node runners/browser.mjs --verification
+```
 
 ## XML signatures
 
@@ -423,7 +457,7 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   co-signature components, `alg`-header downgrade to `unprotected`, corrupted
   signature bytes, non-minimal CBOR tags/integers, unsorted or duplicate CBOR map
   keys, trailing bytes, and indefinite-length CBOR arrays.
-- **Independent [COSE.NET](libs/COSE.NET) (`CoseNetInteropTests.cs`) and [@vanaheimr/cose](runners/cose-ts-cli.mjs) `COSE_Sign` oracles:**
+- **`COSE_Sign` interoperability with [COSE.NET](libs/COSE.NET) (`CoseNetInteropTests.cs`) and [@vanaheimr/cose](runners/cose-ts-cli.mjs):**
   Exchanges RFC 9052 `COSE_Sign` envelopes in all directions between `COSE.NET`
   (`COSESign`), `@vanaheimr/cose` (`CoseSign`), `DCC.NET`, and `DCC.TS` across
   ECDSA (`-7/-35/-36`), EdDSA (`-8`), RSA (`-257..-259`, `-37..-39`), pure
@@ -431,12 +465,16 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   provisional `-58` (`ML-DSA-44-Ed25519`, including direct `COSE.NET <-> @vanaheimr/cose`
   cross-verification).
 - **RFC 9360 X.509 `x5chain` (COSE header label `33`) interoperability & security checks:**
-  Exchanges single-certificate (`33: bstr`) and CA-to-leaf chain (`33: [+ bstr]`)
+  Exchanges protected single-certificate (`33: bstr`) and leaf-first chain (`33: [+ bstr]`)
   `COSE_Sign` envelopes — both `x5chain`-only (`includeSpki: false`) and
   combined `x5chain + "spki"` — across `DCC.NET`, `DCC.TS` in Node, and Chromium,
   Firefox, and WebKit browsers (`DCCMcborSignature.Verify(bytes, trustedCert)` /
   `DCCKey.fromTrustedCertificate` as well as embedded `x5chain` verification and
-  X.509 subject extraction). Negative mutations verify rejection of wrong trusted
+  X.509 subject extraction). An independent CBOR check compares the ordered
+  DER bytes with the certificates supplied to the writer. Tests also cover
+  DCC.TS protected `x5t` with an inline chain and distinguish embedded integrity
+  from authentication. Negative mutations verify rejection of changed issuers,
+  duplicate certificate headers, wrong trusted
   certificates, mismatched `33: x5chain` leaf keys vs `"spki"` headers, malformed
   DER or empty arrays in `x5chain`, and `33: x5chain` attached to `HashML-DSA`
   signatures ([RFC 9881 §8.3](https://www.rfc-editor.org/rfc/rfc9881.html#section-8.3)).

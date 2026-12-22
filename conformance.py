@@ -24,6 +24,7 @@ import validation_checks
 import mcbor_suite
 import schematron_suite
 import signatures
+import verification_suite
 from vectors import DCC, SI, READINGS, baseline, shared, mutations, lexical
 
 sys.path.insert(0, str(Path("libs/dcclib/src").resolve()))
@@ -121,7 +122,7 @@ def run(runner, docs, *options):
     elif runner == mcbor_suite.COSE_TS:
         command = ["node", "runners/cose-ts-cli.mjs"]
     elif runner == signatures.LIBRARY and any(
-        flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key", "--golden-sign",
+        flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key", "--golden-sign", "--assessment",
                                      "--mcbor-sign", "--mcbor-verify", "--mcbor-x509-sign", "--mcbor-x509-verify")
     ):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
@@ -284,7 +285,7 @@ def main():
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
     parser.add_argument("--case", help="Replay one XML or --suite schematron case ID")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "verification", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -329,7 +330,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "composite", "schematron") or (args.suite == "mcbor" and args.profile):
+    elif args.suite in ("signatures", "composite", "schematron", "verification") or (args.suite == "mcbor" and args.profile):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -470,6 +471,9 @@ def main():
     cose_net_paths = {}
     cose_ts_paths = {}
     x5chain_paths = {}
+    verification_cases = 0
+    if args.suite in ("all", "verification"):
+        verification_cases = verification_suite.exercise(run, check, args.export)
     golden_summary = {}
     if args.suite in ("all", "mcbor", "golden") and args.profile is None:
         probe = next(iter(composite.REGISTRY))
@@ -490,6 +494,7 @@ def main():
             cose_net_paths = mcbor_suite.exercise_cose_net_interop(run, check, dotnet_pq, extended)
             cose_ts_paths = mcbor_suite.exercise_cose_ts_interop(run, check, dotnet_pq, extended)
             x5chain_paths = mcbor_suite.exercise_x5chain_interop(run, check, dotnet_pq, extended)
+            mcbor_suite.exercise_x5t_interop(run, check)
         mcbor_paths = mcbor_suite.coverage(checks, mcbor_peers)
         print("mCBOR COSE_Sign paths:", sum(r["passed"] for r in mcbor_paths.values()), "/",
               sum(r["expected"] for r in mcbor_paths.values()))
@@ -520,6 +525,8 @@ def main():
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
+    if verification_cases:
+        semantic += f"Verification cases {verification_cases} | "
     if golden_summary:
         golden_summary["checks"] = sum(c["name"].startswith(("golden/", "differential/", "mcbor-dcc/wire-identical/"))
                                        for c in checks)
@@ -546,7 +553,7 @@ def main():
                   calibrationCases=calibration_cases, gumCases=gum_cases, monteCarloCases=mc_cases,
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
-                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary,
+                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, verificationCases=verification_cases,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,
                   x5chainInteropPaths=x5chain_paths, privateKeyPaths=private_paths,

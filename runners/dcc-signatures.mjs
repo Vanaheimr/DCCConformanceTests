@@ -90,6 +90,31 @@ function fromHex(hex) {
     return out;
 }
 
+/** Compare the library's own verdicts, including absent evidence and individual signer indexes.
+ * @param {{format: string, data: string, keys: string[] | null, policy: DCCSignaturePolicy,
+ *          schema: boolean, schematron: boolean, aad: string}} request */
+export async function assess({ format, data, keys, policy, schema, schematron, aad }) {
+    const options = {
+        importEmbeddedKey: DCCKey.importSubjectPublicKeyInfo,
+        ...(keys === null ? {} : { trustedKeys: await Promise.all(keys.map(spki =>
+            DCCKey.importSubjectPublicKeyInfo('p256', base64ToBytes(spki)))) }),
+        policy, validateSchema: schema, validateSchematron: schematron,
+    };
+    const result = format === 'xml'
+        ? await DCCXmlSignature.verify(data, options)
+        : await DCCMcborSignature.verify(fromHex(data), { ...options, externalAad: fromHex(aad) });
+    const { integrity, keyTrust, authenticated, policyStatus, domainValidity, accepted, allValid } = result;
+    return {
+        integrity, keyTrust, authenticated, policyStatus, domainValidity, accepted, allValid,
+        schema: result.schema, schematron: result.schematron,
+        rules: result.validation?.findings.filter(f => f.source === 'Schematron' && f.severity === 'error')
+            .map(f => f.code).sort() ?? [],
+        warnings: result.validation?.findings.filter(f => f.source === 'Schematron' && f.severity === 'warning')
+            .map(f => f.code).sort() ?? [],
+        signers: result.signers.map(s => ({ integrity: s.integrity, key: s.trustedKeyIndex ?? null })),
+    };
+}
+
 /** Reproduce the public test fixture only.
  * @param {{xml: string, pkcs8: string}} request */
 export async function signGolden({ xml, pkcs8 }) {
@@ -273,7 +298,7 @@ async function buildX509Cert({ alg, issuerCn, subjectCn, subjectSpki, issuerKey,
  * @param {string} source
  */
 export async function issueMcborX509(spec, source) {
-    const [algName, mode = 'single-with-spki'] = spec.split('#');
+    const [algName, mode = 'single-with-spki', binding] = spec.split('#');
     const alg = /** @type {DCCSignatureAlgorithm} */ (algName);
     const certAlg = /** @type {DCCSignatureAlgorithm} */ (alg === 'sha256-rsa-MGF1' ? 'rsa-sha256' : alg);
     const includeSpki = mode.endsWith('-with-spki');
@@ -322,6 +347,7 @@ export async function issueMcborX509(spec, source) {
             signingKey,
             includeSpki,
             certificateDer: useChain ? certs : certs[0],
+            ...(binding === 'x5t' ? { certificateBinding: 'x5t' } : {}),
         });
         return {
             hex: toHex(signedBytes),
@@ -345,12 +371,14 @@ export async function checkMcborX509({ hex, profile, certs, policy, embedded }) 
             importEmbeddedKey: (id, spki) => DCCKey.importSubjectPublicKeyInfo(id, spki),
             policy,
         });
-        return { valid: result.allValid && result.signatures.join('+') === profile, errors: result.errors };
+        return { valid: result.allValid && result.signatures.join('+') === profile,
+            authenticated: result.authenticated, errors: result.errors };
     }
     if (certs.length !== 1) return { valid: false, errors: ['Certificate count mismatch'] };
     const trustedKey = await DCCKey.fromTrustedCertificate(alg, base64ToBytes(certs[0]));
     const result = await DCCMcborSignature.verify(bytes, { trustedKeys: [trustedKey], policy });
-    return { valid: result.allValid && result.signatures.join('+') === profile, errors: result.errors };
+    return { valid: result.allValid && result.signatures.join('+') === profile,
+        authenticated: result.authenticated, errors: result.errors };
 }
 
 /**

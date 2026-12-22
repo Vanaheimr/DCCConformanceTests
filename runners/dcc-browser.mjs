@@ -7,7 +7,7 @@ export { monteCarlo } from './monte-carlo.mts';
 export { gum } from './gum.mts';
 export { calibration } from './calibration.mts';
 export { DCCSchematron, DigitalCalibrationCertificate, DSIError, parseXml, serializeXml } from '../libs/DCC.TS/dist/index.js';
-export { issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMcbor, issueMcborX509, checkMcborX509, signGolden } from './dcc-signatures.mjs';
+export { assess, issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMcbor, issueMcborX509, checkMcborX509, signGolden } from './dcc-signatures.mjs';
 import {
     DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,

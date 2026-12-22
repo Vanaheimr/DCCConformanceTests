@@ -11,7 +11,7 @@ import { checkSchematron } from './browser-schematron.mjs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, verification: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -32,9 +32,10 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
+const verificationOnly = process.argv.includes('--verification');
 const goldenOnly = process.argv.includes('--golden');
 const metrologyOnly = process.argv.includes('--metrology');
 const semanticCases = report.schematron?.cases;
@@ -42,6 +43,7 @@ const semanticCases = report.schematron?.cases;
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 if (schematronOnly) assert.ok(semanticCases && Object.keys(semanticCases).length, 'Export the Schematron suite first');
 else if (metrologyOnly) assert.ok(report.jointDecisionCases && report.decisionCases && report.conformityCases && report.validationCases && report.jointCases && report.monteCarloCases && report.gumCases && report.calibrationCases, 'Export the metrology suite first');
+else if (verificationOnly) assert.ok(report.verificationCases, 'Export the verification suite first');
 else if (goldenOnly) assert.ok(report.golden?.documents && report.golden.cose, 'Export the golden suite first');
 else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 /** @type {Record<string, {input: string, expected: unknown}>} */
@@ -215,7 +217,7 @@ function runBatch(command, args, documents, label, errors) {
 /** @param {string} version @param {string[]} errors @returns {EngineResult} */
 function emptyResult(version, errors) {
     return {
-        version, errors, golden: 0, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
+        version, errors, verification: 0, golden: 0, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
         node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, gum: 0, monteCarlo: 0, joint: 0, validation: 0, conformity: 0, decisions: 0, jointDecisions: 0, mcbor: 0, mcborDcc: 0,
     };
 }
@@ -234,6 +236,20 @@ async function exercise(engine) {
         await page.goto('http://localhost/');
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
+        let verification = 0;
+        if (report.verificationCases) {
+            /** @type {Record<string, {request: Parameters<SuiteApi['assess']>[0], expected: unknown}>} */
+            const cases = JSON.parse(read('results/verification.json'));
+            assert.equal(Object.keys(cases).length, report.verificationCases);
+            for (const [name, { request, expected }] of Object.entries(cases)) {
+                const actual = await page.evaluate(input =>
+                    /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.assess(input), request);
+                assert.deepEqual(actual, expected, 'Verification mismatch ' + name + ': ' + JSON.stringify(actual));
+                verification++;
+            }
+            console.log(engine.name(), 'Verification:', verification);
+        }
+        if (verificationOnly) return { ...emptyResult(browser.version(), errors), verification };
         const golden = report.golden?.documents ? await checkGolden(page, report.golden) : 0;
         if (golden) console.log(engine.name(), 'Golden:', golden);
         if (goldenOnly) return { ...emptyResult(browser.version(), errors), golden };
@@ -672,20 +688,24 @@ async function exercise(engine) {
                             hex: incomingHex, profile: 'p256', certs: [incomingCert], policy: 'RequireAllPresentValid', embedded: false,
                         });
                         if (!trustedOk.valid) throw Error(`Incoming .NET x5chain trusted verify failed: ${trustedOk.errors}`);
+                        if (trustedOk.authenticated !== true) throw Error('Trusted .NET x5chain signer was not authenticated');
                         const embeddedOk = await s.checkMcborX509({
                             hex: incomingHex, profile: 'p256', certs: [], policy: 'RequireAllPresentValid', embedded: true,
                         });
                         if (!embeddedOk.valid) throw Error(`Incoming .NET x5chain embedded verify failed: ${embeddedOk.errors}`);
+                        if (embeddedOk.authenticated !== false) throw Error('Embedded .NET x5chain must not establish trust');
                         const wrongRes = await s.checkMcborX509({
                             hex: incomingHex, profile: 'p256', certs: [wrongCert], policy: 'RequireAllPresentValid', embedded: false,
                         });
                         if (wrongRes.valid) throw Error('Accepted wrong trusted X.509 certificate in browser');
+                        if (wrongRes.authenticated !== false) throw Error('Authenticated signer with the wrong trusted certificate');
 
                         const ownChain = await s.issueMcborX509('p256#chain-x5chain-only', source);
                         const ownSelf = await s.checkMcborX509({
                             hex: ownChain.hex, profile: 'p256', certs: [ownChain.certs[0]], policy: 'RequireAllPresentValid', embedded: false,
                         });
                         if (!ownSelf.valid) throw Error(`Browser x5chain self-verify failed: ${ownSelf.errors}`);
+                        if (ownSelf.authenticated !== true) throw Error('Trusted browser x5chain signer was not authenticated');
                         return { hex: ownChain.hex, leafCert: ownChain.certs[0] };
                     },
                     { incomingHex: netChain.hex, incomingCert: netChain.certs[0], wrongCert: netOther.certs[0], source },
@@ -706,7 +726,7 @@ async function exercise(engine) {
 
         return {
             version: browser.version(),
-            golden, rfcVectors,
+            verification, golden, rfcVectors,
             hashVectors,
             hashXmlVerified,
             hashMlXmlVerified,
