@@ -16,6 +16,11 @@ foreach (var (name, input) in inputs)
 {
     try
     {
+        if (args.Contains("--resources"))
+        {
+            results[name] = ResourceTests.Evaluate(input);
+            continue;
+        }
         if (args.Contains("--assessment"))
         {
             results[name] = VerificationTests.Assess(input);

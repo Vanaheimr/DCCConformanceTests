@@ -11,7 +11,7 @@ import { checkSchematron } from './browser-schematron.mjs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, verification: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, verification: number, resources: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -32,9 +32,10 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
+const resourcesOnly = process.argv.includes('--resources');
 const verificationOnly = process.argv.includes('--verification');
 const goldenOnly = process.argv.includes('--golden');
 const metrologyOnly = process.argv.includes('--metrology');
@@ -43,6 +44,7 @@ const semanticCases = report.schematron?.cases;
 const profiles = Object.keys(report.signaturePaths).filter(p => !p.startsWith('slh-dsa-') || p.endsWith('-128f'));
 if (schematronOnly) assert.ok(semanticCases && Object.keys(semanticCases).length, 'Export the Schematron suite first');
 else if (metrologyOnly) assert.ok(report.jointDecisionCases && report.decisionCases && report.conformityCases && report.validationCases && report.jointCases && report.monteCarloCases && report.gumCases && report.calibrationCases, 'Export the metrology suite first');
+else if (resourcesOnly) assert.ok(report.resourceCases, 'Export the resource suite first');
 else if (verificationOnly) assert.ok(report.verificationCases, 'Export the verification suite first');
 else if (goldenOnly) assert.ok(report.golden?.documents && report.golden.cose, 'Export the golden suite first');
 else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
@@ -217,7 +219,7 @@ function runBatch(command, args, documents, label, errors) {
 /** @param {string} version @param {string[]} errors @returns {EngineResult} */
 function emptyResult(version, errors) {
     return {
-        version, errors, verification: 0, golden: 0, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
+        version, errors, verification: 0, resources: 0, golden: 0, rfcVectors: 0, hashVectors: 0, hashXmlVerified: [], hashMlXmlVerified: [],
         node: [], dotnet: [], xml: 0, schematron: 0, units: 0, calibration: 0, gum: 0, monteCarlo: 0, joint: 0, validation: 0, conformity: 0, decisions: 0, jointDecisions: 0, mcbor: 0, mcborDcc: 0,
     };
 }
@@ -236,6 +238,20 @@ async function exercise(engine) {
         await page.goto('http://localhost/');
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
+        let resources = 0;
+        if (report.resourceCases && !verificationOnly && !goldenOnly && !metrologyOnly && !schematronOnly) {
+            /** @type {Record<string, {request: Parameters<SuiteApi['resources']>[0], expected: unknown}>} */
+            const cases = JSON.parse(read('results/resources.json'));
+            assert.equal(Object.keys(cases).length, report.resourceCases);
+            for (const [name, { request, expected }] of Object.entries(cases)) {
+                const actual = await page.evaluate(input =>
+                    /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.resources(input), request);
+                assert.deepEqual(actual, expected, 'Resource mismatch ' + name + ': ' + JSON.stringify(actual));
+                resources++;
+            }
+            console.log(engine.name(), 'Resources:', resources);
+        }
+        if (resourcesOnly) return { ...emptyResult(browser.version(), errors), resources };
         let verification = 0;
         if (report.verificationCases) {
             /** @type {Record<string, {request: Parameters<SuiteApi['assess']>[0], expected: unknown}>} */
@@ -726,7 +742,7 @@ async function exercise(engine) {
 
         return {
             version: browser.version(),
-            verification, golden, rfcVectors,
+            verification, resources, golden, rfcVectors,
             hashVectors,
             hashXmlVerified,
             hashMlXmlVerified,

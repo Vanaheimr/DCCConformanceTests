@@ -26,7 +26,7 @@ fixtures and both library bundles in sync for any later migration.
 | P1.1 | Done | [Versioned corpus](vectors/golden/README.md) with canonical XML, mCBOR-DCC, COSE, XMLDSig and [independent reference tests](tests/test_golden.py). |
 | P1.2 | Done | [Byte comparisons](README.md#golden-vectors-and-byte-comparisons) of both writers and readers, including signing inputs and the reproducible Ed25519 fixture. |
 | P1.3 | Done | [Independent verification verdicts](README.md#independent-document-verdicts) for XMLDSig and COSE in .NET, Node and three browsers. Strict document acceptance and instrument decisions remain separate. |
-| P1.4 | Proposed | Common resource limits and boundary tests for XML, CBOR and metrology. |
+| P1.4 | Done | [Resource limits](README.md#resource-limits) for XML, mCBOR-DCC, COSE, verification and metrology. Shared boundary cases run in .NET, Node and three browsers. |
 | P1.5 | Partial | [Real browser tests](README.md#browser-interoperability) include crypto. Exercise the packaged npm entry points with and without the optional crypto module. |
 
 ## Other completed work

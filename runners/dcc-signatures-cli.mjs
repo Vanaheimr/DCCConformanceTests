@@ -1,3 +1,4 @@
+import { resources } from './resources.mjs';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { DigitalCalibrationCertificate, bytesToBase64 } from '../libs/DCC.TS/dist/index.js';
@@ -39,6 +40,7 @@ const outputs = {};
 for (const [name, input] of Object.entries(/** @type {Record<string, string>} */ (JSON.parse(readFileSync(0, 'utf8'))))) {
     try {
         outputs[name] = exchange ? await exchangePrivateKey(/** @type {DCCSignatureAlgorithm} */ (name), JSON.parse(input), process.argv[2] === '--import-key')
+            : process.argv[2] === '--resources' ? await resources(JSON.parse(input))
             : process.argv[2] === '--assessment' ? await assess(JSON.parse(input))
             : process.argv[2] === '--sign' ? await issue(name, input)
             : process.argv[2] === '--golden-sign' ? await signGolden(JSON.parse(input))
