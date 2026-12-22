@@ -681,60 +681,64 @@ async function exercise(engine) {
                 mcborDccPassed += xmlBridgeVer.length;
             }
 
-            // RFC 9360 COSE x5chain (label 33) X.509 certificate chain exchange (.NET <-> Browser, zero private keys off-page)
+            // RFC 9360 COSE x5chain (label 33) and x5t (label 34) X.509 certificate chain exchange (.NET <-> Browser, zero private keys off-page)
             /** @type {Record<string, { hex?: string, certs?: string[], error?: string }>} */
             const netX509 = JSON.parse(execFileSync('dotnet', [dll, '--mcbor-x509-sign'], {
                 input: JSON.stringify({
                     'p256#chain-x5chain-only': source,
+                    'p256#chain-x5chain-only#x5t': source,
                     'p256#single-with-spki': source,
                 }),
                 encoding: 'utf8',
                 maxBuffer: 8 * 1024 * 1024,
             }));
-            const netChain = netX509['p256#chain-x5chain-only'];
             const netOther = netX509['p256#single-with-spki'];
-            if (!netChain?.hex || !netChain.certs?.length || !netOther?.certs?.length) {
-                errors.push(`mcbor-dcc/x5chain .NET sign failed: ${JSON.stringify(netX509)}`);
-            } else {
-                const browserX509 = await page.evaluate(
-                    /** @param {{ incomingHex: string, incomingCert: string, wrongCert: string, source: string }} args */
-                    async ({ incomingHex, incomingCert, wrongCert, source }) => {
-                        const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
-                        const trustedOk = await s.checkMcborX509({
-                            hex: incomingHex, profile: 'p256', certs: [incomingCert], policy: 'RequireAllPresentValid', embedded: false,
-                        });
-                        if (!trustedOk.valid) throw Error(`Incoming .NET x5chain trusted verify failed: ${trustedOk.errors}`);
-                        if (trustedOk.authenticated !== true) throw Error('Trusted .NET x5chain signer was not authenticated');
-                        const embeddedOk = await s.checkMcborX509({
-                            hex: incomingHex, profile: 'p256', certs: [], policy: 'RequireAllPresentValid', embedded: true,
-                        });
-                        if (!embeddedOk.valid) throw Error(`Incoming .NET x5chain embedded verify failed: ${embeddedOk.errors}`);
-                        if (embeddedOk.authenticated !== false) throw Error('Embedded .NET x5chain must not establish trust');
-                        const wrongRes = await s.checkMcborX509({
-                            hex: incomingHex, profile: 'p256', certs: [wrongCert], policy: 'RequireAllPresentValid', embedded: false,
-                        });
-                        if (wrongRes.valid) throw Error('Accepted wrong trusted X.509 certificate in browser');
-                        if (wrongRes.authenticated !== false) throw Error('Authenticated signer with the wrong trusted certificate');
+            for (const spec of ['p256#chain-x5chain-only', 'p256#chain-x5chain-only#x5t']) {
+                const label = spec.endsWith('#x5t') ? 'x5t' : 'x5chain';
+                const netChain = netX509[spec];
+                if (!netChain?.hex || !netChain.certs?.length || !netOther?.certs?.length) {
+                    errors.push(`mcbor-dcc/${label} .NET sign failed: ${JSON.stringify(netX509)}`);
+                } else {
+                    const browserX509 = await page.evaluate(
+                        /** @param {{ incomingHex: string, incomingCert: string, wrongCert: string, source: string, spec: string, label: string }} args */
+                        async ({ incomingHex, incomingCert, wrongCert, source, spec, label }) => {
+                            const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                            const trustedOk = await s.checkMcborX509({
+                                hex: incomingHex, profile: 'p256', certs: [incomingCert], policy: 'RequireAllPresentValid', embedded: false,
+                            });
+                            if (!trustedOk.valid) throw Error(`Incoming .NET ${label} trusted verify failed: ${trustedOk.errors}`);
+                            if (trustedOk.authenticated !== true) throw Error(`Trusted .NET ${label} signer was not authenticated`);
+                            const embeddedOk = await s.checkMcborX509({
+                                hex: incomingHex, profile: 'p256', certs: [], policy: 'RequireAllPresentValid', embedded: true,
+                            });
+                            if (!embeddedOk.valid) throw Error(`Incoming .NET ${label} embedded verify failed: ${embeddedOk.errors}`);
+                            if (embeddedOk.authenticated !== false) throw Error(`Embedded .NET ${label} must not establish trust`);
+                            const wrongRes = await s.checkMcborX509({
+                                hex: incomingHex, profile: 'p256', certs: [wrongCert], policy: 'RequireAllPresentValid', embedded: false,
+                            });
+                            if (wrongRes.valid) throw Error('Accepted wrong trusted X.509 certificate in browser');
+                            if (wrongRes.authenticated !== false) throw Error('Authenticated signer with the wrong trusted certificate');
 
-                        const ownChain = await s.issueMcborX509('p256#chain-x5chain-only', source);
-                        const ownSelf = await s.checkMcborX509({
-                            hex: ownChain.hex, profile: 'p256', certs: [ownChain.certs[0]], policy: 'RequireAllPresentValid', embedded: false,
-                        });
-                        if (!ownSelf.valid) throw Error(`Browser x5chain self-verify failed: ${ownSelf.errors}`);
-                        if (ownSelf.authenticated !== true) throw Error('Trusted browser x5chain signer was not authenticated');
-                        return { hex: ownChain.hex, leafCert: ownChain.certs[0] };
-                    },
-                    { incomingHex: netChain.hex, incomingCert: netChain.certs[0], wrongCert: netOther.certs[0], source },
-                );
-                const x509NetVerified = runBatch('dotnet', [dll, '--mcbor-x509-verify'], {
-                    'x5chain-trusted': JSON.stringify({
-                        hex: browserX509.hex, profile: 'p256', certs: [browserX509.leafCert], policy: 'RequireAllPresentValid', embedded: false,
-                    }),
-                    'x5chain-embedded': JSON.stringify({
-                        hex: browserX509.hex, profile: 'p256', certs: [], policy: 'RequireAllPresentValid', embedded: true,
-                    }),
-                }, 'DCC.NET x5chain', errors);
-                mcborDccPassed += x509NetVerified.length;
+                            const ownChain = await s.issueMcborX509(spec, source);
+                            const ownSelf = await s.checkMcborX509({
+                                hex: ownChain.hex, profile: 'p256', certs: [ownChain.certs[0]], policy: 'RequireAllPresentValid', embedded: false,
+                            });
+                            if (!ownSelf.valid) throw Error(`Browser ${label} self-verify failed: ${ownSelf.errors}`);
+                            if (ownSelf.authenticated !== true) throw Error(`Trusted browser ${label} signer was not authenticated`);
+                            return { hex: ownChain.hex, leafCert: ownChain.certs[0] };
+                        },
+                        { incomingHex: netChain.hex, incomingCert: netChain.certs[0], wrongCert: netOther.certs[0], source, spec, label },
+                    );
+                    const x509NetVerified = runBatch('dotnet', [dll, '--mcbor-x509-verify'], {
+                        [`${label}-trusted`]: JSON.stringify({
+                            hex: browserX509.hex, profile: 'p256', certs: [browserX509.leafCert], policy: 'RequireAllPresentValid', embedded: false,
+                        }),
+                        [`${label}-embedded`]: JSON.stringify({
+                            hex: browserX509.hex, profile: 'p256', certs: [], policy: 'RequireAllPresentValid', embedded: true,
+                        }),
+                    }, `DCC.NET ${label}`, errors);
+                    mcborDccPassed += x509NetVerified.length;
+                }
             }
         } catch (error) {
             errors.push(`mcbor-dcc threw: ${String(error)}`);

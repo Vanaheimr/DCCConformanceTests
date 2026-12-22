@@ -324,9 +324,10 @@ internal static class McborDccTests
 
     internal static object SignX509(string spec, string xmlInput)
     {
-        var split = spec.Split('#', 2);
+        var split = spec.Split('#', 3);
         var alg = split[0];
         var mode = split.Length > 1 ? split[1] : "single-with-spki";
+        var binding = split.Length > 2 && split[2] == "x5t" ? DCCCertificateBinding.X5T : DCCCertificateBinding.X5Chain;
         var includeSpki = mode.EndsWith("-with-spki", StringComparison.Ordinal);
         var useChain = mode.StartsWith("chain-", StringComparison.Ordinal);
         var now = DateTimeOffset.UtcNow;
@@ -420,6 +421,7 @@ internal static class McborDccTests
                 credential = DCCSigningCredential.FromECDsa(leafKey, certificate: leafCert);
             }
             disposables.Add(credential);
+            credential.CertificateBinding = binding;
 
             var cert = DigitalCalibrationCertificate.Parse(xmlInput);
             var signedBytes = DCCMcborSignature.SignWithCertificateChain(

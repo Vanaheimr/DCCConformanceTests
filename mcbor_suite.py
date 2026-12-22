@@ -815,33 +815,62 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
     return counts
 
 
+X5T_SPECS = (
+    "p256#chain-x5chain-only#x5t",
+    "p384#single-with-spki#x5t",
+    "ed25519#chain-with-spki#x5t",
+    "rsa-sha256#single-x5chain-only#x5t",
+)
+
+
 def exercise_x5t_interop(run, check):
-    """DCC.TS also signs a leaf thumbprint with the chain outside the protected map."""
-    spec = "p256#chain-x5chain-only#x5t"
+    """Both libraries also sign a leaf thumbprint with the chain outside the protected map."""
     source = Path("vectors/certificate.xml").read_text("utf8")
-    signed = run(LIBRARY, {spec: source}, "--mcbor-x509-sign")[spec]
-    raw = bytes.fromhex(signed["hex"])
-    protected, extra, _ = cbor2.loads(raw).value[3][0]
-    headers = cbor2.loads(protected)
-    leaf, issuer = map(base64.b64decode, signed["certs"])
-    check("mcbor-x5t/protected-thumbprint",
-          headers.get(34) == [-16, hashlib.sha256(leaf).digest()] and 33 not in headers
-          and list(extra[33]) == [leaf, issuer] and 34 not in extra)
-    variants = {"original": (raw, True), "leaf-only": (_replace_sig0_unprotected(raw, golden.encode({33: leaf})), True),
-                "missing": (_replace_sig0_unprotected(raw, golden.encode({})), False),
-                "swapped": (_replace_sig0_unprotected(raw, golden.encode({33: issuer})), False)}
-    for reader in (NET, LIBRARY):
-        requests = {}
-        for name, (wire, valid) in variants.items():
-            for mode in ("embedded", "trusted"):
-                requests[f"{name}/{mode}"] = json.dumps(dict(
-                    hex=wire.hex(), profile="p256", policy=ALL, embedded=mode == "embedded",
-                    certs=signed["certs"][:1] if mode == "trusted" else []))
-        for name, result in run(reader, requests, "--mcbor-x509-verify").items():
-            variant, mode = name.split("/")
-            valid = variants[variant][1]
-            check(f"mcbor-x5t/{reader}/{name}", result.get("valid") is valid and
-                  result.get("authenticated") is (valid and mode == "trusted"), result)
+    writers = (NET, LIBRARY)
+    issued = {w: run(w, {s: source for s in X5T_SPECS}, "--mcbor-x509-sign") for w in writers}
+    batches = {reader: {} for reader in writers}
+    expected = {}
+    for writer in writers:
+        for spec in X5T_SPECS:
+            alg, mode, _ = spec.split("#")
+            signed = issued[writer][spec]
+            if "hex" not in signed or "certs" not in signed:
+                check(f"mcbor-x5t/{writer}/{spec}/sign", False, signed)
+                continue
+            raw = bytes.fromhex(signed["hex"])
+            protected, extra, _ = cbor2.loads(raw).value[3][0]
+            headers = cbor2.loads(protected)
+            chain = [base64.b64decode(cert) for cert in signed["certs"]]
+            leaf = chain[0]
+            hints = {33: tuple(chain) if mode.startswith("chain-") else leaf}
+            if mode.endswith("-with-spki"):
+                hints["spki"] = base64.b64decode(signed["spki"])
+            check(f"mcbor-x5t/{writer}/{spec}/protected-thumbprint",
+                  len(chain) == (2 if mode.startswith("chain-") else 1)
+                  and headers.get(34) == [-16, hashlib.sha256(leaf).digest()] and 33 not in headers
+                  and dict(extra) == hints, spec)
+            # The altered leaf keeps its public key, so only the signed thumbprint can expose it.
+            altered = leaf[:-1] + bytes([leaf[-1] ^ 1])
+            other = base64.b64decode(issued[LIBRARY if writer == NET else NET][spec]["certs"][0])
+            variants = {"original": (raw, True),
+                        "leaf-only": (_replace_sig0_unprotected(raw, golden.encode({33: leaf})), True),
+                        "missing": (_replace_sig0_unprotected(raw, golden.encode({})), False),
+                        "altered-leaf": (_replace_sig0_unprotected(raw, golden.encode({33: altered})), False),
+                        "swapped": (_replace_sig0_unprotected(raw, golden.encode({33: other})), False)}
+            for reader in writers:
+                for name, (wire, valid) in variants.items():
+                    for key in ("embedded", "trusted"):
+                        test_name = f"mcbor-x5t/{writer}->{reader}/{spec}/{name}/{key}"
+                        expected[test_name] = (valid, signed["subject"] if reader == NET else None)
+                        batches[reader][test_name] = json.dumps(dict(
+                            hex=wire.hex(), profile=alg, policy=ALL, embedded=key == "embedded",
+                            certs=signed["certs"][:1] if key == "trusted" else []))
+    for reader, batch in batches.items():
+        for test_name, result in run(reader, batch, "--mcbor-x509-verify").items():
+            valid, subject = expected[test_name]
+            subject_ok = subject is None or list(result.get("subjects", ())) == ([subject] if valid else [])
+            check(test_name, result.get("valid") is valid and subject_ok and
+                  result.get("authenticated") is (valid and test_name.endswith("/trusted")), result)
 
 
 def exercise_signatures(run, check, export, extended=False, profile_filter=None):

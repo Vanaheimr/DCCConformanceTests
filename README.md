@@ -512,9 +512,10 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   Firefox, and WebKit browsers (`DCCMcborSignature.Verify(bytes, trustedCert)` /
   `DCCKey.fromTrustedCertificate` as well as embedded `x5chain` verification and
   X.509 subject extraction). An independent CBOR check compares the ordered
-  DER bytes with the certificates supplied to the writer. Tests also cover
-  DCC.TS protected `x5t` with an inline chain and distinguish embedded integrity
-  from authentication. Negative mutations verify rejection of changed issuers,
+  DER bytes with the certificates supplied to the writer. Tests also
+  exchange protected `x5t` thumbprints (label `34`) with an inline chain in both
+  directions, reject an altered leaf that keeps its public key and distinguish
+  embedded integrity from authentication. Negative mutations verify rejection of changed issuers,
   duplicate certificate headers, wrong trusted
   certificates, mismatched `33: x5chain` leaf keys vs `"spki"` headers, malformed
   DER or empty arrays in `x5chain`, and `33: x5chain` attached to `HashML-DSA`
