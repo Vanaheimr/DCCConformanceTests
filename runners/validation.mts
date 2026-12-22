@@ -1,4 +1,5 @@
 // JCGM 101 section 8 through the public Node and browser entry point.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCGum, DCCMonteCarlo, DSICoverageIntervalMU, DSIExpandedMU, DSIReal, multiplyDecimal,
     parseXml, serializeXml, subtractDecimal, toDecimalNumber, type DCCGumIntervalComparison,
@@ -92,7 +93,7 @@ export function validation(input: string) {
             ...(data.capture ? capture(expanded(), DCCMonteCarlo.toDSIReal(mc, unit)) : {}),
         };
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: true };
+        if (isMetrologyInputError(error)) return { rejected: true };
         throw error;
     }
 }

@@ -1,4 +1,5 @@
 // Joint region and simulation fixtures shared between Node and browser engines.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCJointConformity, DCCJointRegion, DSICovarianceMatrix, type DCCGlobalRisks,
     type DCCConformityLimits, type DCCJointAssessment,
@@ -60,7 +61,7 @@ export function assessJoint(j: Joint) {
             consumer: r.specificConsumerRisk ? fmt(r.specificConsumerRisk) : null,
             producer: r.specificProducerRisk ? fmt(r.specificProducerRisk) : null, meets: a.meetsProbability(j.minimum) };
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: true };
+        if (isMetrologyInputError(error)) return { rejected: true };
         throw error;
     }
 }

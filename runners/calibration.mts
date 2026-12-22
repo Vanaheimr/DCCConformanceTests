@@ -1,4 +1,5 @@
 // Shared by Node and the three browser engines. All measured numbers cross JSON as strings.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCCalibrationCurve, DSIError, DSIReal, DSIRealList, DSIRealListXmlList, parseXml, serializeXml,
     type DCCMpeConformityResult,
@@ -98,7 +99,7 @@ export function calibration(input: string) {
             received: decoded ? reading(decoded) : null,
         };
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: error.message.includes('outside') ? 'range' : 'limit' };
+        if (isMetrologyInputError(error)) return { rejected: error.message.includes('outside') ? 'range' : 'limit' };
         if (error instanceof DSIError && error.code === 'ERR_DSI_UNIT_UNSUPPORTED') return { rejected: 'unit' };
         if (error instanceof DSIError && error.code === 'ERR_DSI_LIST_INVALID') return { rejected: 'points' };
         throw error;

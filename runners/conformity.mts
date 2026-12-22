@@ -1,4 +1,5 @@
 // Public JCGM 106 API used by Node and the browser bundle.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCCalibrationCurve, DCCConformity, DSICoverageIntervalMU, DSIExpandedMU, DSIReal, DSIRealListXmlList, DSIStandardMU,
     parseXml, serializeXml, type DCCConformityLimits, type DCCConformityResult, type DCCGlobalRisks,
@@ -102,7 +103,7 @@ export function conformity(input: string) {
             default: throw Error('Unknown conformity case');
         }
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: true };
+        if (isMetrologyInputError(error)) return { rejected: true };
         throw error;
     }
 }

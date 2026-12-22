@@ -1,4 +1,5 @@
 // The same public APIs issue and verify complete certificates in Node and browsers.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCConformity, DCCDecisionRule, DCCSchematron, DigitalCalibrationCertificate, DCCSchema,
     type DCCConformityLimits, type DCCDecisionMode,
@@ -57,7 +58,7 @@ export function decision(input: string) {
             ...(d.capture ? { xml, hex: Array.from(cert.toMcborBytes(), b => b.toString(16).padStart(2, '0')).join('') } : {}),
         };
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: true };
+        if (isMetrologyInputError(error)) return { rejected: true };
         throw error;
     }
 }

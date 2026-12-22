@@ -270,15 +270,18 @@
       <sch:let name="x" value="$q/si:real/si:value"/>
       <sch:let name="relative" value="dcc:relativeUncertaintySingle/si:value"/>
       <sch:let name="unit" value="dcc:relativeUncertaintySingle/si:unit"/>
-      <sch:let name="factor" value="if ($unit = '\percent') then 100 else if ($unit = '\ppm') then 1000000 else 1"/>
+      <sch:let name="shift" value="if ($unit = '\percent') then -2 else if ($unit = '\ppm') then -6 else 0"/>
+      <sch:let name="xn" value="m:number(normalize-space($x), 0)"/>
+      <sch:let name="rn" value="m:number(normalize-space($relative), $shift)"/>
+      <sch:let name="an" value="m:number(normalize-space($absolute), 0)"/>
       <sch:assert id="REL-LIST-BASE" role="error"
           test="not(dcc:relativeUncertaintyXmlList) or $q/si:realListXMLList/(si:expandedUncXMLList | si:measurementUncertaintyUnivariateXMLList/si:expandedMUXMLList)">Deprecated relative list requires expanded uncertainties.</sch:assert>
       <sch:assert id="REL-BASE" role="error" test="not($relative) or $absolute">Deprecated relative scalar requires expanded uncertainty.</sch:assert>
       <sch:assert id="REL-SCALAR" role="error" test="not($single) or $q/si:real">Scalar relative uncertainty requires a real scalar.</sch:assert>
       <sch:assert id="REL-LIST" role="error" test="not($series) or $q/si:realListXMLList">Relative vector requires a compact real list.</sch:assert>
       <sch:assert id="REL-RATIO" role="warning"
-          test="if ($relative castable as xs:decimal and $absolute castable as xs:decimal and $x castable as xs:decimal and $unit = ('\one', '\percent', '\ppm'))
-                then xs:decimal($x) ne 0 and xs:decimal($relative) * abs(xs:decimal($x)) = xs:decimal($absolute) * $factor
+          test="if (exists($rn) and exists($an) and exists($xn) and $unit = ('\one', '\percent', '\ppm'))
+                then $xn[1] ne 0 and $rn[1] eq $an[1] and m:compare(m:product($rn, $xn), $an) eq 0
                 else true()">Check the deprecated relative value against the magnitude of the reading, including rounding and zero.</sch:assert>
       <sch:assert id="REL-COUNT" role="error" test="not($series) or $size = 0 or count(tokenize(normalize-space($series), '\s+')) = (1, $size)">Provide one relative uncertainty or one per reading.</sch:assert>
       <sch:assert id="REL-PARAMETERS" role="error"

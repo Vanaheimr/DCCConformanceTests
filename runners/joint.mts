@@ -1,4 +1,5 @@
 // Public GUM Supplement 2 API, shared by Node and the browser bundle.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCMonteCarlo as mc, DSIRealList, DSIRealListXmlList, multiplyDecimal, subtractDecimal,
     parseXml, serializeXml, type DSIRegionKind, type DCCMonteCarloSampler, type DCCMonteCarloJointResult,
@@ -96,7 +97,7 @@ export function joint(input: string) {
                 : mc.toDSIRealList(result, data.units).toXml()) } : {}),
         };
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: true };
+        if (isMetrologyInputError(error)) return { rejected: true };
         throw error;
     }
 }

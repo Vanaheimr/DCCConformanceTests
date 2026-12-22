@@ -93,7 +93,7 @@ class SchematronTests(unittest.TestCase):
 
     def test_distinct_inputs_and_expected_version_warning(self):
         rows = list(cases())
-        self.assertEqual(len(rows), 600)
+        self.assertEqual(len(rows), 608)
         self.assertEqual(sum(row.model for row in rows), 146)
         rejected = [row for row in rows if row.ts_rejects_interval]
         self.assertEqual(len(rejected), 7)

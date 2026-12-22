@@ -48,7 +48,7 @@ The runner checks the source fingerprint and report mapping before comparison.
 | PTB-32 | 292 | error | REL-BASE | fix | Match relativeUncertaintySingle instead of a nonexistent nested relativeUncertainty. |
 | PTB-33 | 298 | error | REL-SCALAR | adapt | Check both deprecated and current scalar forms against si:real. |
 | PTB-34 | 303 | error | REL-LIST | adapt | Check both relative vector forms against si:realListXMLList. |
-| PTB-35 | 309 | error | REL-RATIO | replace | Advisory on comparable legacy decimal scalars. Use absolute value and unit scaling. Zero produces a warning. |
+| PTB-35 | 309 | error | REL-RATIO | replace | Compare finite legacy scalars exactly, including scientific notation. Use the reading magnitude and scale percent and ppm. A zero reading produces a warning. |
 | PTB-36 | 321 | error | REL-COUNT | extend | Check both relative vector encodings for a shared value or one per row. |
 | PTB-37 | 334 | error | MU-COUNT | extend | Include current standard, expanded and interval values alongside deprecated encodings. |
 | PTB-38 | 348 | error | UNIT-SCALAR | adapt | Require a nonempty unit without whitespace. |

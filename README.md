@@ -460,7 +460,7 @@ or `python conformance.py --suite mcbor --extended`.
 
 ## Schematron for DCC 3.4.0-rc.4
 
-CI and Nightly validate the same [600 documents](vectors/schematron.py)
+CI and Nightly validate the same [608 documents](vectors/schematron.py)
 against the pinned DCC and D-SI schemas, then evaluate two Schematron
 profiles with SaxonC. The [inventory](schematron/INVENTORY.md) maps every
 upstream assertion and report to the corresponding local rule.
@@ -525,11 +525,11 @@ order is immaterial. XSD validity and the semantic verdict stay separate.
 
 | Input | .NET and Node | Chromium, Firefox and WebKit, each |
 | --- | ---: | ---: |
-| 600 XML documents | 2,400 | 1,800 |
+| 608 XML documents | 2,432 | 1,824 |
 | 139 typed certificate exchanges | 556 | 417 |
 | 7 invalid interval models in .NET | 7 | — |
 | TypeScript parser rejection on both original and .NET output | 14 | 14 |
-| **Total checks** | **2,977** | **2,231** |
+| **Total checks** | **3,009** | **2,255** |
 
 Both libraries validate each original and each other's serialized XML.
 For raw XML, canonical comparison also checks that the exchange preserves

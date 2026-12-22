@@ -1,4 +1,5 @@
 // Same public API and wire path in Node and in all three browser engines.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import { DCCGum, DSICovarianceMatrix, DSIError, parseXml, serializeXml } from '../libs/DCC.TS/dist/index.js';
 import { formatDecimal } from '../libs/DCC.TS/node_modules/@vanaheimr/metrological-cbor/dist/index.js';
 
@@ -52,7 +53,7 @@ export function gum(input: string) {
             ? { ...result, xml: serializeXml(data.format === 'compact' ? matrix.toXmlList() : matrix.toXml()) }
             : result;
     } catch (error) {
-        if (error instanceof RangeError || (error instanceof DSIError && error.code === 'ERR_DSI_UNCERTAINTY_INVALID')) {
+        if (isMetrologyInputError(error) || (error instanceof DSIError && error.code === 'ERR_DSI_UNCERTAINTY_INVALID')) {
             return { rejected: true };
         }
         throw error;

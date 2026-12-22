@@ -1,4 +1,5 @@
 // Public DCC.TS API shared by Node and the three browser engines.
+import { isMetrologyInputError } from './metrology-errors.mts';
 import {
     DCCMonteCarlo as mc, DSICovarianceMatrix, DSIReal, DSIRealListXmlList, multiplyDecimal,
     parseXml, serializeXml, subtractDecimal, toDecimalNumber, type DCCMonteCarloSampler,
@@ -93,7 +94,7 @@ export function monteCarlo(input: string) {
             ...(data.capture ? { resultXml: serializeXml(mc.toDSIReal(result, '\\volt').toXml()), xml: serializeXml(new DSIRealListXmlList({ values, units: ['\\volt'] }).toXml()) } : {}),
         };
     } catch (error) {
-        if (error instanceof RangeError) return { rejected: true };
+        if (isMetrologyInputError(error)) return { rejected: true };
         throw error;
     }
 }
