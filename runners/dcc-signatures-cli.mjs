@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { DigitalCalibrationCertificate, bytesToBase64 } from '../libs/DCC.TS/dist/index.js';
 import { DCCKey } from '../libs/DCC.TS/dist/crypto.js';
 import {
-    issue, check, knownAnswer, hashKnownAnswer,
+    issue, check, knownAnswer, hashKnownAnswer, signGolden,
     issueMcbor, checkMcbor, issueMcborX509, checkMcborX509,
 } from './dcc-signatures.mjs';
 
@@ -40,6 +40,7 @@ for (const [name, input] of Object.entries(/** @type {Record<string, string>} */
     try {
         outputs[name] = exchange ? await exchangePrivateKey(/** @type {DCCSignatureAlgorithm} */ (name), JSON.parse(input), process.argv[2] === '--import-key')
             : process.argv[2] === '--sign' ? await issue(name, input)
+            : process.argv[2] === '--golden-sign' ? await signGolden(JSON.parse(input))
             : process.argv[2] === '--mcbor-sign' ? await issueMcbor(name, input)
             : process.argv[2] === '--mcbor-verify' ? await checkMcbor(JSON.parse(input))
             : process.argv[2] === '--mcbor-x509-sign' ? await issueMcborX509(name, input)

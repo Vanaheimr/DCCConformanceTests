@@ -1,0 +1,86 @@
+# DCC wire fixtures, version 1
+
+Use [manifest.json](manifest.json) and the files it names with any implementation
+of DCC 3.4.0-rc.4, D-SI 2.3.0 and the [mCBOR-DCC v1 profile](../../MCBOR-DCC.md).
+All paths are relative to the manifest. Each entry in `files` gives the byte
+length and lowercase SHA-256 digest of one file. Read every file as bytes.
+XML uses UTF-8 without a BOM. Preserve whitespace, decimal scale, prefixes,
+line endings and the presence or absence of a terminal newline when comparing
+output. CBOR and COSE files contain binary octets.
+
+## Document checks
+
+For each of the 18 `documents`, run these checks independently.
+
+1. Parse `input` as XML. Compare the canonical DCC-XML output with `canonical`
+   and the deterministic mCBOR-DCC output with `mcbor`, byte for byte.
+2. Repeat both comparisons starting from `canonical`, then from `mcbor`.
+   Every certificate starts with the self-described CBOR tag 55799.
+3. Validate input and canonical XML against the pinned XSD. The `valid` flag
+   describes schema validity. A certificate can include a failed conformity
+   decision and still be valid.
+4. For `signed-ed25519`, verify the enveloped XMLDSig using the public key in
+   the Ed25519 COSE example. Compare Exclusive-C14N bytes of `SignedInfo`
+   with `signedInfo`. Preserve the original signature block in transport.
+   Fresh XML signers can use different namespace declaration placement or
+   empty tags in the signature wrapper. Compare canonicalized `SignedInfo`
+   and the decoded `SignatureValue` for fresh signatures.
+
+Start with [voltage](voltage/input.xml). The two prefix variants must produce
+the same output. Other examples exercise numbers beyond JavaScript's safe
+integer range, scale 28, lists, uncertainty intervals, complex quantities,
+attachments, calibration curves, covariances, references, foreign namespaces
+and a joint conformity decision.
+
+## COSE checks
+
+Each of the five `cose` entries identifies the payload document by ID. The
+`message` contains one tagged COSE_Sign (98). Its attached payload is exactly
+the document's `mcbor` file. `bodyProtected`, each signer's `protected` and
+`externalAAD` are hex strings representing the contents of byte strings.
+The AAD is empty. The ordered `signatures` list supplies each algorithm
+label and a Base64 DER SubjectPublicKeyInfo in `spki`. The composite
+algorithm uses the text label defined by this project's profile.
+
+- Verify every signature with the supplied public key. Treat `signatureValid`
+  as a cryptographic result only. No identity or chain trust is implied.
+- Construct each [RFC 9052 §4.4](https://www.rfc-editor.org/rfc/rfc9052.html#section-4.4)
+  signing input using the original protected bytes. Encode the array
+  `["Signature", bodyProtected, protected, externalAAD, payload]` with the
+  last four elements as byte strings. Compare it with the corresponding
+  `sigStructure` file. The dual profile contains two independent signatures
+  in order. The atomic composite has one.
+- Flip bit 0 of the last octet of a copy of `message`. Expect verification
+  to fail under the requirement that every signature must verify.
+- For Ed25519, derive the 32-byte seed as SHA-256 of the UTF-8 bytes of
+  `testSeedLabel`. This public fixture key is for tests only. Sign the
+  unchanged payload and compare the entire COSE message. For fresh random
+  keys or randomized signing, compare the protected headers, payload and
+  signing inputs and verify the resulting signatures.
+
+## Provenance and maintenance
+
+The corpus uses the shared synthetic [certificate](../certificate.xml),
+[quantities](../quantities.json), [readings](../readings.json), a
+[joint decision](../joint_conformity.py) and the minimal, charger, three-phase
+power and mass examples from DCC.NET's TestAssets. The XML and mCBOR-DCC
+outputs were frozen after comparison of DCC.TS and DCC.NET. The signed XML
+fixture was issued by DCC.TS. Its reference digest and signature are checked
+independently using lxml and cryptography.
+
+The [reference tests](../../tests/test_golden.py) reconstruct the complete
+voltage example from an independent hand-written CBOR model and a compact
+XML serialization. All other documents receive independent content, schema
+and deterministic CBOR checks. Python cbor2 and cryptography produced the
+Ed25519, P-256, ML-DSA-65 and P-256 + ML-DSA-65 messages. DCC.TS produced
+the ML-DSA-65 + ECDSA P-256 atomic composite. DCC.NET Portable verifies it.
+COSE.NET and COSE.TS additionally check the four integer-label messages
+and their modified counterparts.
+Only the public keys are needed to verify the fixtures.
+
+CI reads this directory without updating it. For intentional changes,
+review the source and expected bytes separately, cross-check with another
+implementation and record the reason in the change history. Update the
+inventory and checksums explicitly. Version any incompatible change to
+the manifest or encoding contract. Hashes detect drift relative to the
+manifest. They do not authenticate the manifest itself.

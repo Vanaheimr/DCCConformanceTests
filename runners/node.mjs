@@ -188,7 +188,7 @@ function processInput(input) {
     if (process.argv.includes('--curve')) return calibration(input);
     if (process.argv.includes('--mcbor-dcc-encode')) {
         const cert = DigitalCalibrationCertificate.parse(input);
-        return { hex: Buffer.from(cert.toMcborBytes()).toString('hex') };
+        return { hex: Buffer.from(cert.toMcborBytes()).toString('hex'), xml: cert.toCanonicalXmlString() };
     }
     if (process.argv.includes('--mcbor-dcc-decode')) {
         const cert = DigitalCalibrationCertificate.parseAuto(Buffer.from(input, 'hex'));
@@ -198,6 +198,7 @@ function processInput(input) {
             valid: isValid,
             errors,
             xml,
+            hex: Buffer.from(cert.toMcborBytes()).toString('hex'),
             model: projectModel(cert),
             xmlSigCount: cert.signatures?.length ?? 0,
         };

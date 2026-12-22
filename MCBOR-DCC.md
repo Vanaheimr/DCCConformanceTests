@@ -250,6 +250,7 @@ To guarantee `Signed Canonical XML -> mCBOR-DCC -> Canonical XML` preserves all 
    - UTF-8 without BOM, XML declaration `<?xml version="1.0" encoding="UTF-8"?>` immediately followed by `<dcc:digitalCalibrationCertificate` (no inter-element pretty-print whitespace anywhere).
    - Root attributes: `xmlns:dcc="https://ptb.de/dcc" xmlns:si="https://ptb.de/si"` (plus `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="<schemaLocation>"` **only** when `schemaLocation` is set on the certificate) followed by `schemaVersion="<version>"`.
    - `administrativeData` children in canonical PTB order: `dccSoftware`, `refTypeDefinitions`, `coreData`, `items`, `calibrationLaboratory`, `respPersons`, `customer`, `statements`.
+   - In the unsigned body, emit namespace declarations before regular attributes and use the compact empty-element spelling (`<dcc:ref refId="q1"/>`). Preserve the attribute order within each group. See the [byte fixtures](vectors/golden/README.md) for foreign namespaces and references.
    - Verbatim `<Signature ...>` elements from `"xmlSignatures"` spliced immediately before `</dcc:digitalCalibrationCertificate>`.
 2. **Canonical Enforcement on Conversion (`ToMcborBytes`):**
    - When encoding a `DigitalCalibrationCertificate` parsed from signed XML, the encoder verifies that the unsigned payload's Exclusive-C14N digest matches `ToCanonicalXmlString()`'s Exclusive-C14N digest.

@@ -90,6 +90,19 @@ function fromHex(hex) {
     return out;
 }
 
+/** Reproduce the public test fixture only.
+ * @param {{xml: string, pkcs8: string}} request */
+export async function signGolden({ xml, pkcs8 }) {
+    const key = await DCCKey.importPkcs8PrivateKey('ed25519', fromHex(pkcs8));
+    try {
+        const cert = DigitalCalibrationCertificate.parse(xml);
+        return {
+            hex: toHex(await cert.signToMcborBytes({ signingKey: key })),
+            xml: await cert.signToXmlString({ signingKey: key }),
+        };
+    } finally { key.destroy(); }
+}
+
 /**
  * @param {string} profile
  * @param {string} source

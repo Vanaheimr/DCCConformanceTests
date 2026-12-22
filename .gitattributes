@@ -1,1 +1,4 @@
 * text=auto eol=lf
+vectors/golden/**/*.xml -text
+vectors/golden/**/*.cbor binary
+vectors/golden/**/*.cose binary

@@ -1,0 +1,65 @@
+<digitalCalibrationCertificate xmlns="https://ptb.de/dcc" xmlns:si="https://ptb.de/si" schemaVersion="3.4.0-rc.4">
+  <reportTitle>
+    <content lang="de">Kalibrierschein</content>
+    <content lang="en">Calibration certificate</content>
+  </reportTitle>
+  <administrativeData>
+    <dccSoftware>
+      <software>
+        <name><content>Vanaheimr DCC Conformance</content></name>
+        <release>1.0</release>
+      </software>
+    </dccSoftware>
+    <coreData>
+      <countryCodeISO3166_1>DE</countryCodeISO3166_1>
+      <usedLangCodeISO639_1>de</usedLangCodeISO639_1>
+      <usedLangCodeISO639_1>en</usedLangCodeISO639_1>
+      <mandatoryLangCodeISO639_1>de</mandatoryLangCodeISO639_1>
+      <uniqueIdentifier>DCC-TEST-2024-0029</uniqueIdentifier>
+      <beginPerformanceDate>2024-02-29</beginPerformanceDate>
+      <endPerformanceDate>2024-03-01</endPerformanceDate>
+      <performanceLocation>laboratory</performanceLocation>
+    </coreData>
+    <items>
+      <item id="meter">
+        <name><content>DC meter</content></name>
+        <identifications>
+          <identification>
+            <issuer>manufacturer</issuer>
+            <value>DC-000042</value>
+          </identification>
+        </identifications>
+      </item>
+    </items>
+    <calibrationLaboratory>
+      <contact>
+        <name><content>Labor für Messtechnik</content></name>
+        <location><city>Jena</city></location>
+      </contact>
+    </calibrationLaboratory>
+    <respPersons>
+      <respPerson>
+        <person><name><content>Test Engineer</content></name></person>
+      </respPerson>
+    </respPersons>
+    <customer>
+      <name><content>Test &amp; Calibration</content></name>
+      <location><city>Köln</city></location>
+    </customer>
+  </administrativeData>
+  <measurementResults>
+    <measurementResult>
+      <name><content>DC calibration</content></name>
+      <results>
+        <result>
+          <name><content>Indication</content></name>
+          <data>
+            <quantity>
+              <si:real><si:value>800.00</si:value><si:unit>\volt</si:unit></si:real>
+            </quantity>
+          </data>
+        </result>
+      </results>
+    </measurementResult>
+  </measurementResults>
+</digitalCalibrationCertificate>

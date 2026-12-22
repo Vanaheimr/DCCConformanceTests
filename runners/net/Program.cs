@@ -72,8 +72,24 @@ foreach (var (name, input) in inputs)
         }
         if (args.Contains("--mcbor-dcc-encode"))
         {
-            var mcborBytes = DigitalCalibrationCertificate.Parse(input).ToMcborBytes();
-            results[name] = new { hex = Convert.ToHexStringLower(mcborBytes) };
+            var cert = DigitalCalibrationCertificate.Parse(input);
+            results[name] = new { hex = Convert.ToHexStringLower(cert.ToMcborBytes()), xml = cert.ToCanonicalXmlString() };
+            continue;
+        }
+        if (args.Contains("--golden-sign"))
+        {
+            using var request = JsonDocument.Parse(input);
+            var root = request.RootElement;
+            using var key = DCCPortableEdDsa.ImportPkcs8PrivateKey(Convert.FromHexString(root.GetProperty("pkcs8").GetString()!));
+            using var credential = DCCSigningCredential.FromEdDsa(key);
+            var cert = DigitalCalibrationCertificate.Parse(root.GetProperty("xml").GetString()!);
+            // Sign precisely the canonical document, without adding a default schema location.
+            using var canonicalReader = XmlReader.Create(new StringReader(cert.ToCanonicalXmlString()),
+                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            results[name] = new {
+                hex = Convert.ToHexStringLower(DCCMcborSignature.Sign(cert, credential)),
+                xml = DCCXmlSignature.SignToXmlString(XDocument.Load(canonicalReader, LoadOptions.PreserveWhitespace), key)
+            };
             continue;
         }
         if (args.Contains("--mcbor-dcc-decode"))
@@ -87,6 +103,7 @@ foreach (var (name, input) in inputs)
                 valid = val.IsValid,
                 errors = val.Errors,
                 xml = canonicalXml,
+                hex = Convert.ToHexStringLower(decodedCert.ToMcborBytes()),
                 model = ProjectModel(decodedCert),
                 xmlSigCount = decodedCert.Signatures.Count
             };

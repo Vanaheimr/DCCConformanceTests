@@ -14,9 +14,11 @@ from pathlib import Path
 
 from lxml import etree as ET
 
+import composite
 import conformity_checks
 import decision_checks
 import domain_checks
+import golden
 import joint_checks
 import validation_checks
 import mcbor_suite
@@ -119,7 +121,7 @@ def run(runner, docs, *options):
     elif runner == mcbor_suite.COSE_TS:
         command = ["node", "runners/cose-ts-cli.mjs"]
     elif runner == signatures.LIBRARY and any(
-        flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key",
+        flag in options for flag in ("--sign", "--verify", "--kat", "--export-key", "--import-key", "--golden-sign",
                                      "--mcbor-sign", "--mcbor-verify", "--mcbor-x509-sign", "--mcbor-x509-verify")
     ):
         command = ["node", "runners/dcc-signatures-cli.mjs"]
@@ -282,7 +284,7 @@ def main():
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
     parser.add_argument("--case", help="Replay one XML or --suite schematron case ID")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -468,9 +470,18 @@ def main():
     cose_net_paths = {}
     cose_ts_paths = {}
     x5chain_paths = {}
+    golden_summary = {}
+    if args.suite in ("all", "mcbor", "golden") and args.profile is None:
+        probe = next(iter(composite.REGISTRY))
+        supported = run(signatures.NET, {probe: ""}, "--providers")[probe]["adapter"]
+        if not supported:
+            if args.require_pq:
+                parser.error("Golden COSE verification requires .NET ML-DSA with --require-pq")
+            skipped.append("DCC.NET ML-DSA and dual COSE golden vectors")
+        golden_summary = golden.exercise(run, check, xsd, args.export, supported)
+        golden_summary["differentialDocuments"] = mcbor_suite.exercise_documents(
+            run, check, xsd, content, projection, positives)
     if args.suite in ("all", "mcbor"):
-        if args.profile is None:
-            mcbor_suite.exercise_documents(run, check, xsd, content, projection, positives)
         dotnet_pq, dotnet_slh, mcbor_peers = mcbor_suite.exercise_signatures(
             run, check, args.export, extended, args.profile
         )
@@ -509,6 +520,11 @@ def main():
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
+    if golden_summary:
+        golden_summary["checks"] = sum(c["name"].startswith(("golden/", "differential/", "mcbor-dcc/wire-identical/"))
+                                       for c in checks)
+        semantic += (f"Golden documents {golden_summary['documents']} | Golden COSE {golden_summary['cose']} | "
+                     f"Differential documents {golden_summary['differentialDocuments']} | ")
     if gum_cases:
         semantic += f"GUM vectors {gum_cases} | Monte Carlo vectors {mc_cases} | Joint Monte Carlo vectors {joint_cases} | "
         semantic += f"GUM validation vectors {validation_cases} | Conformity vectors {conformity_cases} | "
@@ -530,7 +546,7 @@ def main():
                   calibrationCases=calibration_cases, gumCases=gum_cases, monteCarloCases=mc_cases,
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
-                  rawPtb=args.raw_ptb, upstreamDeviations=upstream,
+                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,
                   x5chainInteropPaths=x5chain_paths, privateKeyPaths=private_paths,

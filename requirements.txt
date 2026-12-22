@@ -3,3 +3,6 @@ lxml==6.2.1
 platformdirs==4.16.0
 requests==2.34.2
 saxonche==13.1.1
+# Independent checks for frozen CBOR, COSE and XMLDSig vectors
+cbor2==6.3.0
+cryptography==51.0.1

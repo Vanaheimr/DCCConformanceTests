@@ -1,0 +1,65 @@
+<cert:digitalCalibrationCertificate xmlns:cert="https://ptb.de/dcc" xmlns:unit="https://ptb.de/si" schemaVersion="3.4.0-rc.4">
+  <cert:reportTitle>
+    <cert:content lang="de">Kalibrierschein</cert:content>
+    <cert:content lang="en">Calibration certificate</cert:content>
+  </cert:reportTitle>
+  <cert:administrativeData>
+    <cert:dccSoftware>
+      <cert:software>
+        <cert:name><cert:content>Vanaheimr DCC Conformance</cert:content></cert:name>
+        <cert:release>1.0</cert:release>
+      </cert:software>
+    </cert:dccSoftware>
+    <cert:coreData>
+      <cert:countryCodeISO3166_1>DE</cert:countryCodeISO3166_1>
+      <cert:usedLangCodeISO639_1>de</cert:usedLangCodeISO639_1>
+      <cert:usedLangCodeISO639_1>en</cert:usedLangCodeISO639_1>
+      <cert:mandatoryLangCodeISO639_1>de</cert:mandatoryLangCodeISO639_1>
+      <cert:uniqueIdentifier>DCC-TEST-2024-0029</cert:uniqueIdentifier>
+      <cert:beginPerformanceDate>2024-02-29</cert:beginPerformanceDate>
+      <cert:endPerformanceDate>2024-03-01</cert:endPerformanceDate>
+      <cert:performanceLocation>laboratory</cert:performanceLocation>
+    </cert:coreData>
+    <cert:items>
+      <cert:item id="meter">
+        <cert:name><cert:content>DC meter</cert:content></cert:name>
+        <cert:identifications>
+          <cert:identification>
+            <cert:issuer>manufacturer</cert:issuer>
+            <cert:value>DC-000042</cert:value>
+          </cert:identification>
+        </cert:identifications>
+      </cert:item>
+    </cert:items>
+    <cert:calibrationLaboratory>
+      <cert:contact>
+        <cert:name><cert:content>Labor für Messtechnik</cert:content></cert:name>
+        <cert:location><cert:city>Jena</cert:city></cert:location>
+      </cert:contact>
+    </cert:calibrationLaboratory>
+    <cert:respPersons>
+      <cert:respPerson>
+        <cert:person><cert:name><cert:content>Test Engineer</cert:content></cert:name></cert:person>
+      </cert:respPerson>
+    </cert:respPersons>
+    <cert:customer>
+      <cert:name><cert:content>Test &amp; Calibration</cert:content></cert:name>
+      <cert:location><cert:city>Köln</cert:city></cert:location>
+    </cert:customer>
+  </cert:administrativeData>
+  <cert:measurementResults>
+    <cert:measurementResult>
+      <cert:name><cert:content>DC calibration</cert:content></cert:name>
+      <cert:results>
+        <cert:result>
+          <cert:name><cert:content>Indication</cert:content></cert:name>
+          <cert:data>
+            <cert:quantity>
+              <unit:real><unit:value>800.00</unit:value><unit:unit>\volt</unit:unit></unit:real>
+            </cert:quantity>
+          </cert:data>
+        </cert:result>
+      </cert:results>
+    </cert:measurementResult>
+  </cert:measurementResults>
+</cert:digitalCalibrationCertificate>

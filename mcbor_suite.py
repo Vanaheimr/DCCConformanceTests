@@ -7,6 +7,7 @@ from pathlib import Path
 from lxml import etree as ET
 
 import composite
+import golden
 import signatures
 
 NET = signatures.NET
@@ -296,19 +297,25 @@ def exercise_documents(run, check, xsd, content, projection, positives):
         check(f"mcbor-dcc/encode/DCC.NET/{key}", bool(n_hex) and n_hex.startswith("d9d9f7"), n_res)
         check(f"mcbor-dcc/encode/DCC.TS/{key}", bool(t_hex) and t_hex.startswith("d9d9f7"), t_res)
         if n_hex and t_hex:
-            check(f"mcbor-dcc/wire-identical/{key}", n_hex == t_hex,
-                  f"len NET={len(n_hex)//2}B vs TS={len(t_hex)//2}B")
+            golden.compare(check, f"mcbor-dcc/wire-identical/{key}", bytes.fromhex(n_hex), bytes.fromhex(t_hex))
+            golden.compare(check, f"differential/xml/{key}", n_res["xml"].encode(), t_res["xml"].encode(), xml=True)
         if n_hex:
             net_hex_batch[key] = n_hex
         if t_hex:
             ts_hex_batch[key] = t_hex
 
-    for path_label, reader, batch in (
-        ("DCC.NET->DCC.TS", LIBRARY, net_hex_batch),
-        ("DCC.TS->DCC.NET", NET, ts_hex_batch),
+    for path_label, reader, batch, encoded in (
+        ("DCC.NET->DCC.TS", LIBRARY, net_hex_batch, net_encoded),
+        ("DCC.TS->DCC.NET", NET, ts_hex_batch, ts_encoded),
     ):
+        xml_batch = {key: encoded[key]["xml"] for key in batch}
+        reparsed = run(reader, xml_batch, "--mcbor-dcc-encode")
         for key, res in run(reader, batch, "--mcbor-dcc-decode").items():
             orig = originals[key]
+            for kind, row in (("canonical", reparsed[key]), ("binary", res)):
+                path = f"differential/{path_label}/{key}/{kind}"
+                golden.compare(check, path + "/xml", xml_batch[key].encode(), row.get("xml", "").encode(), xml=True)
+                golden.compare(check, path + "/mcbor", bytes.fromhex(batch[key]), bytes.fromhex(row.get("hex", "")))
             check(f"mcbor-dcc/{path_label}/{key}/valid", res.get("valid") is True, res.get("error", res.get("errors")))
             check(f"mcbor-dcc/{path_label}/{key}/model", res.get("model") == projection(orig),
                   res.get("error", res.get("model")))
@@ -326,6 +333,7 @@ def exercise_documents(run, check, xsd, content, projection, positives):
             for mut_name, res in run(reader, bad_batch, "--mcbor-dcc-decode").items():
                 check(f"mcbor-dcc/strict-deterministic/{mut_name}/{reader}",
                       "error" in res and not res.get("valid"), res)
+    return len(inputs)
 
 
 def exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh=True):
@@ -794,6 +802,7 @@ def exercise_signatures(run, check, export, extended=False, profile_filter=None)
 
     requests = {reader: {} for reader in all_writers}
     expected = {}
+    first_fields = {}
 
     def add_case(writer, profile, signed, other):
         name = f"mcbor-signatures/{writer}/{profile}"
@@ -802,6 +811,13 @@ def exercise_signatures(run, check, export, extended=False, profile_filter=None)
             return
         hex_str = signed["hex"]
         check(name + "/cose-tag98", hex_str.startswith("d86284"), hex_str[:16])
+        # Ignore only signer-specific material. Compare direct and appended signatures in order.
+        fields = golden.cose_fields(bytes.fromhex(hex_str))
+        if profile in first_fields:
+            peer, reference = first_fields[profile]
+            golden.compare_cose(check, f"differential/cose/{profile}/{peer}->{writer}", reference, fields)
+        else:
+            first_fields[profile] = writer, fields
         if export:
             out_dir = Path("results/mcbor")
             out_dir.mkdir(exist_ok=True)
