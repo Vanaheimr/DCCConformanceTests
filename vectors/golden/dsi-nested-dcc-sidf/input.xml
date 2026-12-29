@@ -1,0 +1,60 @@
+<dcc:digitalCalibrationCertificate xmlns:dcc="https://ptb.de/dcc" xmlns:si="https://ptb.de/si" schemaVersion="3.4.0-rc.4">
+  <dcc:reportTitle>
+    <dcc:content lang="de">Kalibrierschein</dcc:content>
+    <dcc:content lang="en">Calibration certificate</dcc:content>
+  </dcc:reportTitle>
+  <dcc:administrativeData>
+    <dcc:dccSoftware>
+      <dcc:software>
+        <dcc:name><dcc:content>Vanaheimr DCC Conformance</dcc:content></dcc:name>
+        <dcc:release>v1.0</dcc:release>
+      </dcc:software>
+    </dcc:dccSoftware>
+    <dcc:coreData>
+      <dcc:countryCodeISO3166_1>DE</dcc:countryCodeISO3166_1>
+      <dcc:usedLangCodeISO639_1>de</dcc:usedLangCodeISO639_1>
+      <dcc:usedLangCodeISO639_1>en</dcc:usedLangCodeISO639_1>
+      <dcc:mandatoryLangCodeISO639_1>de</dcc:mandatoryLangCodeISO639_1>
+      <dcc:uniqueIdentifier>DCC-TEST-2024-0029</dcc:uniqueIdentifier>
+      <dcc:beginPerformanceDate>2024-02-29</dcc:beginPerformanceDate>
+      <dcc:endPerformanceDate>2024-03-01</dcc:endPerformanceDate>
+      <dcc:performanceLocation>laboratory</dcc:performanceLocation>
+    </dcc:coreData>
+    <dcc:items>
+      <dcc:item id="meter">
+        <dcc:name><dcc:content>DC meter</dcc:content></dcc:name>
+        <dcc:identifications>
+          <dcc:identification>
+            <dcc:issuer>manufacturer</dcc:issuer>
+            <dcc:value>DC-000042</dcc:value>
+          </dcc:identification>
+        </dcc:identifications>
+      </dcc:item>
+    </dcc:items>
+    <dcc:calibrationLaboratory>
+      <dcc:contact>
+        <dcc:name><dcc:content>Labor für Messtechnik</dcc:content></dcc:name>
+        <dcc:location><dcc:city>Jena</dcc:city></dcc:location>
+      </dcc:contact>
+    </dcc:calibrationLaboratory>
+    <dcc:respPersons>
+      <dcc:respPerson>
+        <dcc:person><dcc:name><dcc:content>Test Engineer</dcc:content></dcc:name></dcc:person>
+      </dcc:respPerson>
+    </dcc:respPersons>
+    <dcc:customer>
+      <dcc:name><dcc:content>Test &amp; Calibration</dcc:content></dcc:name>
+      <dcc:location><dcc:city>Köln</dcc:city></dcc:location>
+    </dcc:customer>
+  </dcc:administrativeData>
+  <dcc:measurementResults>
+    <dcc:measurementResult>
+      <dcc:name><dcc:content>DC calibration</dcc:content></dcc:name>
+      <dcc:results>
+        <dcc:result>
+          <dcc:name><dcc:content>Indication</dcc:content></dcc:name>
+          <dcc:data id="test-data" refType="data" refId="meter"><dcc:list id="outer" refType="series" refId="meter" listDimension="2"><dcc:name><dcc:content>Channels</dcc:content></dcc:name><dcc:description><dcc:content>Paired measurements</dcc:content></dcc:description><dcc:dateTime>2024-02-29T12:34:56Z</dcc:dateTime><dcc:list id="channel0"><dcc:dateTimeXMLList>2024-02-29T12:34:56Z 2024-02-29T12:35:56Z</dcc:dateTimeXMLList><dcc:quantity index="0" id="value0-0"><dcc:name><dcc:content>Reading 0</dcc:content></dcc:name><dcc:description><dcc:content>Channel 0</dcc:content></dcc:description><si:constant><si:uniqueID>reference0</si:uniqueID><si:label>Reference voltage</si:label><si:quantityTypeSIDF>https://si-digital-framework.org/quantities/voltage</si:quantityTypeSIDF><si:value>1.20000</si:value><si:unit>\volt</si:unit><si:unitPidSIDF>https://si-digital-framework.org/SI/units/volt</si:unitPidSIDF><si:significantDigit>6</si:significantDigit><si:dateTime>2024-02-29T12:34:56Z</si:dateTime><si:valueStandardMU>0.00120</si:valueStandardMU><si:distribution>normal</si:distribution><si:distrParameter1>1.20000</si:distrParameter1><si:distrParameter2>0.00120</si:distrParameter2><si:degreesOfFreedom>20</si:degreesOfFreedom></si:constant></dcc:quantity><dcc:quantity index="1" id="value0-1"><dcc:name><dcc:content>Reading 1</dcc:content></dcc:name><dcc:description><dcc:content>Channel 0</dcc:content></dcc:description><si:constant><si:uniqueID>reference1</si:uniqueID><si:label>Reference voltage</si:label><si:quantityTypeSIDF>https://si-digital-framework.org/quantities/voltage</si:quantityTypeSIDF><si:value>1.20010</si:value><si:unit>\volt</si:unit><si:unitPidSIDF>https://si-digital-framework.org/SI/units/volt</si:unitPidSIDF><si:significantDigit>6</si:significantDigit><si:dateTime>2024-02-29T12:34:56Z</si:dateTime><si:valueStandardMU>0.00120</si:valueStandardMU><si:distribution>normal</si:distribution><si:distrParameter1>1.20000</si:distrParameter1><si:distrParameter2>0.00120</si:distrParameter2><si:degreesOfFreedom>20</si:degreesOfFreedom></si:constant></dcc:quantity></dcc:list><dcc:list id="channel1"><dcc:dateTimeXMLList>2024-02-29T12:34:56Z 2024-02-29T12:35:56Z</dcc:dateTimeXMLList><dcc:quantity index="0" id="value1-0"><dcc:name><dcc:content>Reading 0</dcc:content></dcc:name><dcc:description><dcc:content>Channel 1</dcc:content></dcc:description><si:complex><si:uniqueIDXMLList>re im</si:uniqueIDXMLList><si:label>U1</si:label><si:quantityTypeSIDF>https://si-digital-framework.org/quantities/voltage</si:quantityTypeSIDF><si:valueReal>-1.250</si:valueReal><si:valueImag>0.0300</si:valueImag><si:unit>\volt</si:unit><si:unitPidSIDF>https://si-digital-framework.org/SI/units/volt</si:unitPidSIDF><si:dateTime>2024-02-29T12:34:56Z</si:dateTime></si:complex></dcc:quantity><dcc:quantity index="1" id="value1-1"><dcc:name><dcc:content>Reading 1</dcc:content></dcc:name><dcc:description><dcc:content>Channel 1</dcc:content></dcc:description><si:complex><si:uniqueIDXMLList>re2 im2</si:uniqueIDXMLList><si:label>U2</si:label><si:quantityTypeSIDF>https://si-digital-framework.org/quantities/voltage</si:quantityTypeSIDF><si:valueReal>0.001</si:valueReal><si:valueImag>-2.1000</si:valueImag><si:unit>\volt</si:unit><si:unitPidSIDF>https://si-digital-framework.org/SI/units/volt</si:unitPidSIDF><si:dateTime>2024-02-29T12:35:56Z</si:dateTime></si:complex></dcc:quantity></dcc:list><dcc:refList id="pairs" refType="pair" index="0"><dcc:name><dcc:content>First pair</dcc:content></dcc:name><dcc:description><dcc:content>Cross-channel references</dcc:content></dcc:description><dcc:ref refId="value0-0"/><dcc:ref refId="value1-0"/></dcc:refList></dcc:list></dcc:data></dcc:result>
+      </dcc:results>
+    </dcc:measurementResult>
+  </dcc:measurementResults>
+</dcc:digitalCalibrationCertificate>

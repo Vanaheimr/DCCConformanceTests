@@ -58,10 +58,10 @@ class GoldenTests(unittest.TestCase):
         cls.payload = (golden.ROOT / cls.docs["voltage"]["mcbor"]).read_bytes()
 
     def test_inventory_and_checksums(self):
-        self.assertEqual(len(self.docs), 30)
+        self.assertEqual(len(self.docs), 74)
         self.assertEqual(set(self.cose), {"ed25519", "p256", "ml-dsa-65", "p256+ml-dsa-65",
                                           "mldsa65-ecdsa-p256-sha512"})
-        self.assertEqual(len(self.manifest["files"]), 102)
+        self.assertEqual(len(self.manifest["files"]), 234)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "copy"
             shutil.copytree(golden.ROOT, root)
@@ -79,6 +79,55 @@ class GoldenTests(unittest.TestCase):
                 self.assertEqual(projection(ET.fromstring(a)), projection(ET.fromstring(b)))
                 wire = (golden.ROOT / row["mcbor"]).read_bytes()
                 self.assertEqual(wire, golden.SELF_DESCRIBED + golden.encode(cbor2.loads(wire)))
+
+    def test_dsi_region_and_list_bytes(self):
+        def reading(key):
+            row = self.docs["dsi-" + key]
+            root = cbor2.loads((golden.ROOT / row["mcbor"]).read_bytes())
+            result = root["measurementResults"]["measurementResults"][0]["results"][0]
+            return result["data"]["items"][0]["quantity"]["value"]
+
+        for shape in ("ellipsoidal", "rectangular"):
+            def region(owner):
+                return reading("legacy-" + owner + "-" + shape)
+
+            shared = region("shared")["children"][0]
+            self.assertTrue(all("bivariateUncertainty" not in row for row in shared["items"]))
+            for size, data in (
+                (2, region("complex")["bivariateUncertainty"]),
+                (2, region("columns")["multivariateUncertainty"]),
+                (2, region("real-list")["children"][0]["multivariateUncertainty"]),
+                (2, shared["listBivariateUncertainty"]),
+                (2, region("row")["children"][0]["items"][1]["bivariateUncertainty"]),
+                (4, region("joint")["children"][0]["multivariateUncertainty"]),
+            ):
+                self.assertEqual((data["kind"], data["regionKind"]), ("legacyRegion", shape))
+                self.assertNotIn("degreesOfFreedom", data)
+                self.assertEqual(str(data["coverageFactor"]), "2.00")
+                matrix = data["covarianceMatrix"]
+                self.assertEqual([len(col) for col in matrix], [size] * size)
+                for i, col in enumerate(matrix):
+                    for j, cell in enumerate(col):
+                        expected = ("0.0400" if i % 2 == 0 else "0.0900") if i == j else "-0.0100"
+                        self.assertEqual(str(cell["value"]), expected)
+                        self.assertEqual(cell["unit"], r"\volt\tothe{2}")
+
+        self.assertEqual(reading("complex-sidf-polar")["bivariateUncertainty"]["kind"], "regionMU")
+        self.assertEqual(str(reading("constant-legacy")["uncertainty"]), "0.00500")
+        constants = reading("constants-correlated-qudt")["representations"]
+        self.assertEqual(list(constants[0]["correlations"]["correlatedQuantityIds"]), ["u1", "u2"])
+        self.assertEqual([str(v) for v in constants[0]["correlations"]["values"]], ["0.250", "-0.10"])
+        rows = reading("row-spellings")["children"][0]["items"]
+        self.assertEqual(rows[1]["measurementUncertaintyUnivaraite"]["kind"], "expandedMU")
+        self.assertNotIn("uncertainty", rows[1])
+        self.assertEqual([rows[i]["uncertainty"]["kind"] for i in (0, 2, 3)],
+                         ["standardMU", "expandedUnc", "coverageInterval"])
+        for kind in ("expandedUnc", "coverageInterval"):
+            shared = reading("listUnivariateUnc-" + kind)["children"][0]
+            self.assertEqual(shared["listsignificantDigit"], 4)
+            self.assertEqual(shared["listUnivariateUnc"]["kind"], kind)
+            self.assertNotIn("listUnivariateUncertainty", shared)
+            self.assertNotIn("listSignificantDigit", shared)
 
     def test_uncertainty_wire_semantics(self):
         def reading(key):

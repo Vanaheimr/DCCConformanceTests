@@ -130,6 +130,26 @@ XmlAstChild = XmlAstNode                     ; map = child element
    - `regionMU`: `{ "kind": "regionMU", "regionKind": "ellipsoidal" / "rectangular", "covarianceMatrix": [ + [ + { "value": DsiNumber, "unit": tstr } ] ], "coverageFactor": DsiNumber, ? "coverageProbability": DsiNumber, ? "distribution": tstr, ? "degreesOfFreedom": DsiNumber }`
    - `multiDependenciesMU`: `{ "kind": "multiDependenciesMU", "dependencies": [ + DsiDependenciesMU ] }`
 
+**Historic D-SI forms.** The following additional encodings preserve source
+choices from SI_Format.xsd 2.3.0. Modern documents retain their previous bytes.
+
+- A constant can additionally carry `"uncertainty": DsiNumber`. Preserve
+  `valueStandardMU` independently. Prefer the latter for conversion when both
+  are present.
+- In a real-list row, the historic key `measurementUncertaintyUnivaraite`
+  replaces `uncertainty` for the misspelled XML wrapper. A real list can
+  similarly use `listsignificantDigit` in place of `listSignificantDigit`
+  and `listUnivariateUnc` in place of `listUnivariateUncertainty`. Each
+  alternative keeps the normal value type. Reject competing keys for a field.
+- `legacyRegion` as the `kind` of a region uses the same matrix and shape
+  as `regionMU` and omits `degreesOfFreedom`. The owner determines direct,
+  shared (`listBivariateUnc`) or `*RegionXMLList` placement. In the last
+  case the matrix and coverage fields use the scalar XML names.
+- A present but empty `listBivariateUnc` is legal. A complex list carries
+  `"emptyListBivariateUnc": true` only in this case, excluding a simultaneous
+  `listBivariateUncertainty`. An absent wrapper has neither field.
+
+
 ---
 
 ## 4. DCC v3.4.0 / v4 Domain Map Schemas

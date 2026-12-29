@@ -58,7 +58,51 @@ export async function inspectPackage(input: Fixtures) {
     const affected = new Set(['standard-params', 'expanded-params', 'interval-params', 'expanded-mixed',
         'standard-mixed', 'per-row-distrParameter1', 'per-row-distrParameter2', 'per-row-degreesOfFreedom']);
     const rejected = new Set(['interval-shared', 'interval-mixed', 'shared-intervalMin', 'shared-intervalMax']);
+    // Only the pinned 0.5.0 registry artifact has these exact D-SI outcomes.
+    // Always exercise both readers, even if the source cannot be represented.
+    const oldModel = new Set(['dsi-complex-local-override', 'dsi-complex-shared-qudt-cartesian',
+        'dsi-real-local-overrides', 'dsi-real-shared-sidf']);
+    const oldFields = new Set(['dsi-constant-legacy', 'dsi-listUnivariateUnc-coverageInterval',
+        'dsi-listUnivariateUnc-expandedUnc']);
+    const oldLists = new Set(['dsi-listMeasurementUncertaintyUnivariate-expandedUnc',
+        'dsi-listMeasurementUncertaintyUnivariate-coverageInterval']);
+    const oldRegions = new Set(['complex', 'columns', 'real-list', 'shared', 'row', 'joint'].flatMap(
+        owner => ['ellipsoidal', 'rectangular'].map(shape => 'dsi-legacy-' + owner + '-' + shape)));
+    function releaseDsi(id: string, doc: Fixtures['golden']['documents'][string]) {
+        const label = 'golden/' + id;
+        for (const stage of ['model', 'binary']) {
+            let parsed;
+            try {
+                parsed = stage === 'model' ? Cert.parseValidated(doc.input) : Cert.parseAuto(bytes(doc.hex));
+            } catch (error) {
+                if (!(error instanceof Error && 'code' in error)) throw error;
+                if (stage === 'model' && oldLists.has(id) && error.code === 'ERR_DSI_LIST_INVALID') {
+                    differences.push(label + '/rejected');
+                } else if (stage === 'binary' && error.code === 'ERR_MCBOR_INVALID' &&
+                    ((oldRegions.has(id) && error.message.includes("'legacyRegion'")) ||
+                     ((oldLists.has(id) || id === 'dsi-row-spellings') &&
+                      error.message.includes('Unknown D-SI univariate uncertainty kind')))) {
+                    differences.push(label + '/legacy-kind');
+                } else throw error;
+                continue;
+            }
+            const xmlOK = parsed.toCanonicalXmlString() === doc.xml;
+            const bytesOK = hex(parsed.toMcborBytes()) === doc.hex;
+            if (!xmlOK && !bytesOK && (oldFields.has(id) || (stage === 'model' &&
+                (oldModel.has(id) || oldRegions.has(id) || id === 'dsi-row-spellings')))) {
+                differences.push(label + '/' + stage);
+            } else {
+                check('golden', id + '/' + stage + '/xml', xmlOK);
+                check('golden', id + '/' + stage + '/bytes', bytesOK);
+            }
+        }
+    }
+
     for (const [id, doc] of Object.entries(documents)) {
+        if (input.published050 && id.startsWith('dsi-')) {
+            releaseDsi(id, doc);
+            continue;
+        }
         if (input.published050 && (affected.has(id) || rejected.has(id) || id.startsWith('legacy-'))) {
             compare('golden', id, { xml: doc.input, canonical: doc.xml, hex: doc.hex, valid: true });
             continue;

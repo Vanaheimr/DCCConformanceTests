@@ -215,6 +215,314 @@
       "canonical": "shared-intervalMin/canonical.xml",
       "mcbor": "shared-intervalMin/certificate.cbor",
       "valid": true
+    },
+    {
+      "id": "dsi-column-dependenciesMUXMLList",
+      "input": "dsi-column-dependenciesMUXMLList/input.xml",
+      "canonical": "dsi-column-dependenciesMUXMLList/canonical.xml",
+      "mcbor": "dsi-column-dependenciesMUXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-column-multiDependenciesMUXMLList",
+      "input": "dsi-column-multiDependenciesMUXMLList/input.xml",
+      "canonical": "dsi-column-multiDependenciesMUXMLList/canonical.xml",
+      "mcbor": "dsi-column-multiDependenciesMUXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-complex-columns-qudt-cartesian",
+      "input": "dsi-complex-columns-qudt-cartesian/input.xml",
+      "canonical": "dsi-complex-columns-qudt-cartesian/canonical.xml",
+      "mcbor": "dsi-complex-columns-qudt-cartesian/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-complex-local-override",
+      "input": "dsi-complex-local-override/input.xml",
+      "canonical": "dsi-complex-local-override/canonical.xml",
+      "mcbor": "dsi-complex-local-override/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-complex-shared-qudt-cartesian",
+      "input": "dsi-complex-shared-qudt-cartesian/input.xml",
+      "canonical": "dsi-complex-shared-qudt-cartesian/canonical.xml",
+      "mcbor": "dsi-complex-shared-qudt-cartesian/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-complex-sidf-polar",
+      "input": "dsi-complex-sidf-polar/input.xml",
+      "canonical": "dsi-complex-sidf-polar/canonical.xml",
+      "mcbor": "dsi-complex-sidf-polar/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-constant-legacy",
+      "input": "dsi-constant-legacy/input.xml",
+      "canonical": "dsi-constant-legacy/canonical.xml",
+      "mcbor": "dsi-constant-legacy/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-constant-sidf",
+      "input": "dsi-constant-sidf/input.xml",
+      "canonical": "dsi-constant-sidf/canonical.xml",
+      "mcbor": "dsi-constant-sidf/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-constants-correlated-qudt",
+      "input": "dsi-constants-correlated-qudt/input.xml",
+      "canonical": "dsi-constants-correlated-qudt/canonical.xml",
+      "mcbor": "dsi-constants-correlated-qudt/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-dependencies-complex",
+      "input": "dsi-dependencies-complex/input.xml",
+      "canonical": "dsi-dependencies-complex/canonical.xml",
+      "mcbor": "dsi-dependencies-complex/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-hybrid-complex",
+      "input": "dsi-hybrid-complex/input.xml",
+      "canonical": "dsi-hybrid-complex/canonical.xml",
+      "mcbor": "dsi-hybrid-complex/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-hybrid-complexListXMLList",
+      "input": "dsi-hybrid-complexListXMLList/input.xml",
+      "canonical": "dsi-hybrid-complexListXMLList/canonical.xml",
+      "mcbor": "dsi-hybrid-complexListXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-hybrid-realInterval",
+      "input": "dsi-hybrid-realInterval/input.xml",
+      "canonical": "dsi-hybrid-realInterval/canonical.xml",
+      "mcbor": "dsi-hybrid-realInterval/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-hybrid-realIntervalXMLList",
+      "input": "dsi-hybrid-realIntervalXMLList/input.xml",
+      "canonical": "dsi-hybrid-realIntervalXMLList/canonical.xml",
+      "mcbor": "dsi-hybrid-realIntervalXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-hybrid-realListXMLList",
+      "input": "dsi-hybrid-realListXMLList/input.xml",
+      "canonical": "dsi-hybrid-realListXMLList/canonical.xml",
+      "mcbor": "dsi-hybrid-realListXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-joint-complex-columns-sidf",
+      "input": "dsi-joint-complex-columns-sidf/input.xml",
+      "canonical": "dsi-joint-complex-columns-sidf/canonical.xml",
+      "mcbor": "dsi-joint-complex-columns-sidf/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-columns-ellipsoidal",
+      "input": "dsi-legacy-columns-ellipsoidal/input.xml",
+      "canonical": "dsi-legacy-columns-ellipsoidal/canonical.xml",
+      "mcbor": "dsi-legacy-columns-ellipsoidal/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-columns-rectangular",
+      "input": "dsi-legacy-columns-rectangular/input.xml",
+      "canonical": "dsi-legacy-columns-rectangular/canonical.xml",
+      "mcbor": "dsi-legacy-columns-rectangular/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-complex-ellipsoidal",
+      "input": "dsi-legacy-complex-ellipsoidal/input.xml",
+      "canonical": "dsi-legacy-complex-ellipsoidal/canonical.xml",
+      "mcbor": "dsi-legacy-complex-ellipsoidal/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-complex-rectangular",
+      "input": "dsi-legacy-complex-rectangular/input.xml",
+      "canonical": "dsi-legacy-complex-rectangular/canonical.xml",
+      "mcbor": "dsi-legacy-complex-rectangular/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-joint-ellipsoidal",
+      "input": "dsi-legacy-joint-ellipsoidal/input.xml",
+      "canonical": "dsi-legacy-joint-ellipsoidal/canonical.xml",
+      "mcbor": "dsi-legacy-joint-ellipsoidal/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-joint-rectangular",
+      "input": "dsi-legacy-joint-rectangular/input.xml",
+      "canonical": "dsi-legacy-joint-rectangular/canonical.xml",
+      "mcbor": "dsi-legacy-joint-rectangular/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-real-list-ellipsoidal",
+      "input": "dsi-legacy-real-list-ellipsoidal/input.xml",
+      "canonical": "dsi-legacy-real-list-ellipsoidal/canonical.xml",
+      "mcbor": "dsi-legacy-real-list-ellipsoidal/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-real-list-rectangular",
+      "input": "dsi-legacy-real-list-rectangular/input.xml",
+      "canonical": "dsi-legacy-real-list-rectangular/canonical.xml",
+      "mcbor": "dsi-legacy-real-list-rectangular/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-row-ellipsoidal",
+      "input": "dsi-legacy-row-ellipsoidal/input.xml",
+      "canonical": "dsi-legacy-row-ellipsoidal/canonical.xml",
+      "mcbor": "dsi-legacy-row-ellipsoidal/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-row-rectangular",
+      "input": "dsi-legacy-row-rectangular/input.xml",
+      "canonical": "dsi-legacy-row-rectangular/canonical.xml",
+      "mcbor": "dsi-legacy-row-rectangular/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-shared-ellipsoidal",
+      "input": "dsi-legacy-shared-ellipsoidal/input.xml",
+      "canonical": "dsi-legacy-shared-ellipsoidal/canonical.xml",
+      "mcbor": "dsi-legacy-shared-ellipsoidal/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-legacy-shared-rectangular",
+      "input": "dsi-legacy-shared-rectangular/input.xml",
+      "canonical": "dsi-legacy-shared-rectangular/canonical.xml",
+      "mcbor": "dsi-legacy-shared-rectangular/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listMeasurementUncertaintyUnivariate-coverageInterval",
+      "input": "dsi-listMeasurementUncertaintyUnivariate-coverageInterval/input.xml",
+      "canonical": "dsi-listMeasurementUncertaintyUnivariate-coverageInterval/canonical.xml",
+      "mcbor": "dsi-listMeasurementUncertaintyUnivariate-coverageInterval/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU",
+      "input": "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU/input.xml",
+      "canonical": "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU/canonical.xml",
+      "mcbor": "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU",
+      "input": "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU/input.xml",
+      "canonical": "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU/canonical.xml",
+      "mcbor": "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listMeasurementUncertaintyUnivariate-expandedUnc",
+      "input": "dsi-listMeasurementUncertaintyUnivariate-expandedUnc/input.xml",
+      "canonical": "dsi-listMeasurementUncertaintyUnivariate-expandedUnc/canonical.xml",
+      "mcbor": "dsi-listMeasurementUncertaintyUnivariate-expandedUnc/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listMeasurementUncertaintyUnivariate-standardMU",
+      "input": "dsi-listMeasurementUncertaintyUnivariate-standardMU/input.xml",
+      "canonical": "dsi-listMeasurementUncertaintyUnivariate-standardMU/canonical.xml",
+      "mcbor": "dsi-listMeasurementUncertaintyUnivariate-standardMU/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listUnivariateUnc-coverageInterval",
+      "input": "dsi-listUnivariateUnc-coverageInterval/input.xml",
+      "canonical": "dsi-listUnivariateUnc-coverageInterval/canonical.xml",
+      "mcbor": "dsi-listUnivariateUnc-coverageInterval/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-listUnivariateUnc-expandedUnc",
+      "input": "dsi-listUnivariateUnc-expandedUnc/input.xml",
+      "canonical": "dsi-listUnivariateUnc-expandedUnc/canonical.xml",
+      "mcbor": "dsi-listUnivariateUnc-expandedUnc/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-nested-dcc-sidf",
+      "input": "dsi-nested-dcc-sidf/input.xml",
+      "canonical": "dsi-nested-dcc-sidf/canonical.xml",
+      "mcbor": "dsi-nested-dcc-sidf/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-nested-si-qudt",
+      "input": "dsi-nested-si-qudt/input.xml",
+      "canonical": "dsi-nested-si-qudt/canonical.xml",
+      "mcbor": "dsi-nested-si-qudt/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-real-local-overrides",
+      "input": "dsi-real-local-overrides/input.xml",
+      "canonical": "dsi-real-local-overrides/canonical.xml",
+      "mcbor": "dsi-real-local-overrides/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-real-shared-sidf",
+      "input": "dsi-real-shared-sidf/input.xml",
+      "canonical": "dsi-real-shared-sidf/canonical.xml",
+      "mcbor": "dsi-real-shared-sidf/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-row-spellings",
+      "input": "dsi-row-spellings/input.xml",
+      "canonical": "dsi-row-spellings/canonical.xml",
+      "mcbor": "dsi-row-spellings/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-scalar-coverageIntervalMU",
+      "input": "dsi-scalar-coverageIntervalMU/input.xml",
+      "canonical": "dsi-scalar-coverageIntervalMU/canonical.xml",
+      "mcbor": "dsi-scalar-coverageIntervalMU/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-scalar-dependenciesMU",
+      "input": "dsi-scalar-dependenciesMU/input.xml",
+      "canonical": "dsi-scalar-dependenciesMU/canonical.xml",
+      "mcbor": "dsi-scalar-dependenciesMU/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-scalar-expandedMU",
+      "input": "dsi-scalar-expandedMU/input.xml",
+      "canonical": "dsi-scalar-expandedMU/canonical.xml",
+      "mcbor": "dsi-scalar-expandedMU/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dsi-scalar-standardMU",
+      "input": "dsi-scalar-standardMU/input.xml",
+      "canonical": "dsi-scalar-standardMU/canonical.xml",
+      "mcbor": "dsi-scalar-standardMU/certificate.cbor",
+      "valid": true
     }
   ],
   "cose": [
@@ -714,6 +1022,534 @@
     "shared-intervalMin/certificate.cbor": {
       "bytes": 1628,
       "sha256": "4afbde1545fe94cf3ece77a355edd7076c76ddff3f4d864a8ef249600296172d"
+    },
+    "dsi-column-dependenciesMUXMLList/input.xml": {
+      "bytes": 4393,
+      "sha256": "c6ad3247eed21ee6168c4e7e932bc994d92c20ee1cc849bc4604605e360a3294"
+    },
+    "dsi-column-dependenciesMUXMLList/canonical.xml": {
+      "bytes": 3986,
+      "sha256": "afec8f9eb2340974f4540101cf8ca38beb78e69ab2311ace839667ba8505fe2c"
+    },
+    "dsi-column-dependenciesMUXMLList/certificate.cbor": {
+      "bytes": 1889,
+      "sha256": "a154abf426f15c5fb08a589c268240b78f44a2d4fb224db17edf56e0abb6127b"
+    },
+    "dsi-column-multiDependenciesMUXMLList/input.xml": {
+      "bytes": 4407,
+      "sha256": "266521dd2c332ae07713a4c4b689bb237ed2e1086177cc342ed6935286800a22"
+    },
+    "dsi-column-multiDependenciesMUXMLList/canonical.xml": {
+      "bytes": 4000,
+      "sha256": "e80bf550467bdb14568f59df3d67114aa77c05f4f93fe8d8a48be053cf081a60"
+    },
+    "dsi-column-multiDependenciesMUXMLList/certificate.cbor": {
+      "bytes": 1928,
+      "sha256": "23e4b0f8523cd40e19abed678023edbe21614ed98b23f6504ea5e26d69a885fa"
+    },
+    "dsi-complex-columns-qudt-cartesian/input.xml": {
+      "bytes": 4297,
+      "sha256": "9f09ee3b47560314c6419e738a127335ed8d8c39b2fc4b439c8d1626074cc9e0"
+    },
+    "dsi-complex-columns-qudt-cartesian/canonical.xml": {
+      "bytes": 3890,
+      "sha256": "7793da0448b8a18c89c44c131e33092e8baf851cf73dedfde82cbd3c6d9c5b2f"
+    },
+    "dsi-complex-columns-qudt-cartesian/certificate.cbor": {
+      "bytes": 1799,
+      "sha256": "703819de5ad90fef324ea75931859b6ac55ce869966d12875bbf6c0ae1c9921a"
+    },
+    "dsi-complex-local-override/input.xml": {
+      "bytes": 5345,
+      "sha256": "e9fe5cffd4732445d7857eeb95377db8f83851a9e6936d0fac47d9ef8efb09ac"
+    },
+    "dsi-complex-local-override/canonical.xml": {
+      "bytes": 4938,
+      "sha256": "6b6a9d061b328a57b7372e34dc9ff8ed28fb5df449d15d2f7a5a66492e46cef0"
+    },
+    "dsi-complex-local-override/certificate.cbor": {
+      "bytes": 2353,
+      "sha256": "022dc5a6b2daf432f08978743794ae0c50d2af4732cd047975670603b57c9109"
+    },
+    "dsi-complex-shared-qudt-cartesian/input.xml": {
+      "bytes": 4519,
+      "sha256": "4bed311b71bc3c9e64e7534a83f932a9da48f1c024d6cca0dfa7d2a39ccdd6c9"
+    },
+    "dsi-complex-shared-qudt-cartesian/canonical.xml": {
+      "bytes": 4112,
+      "sha256": "00e8144636171af62d282fb0c1ecc043f877372fb49e226bc59a9f615b61afbb"
+    },
+    "dsi-complex-shared-qudt-cartesian/certificate.cbor": {
+      "bytes": 2002,
+      "sha256": "510dcffd8205fc13612cd479daa2e630fbb18b0aadf760e19279a537b6886103"
+    },
+    "dsi-complex-sidf-polar/input.xml": {
+      "bytes": 4305,
+      "sha256": "784e6bd4f94cf1b28ab8ec5df171c23b7b915967fe1603dd1bab3bef79f42e28"
+    },
+    "dsi-complex-sidf-polar/canonical.xml": {
+      "bytes": 3898,
+      "sha256": "caa1a93338f3ed465680944cf8a0d4d59e7951cda5bf723fb956dcf2a90104bf"
+    },
+    "dsi-complex-sidf-polar/certificate.cbor": {
+      "bytes": 1874,
+      "sha256": "d0ac56ae88ede8d2a14d74748a0e241ce2d65de7bdaf3f5d42dbe687d505626f"
+    },
+    "dsi-constant-legacy/input.xml": {
+      "bytes": 3162,
+      "sha256": "acc1a308d7b2ed3bb6baee1b7bb54b71949ce6df44c849a3d84f007a7566059a"
+    },
+    "dsi-constant-legacy/canonical.xml": {
+      "bytes": 2755,
+      "sha256": "b2478e44e878e5bb85dace7e8ac651f7b53db630b5311e2911019bab6d40d92f"
+    },
+    "dsi-constant-legacy/certificate.cbor": {
+      "bytes": 1267,
+      "sha256": "e42a7d4700f43bf5159d61fde8636587df63ee7c467980fa2a98506e89fd8891"
+    },
+    "dsi-constant-sidf/input.xml": {
+      "bytes": 3229,
+      "sha256": "ccc5d21f2e7f46d77f0d192e2ed0ba13799ef9d41123d5d5f2a3b6fa87ea410b"
+    },
+    "dsi-constant-sidf/canonical.xml": {
+      "bytes": 2822,
+      "sha256": "41f35420f0c29d0ab6bb83283560e3999e58e75bea6cf88ea2cc2fb52760d241"
+    },
+    "dsi-constant-sidf/certificate.cbor": {
+      "bytes": 1454,
+      "sha256": "991e13700abebfe7063b5e6a5c75abaf660f9097808839fff09fcd98635e0bce"
+    },
+    "dsi-constants-correlated-qudt/input.xml": {
+      "bytes": 5298,
+      "sha256": "84e224718a3e982922f704c1f93d3949564f389a2aeaebe8b43db25266da2a21"
+    },
+    "dsi-constants-correlated-qudt/canonical.xml": {
+      "bytes": 4891,
+      "sha256": "aebad1f726d0538ff3b90a017ea35024c7f04909374f53a389a4f69876114c39"
+    },
+    "dsi-constants-correlated-qudt/certificate.cbor": {
+      "bytes": 2530,
+      "sha256": "6d2b13c2026dd98e67d3e406cd0b60c9e18856a8b286b207672144e75fbee8d6"
+    },
+    "dsi-dependencies-complex/input.xml": {
+      "bytes": 4637,
+      "sha256": "89dd347791133f4227f527bcae25736bd57c1d84c94944c7f15d569389690c36"
+    },
+    "dsi-dependencies-complex/canonical.xml": {
+      "bytes": 4230,
+      "sha256": "f84f75764eda3e4c06a447a2e2b10e1d90ac6a89d42d197613c6c692ebdcd7ae"
+    },
+    "dsi-dependencies-complex/certificate.cbor": {
+      "bytes": 2135,
+      "sha256": "67b372686ba3880e4a7a5a07561acfb9b44840d2cd330a8ac400561548262e37"
+    },
+    "dsi-hybrid-complex/input.xml": {
+      "bytes": 3526,
+      "sha256": "3b87226c1079e6e91b69b57b8a8ba288bbfd62b490988822e99a014a3cabf170"
+    },
+    "dsi-hybrid-complex/canonical.xml": {
+      "bytes": 3119,
+      "sha256": "b103f59bfa954498587ca83517e7420df25f6f810b636a4662bd38061a60ab0a"
+    },
+    "dsi-hybrid-complex/certificate.cbor": {
+      "bytes": 1568,
+      "sha256": "f39764058bcc12e81652dbb089e7bf4a5c69f58436b9ee8f5e13b4231f90b372"
+    },
+    "dsi-hybrid-complexListXMLList/input.xml": {
+      "bytes": 3661,
+      "sha256": "530a747ae77a63898ff3823484de6c6010a6ac3d3c8683ee6dd9d7dda1348bb1"
+    },
+    "dsi-hybrid-complexListXMLList/canonical.xml": {
+      "bytes": 3254,
+      "sha256": "902b80920b22ec2cbf2c460065d8f5d681c1951d3c77583f67a85bb347828e9f"
+    },
+    "dsi-hybrid-complexListXMLList/certificate.cbor": {
+      "bytes": 1619,
+      "sha256": "91e986659e6363f99de558de683ff91c77f6f0fa1b1f722ae8bf2d3737d78cb4"
+    },
+    "dsi-hybrid-realInterval/input.xml": {
+      "bytes": 3208,
+      "sha256": "d53a2c43675e61454bc8acc507759041a3552b0e216ad5a4309d4e19a1676d29"
+    },
+    "dsi-hybrid-realInterval/canonical.xml": {
+      "bytes": 2801,
+      "sha256": "d93de363887d03b7f97239471b83f716bfc608ed3e9ff5f9e106db46fcc18b3a"
+    },
+    "dsi-hybrid-realInterval/certificate.cbor": {
+      "bytes": 1304,
+      "sha256": "c8611d2ea992bb03690ef2ae24cae0d96ee2fb1e4995c0b236c8f243e0c3a7b5"
+    },
+    "dsi-hybrid-realIntervalXMLList/input.xml": {
+      "bytes": 3280,
+      "sha256": "7fb8ce4c606897261c13ee45640a63a136482d65882643faa01099c3370a7006"
+    },
+    "dsi-hybrid-realIntervalXMLList/canonical.xml": {
+      "bytes": 2873,
+      "sha256": "15043a3464a905844e61e7f13410a5fdb678399a695f961d713520598bf94904"
+    },
+    "dsi-hybrid-realIntervalXMLList/certificate.cbor": {
+      "bytes": 1356,
+      "sha256": "2266c2167503fe13bad8fdd071f2343f9b67b7c15b0ce262ae72621857f98b68"
+    },
+    "dsi-hybrid-realListXMLList/input.xml": {
+      "bytes": 3584,
+      "sha256": "a4735cc751e36bf4ccd5499b293d6ca81eaf8459eeb2fd0d934a11ffcf56f00b"
+    },
+    "dsi-hybrid-realListXMLList/canonical.xml": {
+      "bytes": 3177,
+      "sha256": "7610b7e56b65cadb103acbcdfa3023b29b7bba20b1bee2565c92cd32b5e2d497"
+    },
+    "dsi-hybrid-realListXMLList/certificate.cbor": {
+      "bytes": 1549,
+      "sha256": "0a8024ed69d83ed0987238d0c324886903054c9e8027c94d070ac0338fbc9851"
+    },
+    "dsi-joint-complex-columns-sidf/input.xml": {
+      "bytes": 5101,
+      "sha256": "a5147916f29533f3b7adb8db325cddd5bd83afed6f0b579a5ebc08fdadea99f2"
+    },
+    "dsi-joint-complex-columns-sidf/canonical.xml": {
+      "bytes": 4694,
+      "sha256": "73c37474cd6221669b561d8cef9307873a9d2012d6d928212f2ea2a7d080e219"
+    },
+    "dsi-joint-complex-columns-sidf/certificate.cbor": {
+      "bytes": 2330,
+      "sha256": "586f71658298c16778aebeae2214cf510b1a977b83a82ba328b23b822804555e"
+    },
+    "dsi-legacy-columns-ellipsoidal/input.xml": {
+      "bytes": 4212,
+      "sha256": "bd1ab9aca854392ce4f7a232477e02e7cbeac0c5d1d94d403b15a2d7fd4265c3"
+    },
+    "dsi-legacy-columns-ellipsoidal/canonical.xml": {
+      "bytes": 3805,
+      "sha256": "bb4627be35bb35e7d74c332240dcd892d37476bf33f6e0a6ce2efbf2095332d8"
+    },
+    "dsi-legacy-columns-ellipsoidal/certificate.cbor": {
+      "bytes": 1801,
+      "sha256": "308bc6a4e9067a1b7465dc55d470ee0be8f9a7b3e5d76e755b504473cd46a3a6"
+    },
+    "dsi-legacy-columns-rectangular/input.xml": {
+      "bytes": 4212,
+      "sha256": "8e85debb13fc21024af2a045cc31f7b220b74674b46a5fcedfc243921f9f740c"
+    },
+    "dsi-legacy-columns-rectangular/canonical.xml": {
+      "bytes": 3805,
+      "sha256": "b45d14831293d3de5c53d0296b5d2231bc865f0d12ae5f55d6a04dfac9c30d26"
+    },
+    "dsi-legacy-columns-rectangular/certificate.cbor": {
+      "bytes": 1801,
+      "sha256": "5efc8109429f97ee0b2e65f3554f148447694c4f1d932d0d0f5477c21f01346e"
+    },
+    "dsi-legacy-complex-ellipsoidal/input.xml": {
+      "bytes": 4021,
+      "sha256": "5432f883467ce76f79b98f75fdfc235ae624918cba0499809fb51d7c6ffeb963"
+    },
+    "dsi-legacy-complex-ellipsoidal/canonical.xml": {
+      "bytes": 3614,
+      "sha256": "f1ea3211c3d6cea100a4c7d6e077764ddb18b13df54965fb26dc195e78a3da9b"
+    },
+    "dsi-legacy-complex-ellipsoidal/certificate.cbor": {
+      "bytes": 1734,
+      "sha256": "13f1174ff01f4ce612fbe5c6ada43556bec83a61962426bdf0fb1514b7b93b72"
+    },
+    "dsi-legacy-complex-rectangular/input.xml": {
+      "bytes": 4021,
+      "sha256": "52c9da862368dc99c3ce67d1d8ca182a7bf63fd524d9086d898e897ed3027c28"
+    },
+    "dsi-legacy-complex-rectangular/canonical.xml": {
+      "bytes": 3614,
+      "sha256": "5e42517f6a9b5c77dc5a4fc9f4fcde32585d03129c3e6a706ab75925eed4a132"
+    },
+    "dsi-legacy-complex-rectangular/certificate.cbor": {
+      "bytes": 1734,
+      "sha256": "495b3d6ff0bb37ea60c67f0eb3f3dfc9589c001617c473f8e9422e30f3ca8a4a"
+    },
+    "dsi-legacy-joint-ellipsoidal/input.xml": {
+      "bytes": 5604,
+      "sha256": "b03d0ea270452671c1050c4f80e590f3f4ac9bd9dc9e0a8032b8b1e7aee2c2c9"
+    },
+    "dsi-legacy-joint-ellipsoidal/canonical.xml": {
+      "bytes": 5197,
+      "sha256": "0790666370f53b06abd217d604923a05bc508222e2ef9deb187c8f3057fc7b77"
+    },
+    "dsi-legacy-joint-ellipsoidal/certificate.cbor": {
+      "bytes": 2433,
+      "sha256": "4e4fa07cc7893e45333da372cf2590c957dfae7598c64901afef572f03cf5976"
+    },
+    "dsi-legacy-joint-rectangular/input.xml": {
+      "bytes": 5604,
+      "sha256": "e005e28a70aedddb9c0401f55c3a1afa15b5e2de379e02f71f43eb387fdce9ed"
+    },
+    "dsi-legacy-joint-rectangular/canonical.xml": {
+      "bytes": 5197,
+      "sha256": "012d935be5c861584a7b6842022be2b07b1c0bae5efa2daa9028856ec50724ec"
+    },
+    "dsi-legacy-joint-rectangular/certificate.cbor": {
+      "bytes": 2433,
+      "sha256": "feb1303e718afae94109edcd89fdb1499bd6441309045ddcad2d9cc9bd731526"
+    },
+    "dsi-legacy-real-list-ellipsoidal/input.xml": {
+      "bytes": 4301,
+      "sha256": "0a0b17c897cb745e5ee239dae6530dbb3fc2ec2c5c35441ee07d61c2fec73cba"
+    },
+    "dsi-legacy-real-list-ellipsoidal/canonical.xml": {
+      "bytes": 3894,
+      "sha256": "3161ecc2d352d54579bfa7260ef867126af03d1e74dccbeca5a3998f1bdddd5d"
+    },
+    "dsi-legacy-real-list-ellipsoidal/certificate.cbor": {
+      "bytes": 1912,
+      "sha256": "e687bd610a5913f01a6f7949e285679ea1556cc5bd0d75da664acd60bb24ce94"
+    },
+    "dsi-legacy-real-list-rectangular/input.xml": {
+      "bytes": 4301,
+      "sha256": "91884a3b89ae23346733293eab798976503d15c6af37c51464165313f0bad6ee"
+    },
+    "dsi-legacy-real-list-rectangular/canonical.xml": {
+      "bytes": 3894,
+      "sha256": "8b662f43d758fd0f1bb7eab8ad058cdc803394f1fa5d1e988b32070f7bc0cafa"
+    },
+    "dsi-legacy-real-list-rectangular/certificate.cbor": {
+      "bytes": 1912,
+      "sha256": "99cb1373d2422dcc98a523e966ecdf428878d710ecdaf46b710c98a3bfc79451"
+    },
+    "dsi-legacy-row-ellipsoidal/input.xml": {
+      "bytes": 5093,
+      "sha256": "36bfd069002a0d933309e9131613db8cf7785973697027cd12849e9a87d1efb6"
+    },
+    "dsi-legacy-row-ellipsoidal/canonical.xml": {
+      "bytes": 4686,
+      "sha256": "d09eef0dea806e636155c14a205d6791260910d63a6549b959b38710ff3eebbe"
+    },
+    "dsi-legacy-row-ellipsoidal/certificate.cbor": {
+      "bytes": 2320,
+      "sha256": "ee9b308d1da2585b35eaa8a955a526330fcef844796f923ac3f7c0b227e81e94"
+    },
+    "dsi-legacy-row-rectangular/input.xml": {
+      "bytes": 5093,
+      "sha256": "34b709072d5744d2300d048891754d9a005540f4f887e726cea1c86c5ca1fe6e"
+    },
+    "dsi-legacy-row-rectangular/canonical.xml": {
+      "bytes": 4686,
+      "sha256": "c2d2a8934d1e864c3e227059c96eb4630cc06522c966ec478c6db426c298f019"
+    },
+    "dsi-legacy-row-rectangular/certificate.cbor": {
+      "bytes": 2320,
+      "sha256": "817e1cfbd6defa5c6026c3742a5dc6308c3248f463bb336fbdfe35891ffda33b"
+    },
+    "dsi-legacy-shared-ellipsoidal/input.xml": {
+      "bytes": 4499,
+      "sha256": "4c140ea48aabfedea84330699ee0712d47be19df8ec4cbf1ecafe0968be19a88"
+    },
+    "dsi-legacy-shared-ellipsoidal/canonical.xml": {
+      "bytes": 4092,
+      "sha256": "c380c23843484ea87f229ca12875cf353ba9418f249c9db4cd41e6635cc79090"
+    },
+    "dsi-legacy-shared-ellipsoidal/certificate.cbor": {
+      "bytes": 2047,
+      "sha256": "f38b01f95634f1b6e87cdb0e5f36cda48dc71e5ea8b70bbc72abf2a0478d545f"
+    },
+    "dsi-legacy-shared-rectangular/input.xml": {
+      "bytes": 4499,
+      "sha256": "c9943616466525d6cc7656376d8af2984085a1b858281df1cbb377a77ef50461"
+    },
+    "dsi-legacy-shared-rectangular/canonical.xml": {
+      "bytes": 4092,
+      "sha256": "5a1fc76ecdcce0129d1f314bf03ed4f6b83e4296b99cfa6236de5f4ef6d86541"
+    },
+    "dsi-legacy-shared-rectangular/certificate.cbor": {
+      "bytes": 2047,
+      "sha256": "78256b8101d649a839d848e5c0ba94def04e8d7ff64075dd2ab1bcf18b4793d6"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-coverageInterval/input.xml": {
+      "bytes": 3505,
+      "sha256": "c8248ed8ab6889f5f0572fdaf7634f20ae744b598f61e8f52e84f6b03a8ba3dd"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-coverageInterval/canonical.xml": {
+      "bytes": 3098,
+      "sha256": "5a46c64c7613568bf33db9a66e08f8d3755b9bd41530167ae72650b4b0e34acc"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-coverageInterval/certificate.cbor": {
+      "bytes": 1422,
+      "sha256": "dfce87f3e0f0c205fe39cc572e3e1c752bdd8ccf1704842942f79c5c214f0413"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU/input.xml": {
+      "bytes": 3654,
+      "sha256": "62903762e88c86756547956620a1eba297d524124a2c63764efacb9c5ca6ce0b"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU/canonical.xml": {
+      "bytes": 3247,
+      "sha256": "7c0a360f5118d567da9b5374258b2cf5f3a4eae42f72ab5cce38725c7f91f244"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-coverageIntervalMU/certificate.cbor": {
+      "bytes": 1499,
+      "sha256": "6e74baa6607cd507869b173309ce8ae6064d38f2c6191c13ee02f1215bd9ed23"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU/input.xml": {
+      "bytes": 4096,
+      "sha256": "27af580b1ae7019363856f00aa4ca3d19151ae2850d371f00180c8ef278802ee"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU/canonical.xml": {
+      "bytes": 3689,
+      "sha256": "7a17505c9750849b96b5f4b929ef47503714000efc9eebe84ffe906e15172ee8"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-dependenciesMU/certificate.cbor": {
+      "bytes": 1774,
+      "sha256": "7563a47d28453c438e28a3d4d9dac99c5f934b11759c7032e81c1ae8045d7290"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-expandedUnc/input.xml": {
+      "bytes": 3459,
+      "sha256": "09d5d4c708c6dcbcc0200a53fc8c2806708b2fd6e3e6e3a91d2ff4ac9356b53d"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-expandedUnc/canonical.xml": {
+      "bytes": 3052,
+      "sha256": "71e9b3acd6fe05d562a9b5281d3ec7c94b67f33f59bb73431d35e61fedcdec89"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-expandedUnc/certificate.cbor": {
+      "bytes": 1397,
+      "sha256": "dfaea1b5c18854cb0944108fd54d7b7759fcdbf0367efc5f8cdc9d924449f347"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-standardMU/input.xml": {
+      "bytes": 3509,
+      "sha256": "6e6ced5cc359ec285fb9c4118e8d61e08513200b8502fa344e316df7a1e8d044"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-standardMU/canonical.xml": {
+      "bytes": 3102,
+      "sha256": "d01831d8931765fafe847b2347d6b2b5b9acf02abc9c00eee702d15ee5b6d4cf"
+    },
+    "dsi-listMeasurementUncertaintyUnivariate-standardMU/certificate.cbor": {
+      "bytes": 1430,
+      "sha256": "b0418a02d052a6796bc304fb0b52507d6c83985cb93ff5ce42c3822d013586d2"
+    },
+    "dsi-listUnivariateUnc-coverageInterval/input.xml": {
+      "bytes": 3519,
+      "sha256": "663ee09f78d138af7b3ca42a6f78f8d0fa8c3e650b4a67f99ce08c2a49df5ea3"
+    },
+    "dsi-listUnivariateUnc-coverageInterval/canonical.xml": {
+      "bytes": 3112,
+      "sha256": "c703eee6227316bf28fb117d6cdb0de0e027309525a9cebcdab7634ce13a11e1"
+    },
+    "dsi-listUnivariateUnc-coverageInterval/certificate.cbor": {
+      "bytes": 1435,
+      "sha256": "676d60b8f994341efc87a1da213b6a8d03676b86fbf5af8dfa58a4c8d8865df4"
+    },
+    "dsi-listUnivariateUnc-expandedUnc/input.xml": {
+      "bytes": 3473,
+      "sha256": "9158cda12ef8de2bb7667494cff5c5205293f98cac49728910a3c14b9dd06558"
+    },
+    "dsi-listUnivariateUnc-expandedUnc/canonical.xml": {
+      "bytes": 3066,
+      "sha256": "2a6f9f4ed9ab11c228f5eb08c479495691d118f98669fa692e3cf9b29e419647"
+    },
+    "dsi-listUnivariateUnc-expandedUnc/certificate.cbor": {
+      "bytes": 1410,
+      "sha256": "76d517f94460e0f7a3a5c4f8afc3ed7537e1e2dc773683376c9c47b65482afc7"
+    },
+    "dsi-nested-dcc-sidf/input.xml": {
+      "bytes": 6139,
+      "sha256": "3f145a5c35b7edb7a1be2e4a586007bc85e568ac00ca92067abc6f848f2dbdad"
+    },
+    "dsi-nested-dcc-sidf/canonical.xml": {
+      "bytes": 5780,
+      "sha256": "7587b3637cb5b7f2f40c1909ed2d4fc4418f3c499cbb16b862fe786aa5fd47bb"
+    },
+    "dsi-nested-dcc-sidf/certificate.cbor": {
+      "bytes": 3624,
+      "sha256": "89dd8ce578f925bef3ed8cb67a34128617db7f83fc06a4fa6a3d668c41b4d0bc"
+    },
+    "dsi-nested-si-qudt/input.xml": {
+      "bytes": 5958,
+      "sha256": "53e5488464edf63b15288030fe55c8038e7a6a4d2427ad4311957f6a44059098"
+    },
+    "dsi-nested-si-qudt/canonical.xml": {
+      "bytes": 5551,
+      "sha256": "1d5bc6dddb916fabdd541ae028d71e290c57666ab5dab05f555d845b2bbaf9ff"
+    },
+    "dsi-nested-si-qudt/certificate.cbor": {
+      "bytes": 3119,
+      "sha256": "9115532db1b4d927f1bbe8f80dc301204e226c6772aba870dafe8e9b05422ef2"
+    },
+    "dsi-real-local-overrides/input.xml": {
+      "bytes": 3882,
+      "sha256": "47d57863eeb72cb4519d012b725937b04bc34911ecf72b69f700635a04350e76"
+    },
+    "dsi-real-local-overrides/canonical.xml": {
+      "bytes": 3475,
+      "sha256": "d65228a0b43e4edf908f75ae6468ae6eb05321737cb1a8443df3791f8b8f2a00"
+    },
+    "dsi-real-local-overrides/certificate.cbor": {
+      "bytes": 1811,
+      "sha256": "d262536ac1ecd5a3404ecc57cc297587364f0d4734209516f317f0e2b52cfd2b"
+    },
+    "dsi-real-shared-sidf/input.xml": {
+      "bytes": 4460,
+      "sha256": "189ebc30d5747708b205aa68a5de6d83cda302f73ec9504375f4348814598a48"
+    },
+    "dsi-real-shared-sidf/canonical.xml": {
+      "bytes": 4053,
+      "sha256": "bae70b7f73720615f3abfca2611f185ef4bc5281997b78fd7a72cf755a794cb6"
+    },
+    "dsi-real-shared-sidf/certificate.cbor": {
+      "bytes": 1962,
+      "sha256": "070691ac3c9422169739c9bc04cf6b8ddae213a6b0e32a408c7ea81e90ad475f"
+    },
+    "dsi-row-spellings/input.xml": {
+      "bytes": 4470,
+      "sha256": "c58ee7e2343ee455872638d866adfed0ff10e6f82a07568e25e90a488c996044"
+    },
+    "dsi-row-spellings/canonical.xml": {
+      "bytes": 4063,
+      "sha256": "4e58c224cce810ad51b5cf408ccac129eb91c03178631b49b28e15654a82ff06"
+    },
+    "dsi-row-spellings/certificate.cbor": {
+      "bytes": 1982,
+      "sha256": "8a066e456c2731c9528b3dc5f6df225e993b5964b56805b6f9943b2c16f07421"
+    },
+    "dsi-scalar-coverageIntervalMU/input.xml": {
+      "bytes": 4287,
+      "sha256": "1fbc152a65c29c4ae654a99d833db8fdd470d4bbfed6103444e2ba16cc3da040"
+    },
+    "dsi-scalar-coverageIntervalMU/canonical.xml": {
+      "bytes": 3880,
+      "sha256": "2d45d65be037bd62e3d64f8680b85a93b5b5ff92e854fea8d25162bf4441d50d"
+    },
+    "dsi-scalar-coverageIntervalMU/certificate.cbor": {
+      "bytes": 1853,
+      "sha256": "a5f40a837652468464a171942b590e76dc5ad90cea4b5177da1945b0da540a0f"
+    },
+    "dsi-scalar-dependenciesMU/input.xml": {
+      "bytes": 4024,
+      "sha256": "05a3bf4d18fedfe702e221769712d5999721a242d040789466eae03ed526a0f6"
+    },
+    "dsi-scalar-dependenciesMU/canonical.xml": {
+      "bytes": 3617,
+      "sha256": "c3f80165d1d82c83388764ceb1a58dce0c64450b15a82560bc768d5d9da93a99"
+    },
+    "dsi-scalar-dependenciesMU/certificate.cbor": {
+      "bytes": 1732,
+      "sha256": "ca8d7367cffaff28f45adedbc777c815948ff09353777fdb88db5710c15d35ba"
+    },
+    "dsi-scalar-expandedMU/input.xml": {
+      "bytes": 4235,
+      "sha256": "34a4327754234acaea847d13dbbf949e08954e95fe6cf756010d34a47e388ade"
+    },
+    "dsi-scalar-expandedMU/canonical.xml": {
+      "bytes": 3828,
+      "sha256": "a9b38d3287054b7c89b858405ed3c7eae2529fa51252b2147f3557dd4b2d1e4c"
+    },
+    "dsi-scalar-expandedMU/certificate.cbor": {
+      "bytes": 1825,
+      "sha256": "fdba776968dc433d2ebb5a1583758a04568ea2a161609975ed254c716067785d"
+    },
+    "dsi-scalar-standardMU/input.xml": {
+      "bytes": 4142,
+      "sha256": "531c41f21bceef338d049b550e17fed66ff41663b47ab70a32781da5c43853b2"
+    },
+    "dsi-scalar-standardMU/canonical.xml": {
+      "bytes": 3735,
+      "sha256": "69caf0b9720980910a9fbd75ff686aa58680fbf733030207f08f0461cd0417c0"
+    },
+    "dsi-scalar-standardMU/certificate.cbor": {
+      "bytes": 1784,
+      "sha256": "53b08d96127dc044ac53f0f562fcece116faa6d624407a5a5ca77fa4a411546b"
     }
   }
 }

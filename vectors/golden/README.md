@@ -10,7 +10,7 @@ output. CBOR and COSE files contain binary octets.
 
 ## Document checks
 
-For each of the 30 `documents`, run these checks independently.
+For each of the 74 `documents`, run these checks independently.
 
 1. Parse `input` as XML. Compare the canonical DCC-XML output with `canonical`
    and the deterministic mCBOR-DCC output with `mcbor`, byte for byte.
@@ -47,6 +47,29 @@ CBOR kinds, ordered rows, decimal scale and optional fields directly.
 | `standard-mixed`, `expanded-mixed`, `interval-mixed` | Broadcast `0.100` and `0.400` independently of the three distributions, first parameters and degrees of freedom including `INF`. |
 | `interval-shared`, `shared-intervalMin` | Expand a shared magnitude or lower bound while retaining each upper bound. |
 | `mixed-factors` | Preserve factors 2, 3 and 4. The middle `NaN` probability in XML maps to an absent field in the second CBOR row. |
+
+## D-SI fixtures
+
+The 44 `dsi-` identifiers cover all [32 graph-completion cases](../dsi_paths.py)
+and 12 [measurement cases](../measurements.py). Each has separate input XML,
+canonical XML and deterministic mCBOR-DCC bytes. Both implementations agreed
+before freezing. The source comparison and independent CBOR checks include
+the following properties.
+
+- `dsi-legacy-*` keeps ellipsoidal and rectangular regions in six positions.
+  Shared regions occur once. Joint regions retain all 16 covariance cells.
+  Historical region XMLLists contain a scalar covariance matrix.
+- `dsi-row-spellings` preserves the deprecated row wrapper, the corrected name
+  and direct legacy choices. The two list wrapper families are independent
+  of the choice inside them.
+- `dsi-constant-legacy` preserves `0.00500`. The correlated constants retain
+  ordered quantity IDs and the distinct scales of `0.250` and `-0.10`.
+- Other cases cover nested lists, inherited identifiers and overrides, hybrid
+  representations, scalar and column dependencies, complex phase units and
+  multi-component covariance matrices.
+
+See the [wire profile](../../MCBOR-DCC.md) for the historic keys and
+[reference tests](../../tests/test_golden.py) for the independent expectations.
 
 ## COSE checks
 

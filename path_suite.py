@@ -7,7 +7,7 @@ from lxml import etree as ET
 
 import golden
 import uncertainty_suite
-from vectors import measurements
+from vectors import dsi_paths, measurements
 from signatures import ALL, DS, LIBRARY, NET
 from xsd_paths import Schema, differences, snapshot
 
@@ -18,6 +18,9 @@ def sources(positives):
     yield from positives.items()
     for key, tree in measurements.fixtures():
         yield "measurement/" + key, ET.tostring(tree, encoding="unicode")
+    for key, tree in dsi_paths.fixtures():
+        yield "dsi/" + key, ET.tostring(tree, encoding="unicode")
+    yield "dsi/empty-shared", ET.tostring(dsi_paths.empty_shared_region(), encoding="unicode")
     for item in golden.load_manifest()["documents"]:
         yield "golden/" + item["id"], (golden.ROOT / item["input"]).read_bytes().decode()
     for key, tree in uncertainty_suite.fixtures():
@@ -66,7 +69,8 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
         except (ET.XMLSyntaxError, ValueError) as exc:
             result(key, channel, False, str(exc))
 
-    invalid = {k: ET.tostring(doc, encoding="unicode") for k, doc in measurements.invalid_cases()}
+    invalid = {k: ET.tostring(doc, encoding="unicode")
+               for corpus in (measurements, dsi_paths) for k, doc in corpus.invalid_cases()}
     for key, xml in invalid.items():
         check("paths/invalid/xsd/" + key, not xsd.validate_tree(ET.fromstring(xml.encode())).is_valid,
               "Structural mutation passed the reference XSD")
@@ -98,7 +102,7 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
                 compare(key, channel, restored["xml"])
             else:
                 result(key, channel, False, restored.get("error") or encoded[key].get("error") or "Wire mismatch")
-            if writer == LIBRARY and key.startswith("measurement/"):
+            if writer == LIBRARY and key.startswith(("measurement/", "dsi/")):
                 other = browser.get(key, {})
                 result(key, "differential", bool(other) and other["hex"] == wires.get(key)
                        and other["xml"] == encoded[key].get("xml"), "Canonical XML or mCBOR bytes differ")
@@ -129,8 +133,13 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
 
     gaps = {state: sorted(edge for edge in edges if (state, edge) not in reached)
             for state, edges in schema.nodes.items()}
+    si_states = [state for state in schema.nodes if state.startswith("si:")]
+    si_edges = sum(len(schema.nodes[state]) for state in si_states)
+    si_missing = {state: gaps[state] for state in si_states if gaps[state]}
+    check("paths/dsi-complete", bool(si_edges) and not si_missing, si_missing)
     summary = dict(documents=len(inputs), mutations=len(invalid), observedPaths=len(observed), simplePaths=schema.path_count(),
-                   edges=sum(map(len, schema.nodes.values())), reachedEdges=len(reached), failures=len(losses))
+                   edges=sum(map(len, schema.nodes.values())), reachedEdges=len(reached), failures=len(losses),
+                   dsiEdges=si_edges, reachedDsiEdges=si_edges - sum(map(len, si_missing.values())))
     channels = [peer + "/" + mode for peer in (NET, LIBRARY)
                 for mode in ("read", "write", "canonical", "mCBOR", "XMLDSig", "COSE")]
     report = dict(summary=summary, schema=schema.nodes, gaps={k: v for k, v in gaps.items() if v},

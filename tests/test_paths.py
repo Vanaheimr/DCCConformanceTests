@@ -10,6 +10,7 @@ import conformance
 import golden
 import path_suite
 from vectors import DCC, SI
+from vectors import dsi_paths
 from xsd_paths import Schema, coverage, differences, observed_paths, paths, snapshot
 
 
@@ -32,6 +33,28 @@ class PathTests(unittest.TestCase):
         self.assertNotIn("si:unitPid", steps)
         self.assertTrue({"si:unitPidSIDF", "si:unitPidQUDT"} <= steps)
         self.assertTrue(all(not target or target in edges for row in edges.values() for target in row.values()))
+
+    def test_dsi_graph_and_mutations(self):
+        checker = conformance.validator()
+        edges = {(state, edge) for state, fields in self.schema.nodes.items()
+                 if state.startswith("si:") for edge in fields}
+        self.assertEqual(len(edges), 320)
+        golden_inputs = {row["id"]: row["input"] for row in golden.load_manifest()["documents"]}
+        empty = dsi_paths.empty_shared_region()
+        self.assertTrue(checker.validate_tree(empty).is_valid)
+        self.assertEqual(len(empty.find(".//" + SI + "listBivariateUnc")), 0)
+        cases = list(dsi_paths.fixtures())
+        self.assertEqual(len({name for name, _ in cases}), 32)
+        for name, doc in cases:
+            with self.subTest(case=name):
+                self.assertTrue(checker.validate_tree(doc).is_valid)
+                frozen = golden.ROOT / golden_inputs["dsi-" + name]
+                self.assertEqual(snapshot(doc), snapshot(ET.fromstring(frozen.read_bytes())))
+        mutations = list(dsi_paths.invalid_cases())
+        self.assertEqual(len({name for name, _ in mutations}), 12)
+        for name, doc in mutations:
+            with self.subTest(case=name):
+                self.assertFalse(checker.validate_tree(doc).is_valid)
 
     def test_recursion_and_shared_types(self):
         graph = {"/": {"a": "item", "b": "item"}, "item": {"nested": "item", "@id": None}}
@@ -100,6 +123,8 @@ class PathTests(unittest.TestCase):
             path_suite.exercise(runner, check, conformance.validator(), False, {}, conformance.PTB, conformance.NET)
         report = json.loads(save.call_args.args[0])
         self.assertIn("paths/minimum-coverage", failures)
+        self.assertIn("paths/dsi-complete", failures)
+        self.assertLess(report["summary"]["reachedDsiEdges"], report["summary"]["dsiEdges"])
         for peer in conformance.MODELS:
             for label in ("write", "canonical", "mCBOR", "XMLDSig", "COSE"):
                 channel = peer + "/" + label

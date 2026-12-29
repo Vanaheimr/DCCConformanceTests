@@ -74,9 +74,10 @@ one slot each. This describes structural reachability, independent of which
 combinations of values and choices form valid documents.
 
 [The path suite](path_suite.py) uses valid XML round-trip cases, all frozen
-inputs and the positive uncertainty cases. The regular run covers 1,115 concrete
-paths and 528 transitions. Removing coverage of any [baseline path](vectors/xsd-coverage.txt)
-fails the run. The report lists the remaining transitions by type in `gaps`.
+inputs and the positive uncertainty cases. The regular run covers 1,373 concrete
+paths and 588 of 839 transitions. Every one of the 320 transitions owned by a
+D-SI type must be reached. Removing coverage of any [baseline path](vectors/xsd-coverage.txt)
+also fails the run. The report lists the remaining transitions by type in `gaps`.
 A gap means the corpus lacks evidence for that field.
 
 For each implementation the matrix tracks acceptance by the model reader,
@@ -127,7 +128,16 @@ claim about resolution by an external vocabulary service. The covariance
 examples test data preservation. The separate Schematron suite checks
 metrological constraints.
 
-The path suite also runs 21 structural mutations against the reference
+[Another 32 documents](vectors/dsi_paths.py) exercise the last 60 D-SI
+transitions. They cover hybrid representations, univariate and multivariate
+dependencies, all six locations for historic regions in both shapes, and
+deprecated fields including the exact `measurementUncertaintyUnivaraite`
+spelling. These inputs also require byte agreement between the writers.
+An additional probe distinguishes an empty `listBivariateUnc` from its absence.
+Full D-SI transition coverage is a property of the type graph. Recursive
+paths, combinations of choices and value constraints remain separate issues.
+
+The path suite also runs 33 structural mutations against the reference
 schema, both DCC readers, the .NET stream validator and all three browsers.
 Examples include a missing phase, conflicting PID alternatives, incomplete
 covariance cells and misplaced list members. These inputs never contribute
@@ -135,7 +145,7 @@ to positive path coverage.
 
 ## Golden vectors and byte comparisons
 
-The [language-neutral corpus](vectors/golden/README.md) contains 30 complete
+The [language-neutral corpus](vectors/golden/README.md) contains 74 complete
 certificates, five COSE messages and their exact signing inputs. Its
 [versioned manifest](vectors/golden/manifest.json) records file sizes,
 SHA-256 digests, public keys and expected outcomes. CI reads these files
@@ -158,7 +168,7 @@ headers and reconstructed [COSE signing inputs](https://www.rfc-editor.org/rfc/r
 for fresh multi-writer profiles, including sequential co-signing. Fresh
 keys and randomized signatures may differ. The public Ed25519 fixture
 reproduces the entire COSE message, XMLDSig canonical `SignedInfo` and
-signature bytes. Chromium, Firefox and WebKit each run 193 fixture checks.
+signature bytes. Chromium, Firefox and WebKit each run 457 fixture checks.
 
 After [building the adapters](#run-locally) and installing Playwright browsers,
 run the focused checks from the repository root.
@@ -496,7 +506,7 @@ loads an ES module in a fresh HTTPS context. External requests and Node
 globals fail the checks. The core still provides signature APIs that take
 keys supplied by callers.
 
-[Browser checks](runners/package-checks.mts) cover the 30 frozen documents,
+[Browser checks](runners/package-checks.mts) cover the 74 frozen documents,
 D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
 and the generated certificates below. The pinned release also round-trips
 three readings through the published PTB package. Crypto pages verify all
@@ -506,8 +516,8 @@ P-256, ML-DSA-65, their dual combination and the atomic composite profile.
 DCC.NET verifies all eight outputs per crypto page. Generated private keys
 stay in the browser.
 
-The published 0.5.0 artifact predates P0.2–4. Only that specific registry
-integrity may report the listed legacy and mixed-column differences. The
+The published 0.5.0 artifact predates P0.2–4 and the D-SI preservation fixes.
+Only that specific registry integrity may report the listed differences. The
 checkout and pack candidate always face the current requirements, even
 with the same version string. The runner reports each difference by case
 and stage and requires agreement across browsers and bundle modes. Any

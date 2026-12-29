@@ -46,11 +46,13 @@ fixtures and both library bundles in sync for any later migration.
 | --- | --- | --- |
 | P2.1 | Implemented | [Schema inventory and data preservation](README.md#xsd-paths-and-data-preservation) with source-based comparisons and an enforced path baseline. Untested fields remain visible in the report. |
 | P2.3 | Done | [Twelve frozen uncertainty cases](vectors/golden/README.md#uncertainty-fixtures) covering legacy forms, mixed columns, missing probabilities and decimal scale. |
+| P2.4 | Implemented | [D-SI graph completion](vectors/dsi_paths.py) with 32 documents, one empty-wrapper probe and 12 negative cases. [The path suite](path_suite.py) enforces all 320 D-SI transitions. |
+| P2.7 | Implemented | [44 additional golden documents](vectors/golden/README.md#d-si-fixtures) with source, canonical XML and deterministic mCBOR-DCC. [Independent assertions](tests/test_golden.py) inspect the wire values. |
 
 The [measurement corpus](README.md#complex-quantities-constants-and-nested-lists)
 adds 44 documents and 21 structural mutations to P2.1. The minimum now
-covers 1,115 paths. Remaining gaps include the deprecated region wrappers
-and the legacy constant uncertainty field.
+covers 1,373 concrete paths and 588 of 839 transitions. The remaining
+251 transitions are owned by DCC (199) and XMLDSig (52) types.
 
 ## Other completed work
 
