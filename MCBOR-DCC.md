@@ -6,7 +6,7 @@ Deterministic binary **Metrological CBOR** representation of **PTB Digital Calib
 
 ## 1. Design Goals & Normative Invariants
 
-1. **100 % Lossless Domain Round-Trip:** Every valid `DigitalCalibrationCertificate` converts losslessly between **Canonical DCC-XML** and **mCBOR-DCC** (`XML -> mCBOR -> XML` and `mCBOR -> XML -> mCBOR` are byte-identical).
+1. **Domain round trips.** Preserve the fields of the supported DCC model. Canonical XML can expand or collapse shared D-SI columns. The [conformance suite](README.md#d-si-uncertainty-round-trips) compares the original fields independently and checks byte identity on binary re-encoding for its corpus.
 2. **RFC 8949 Core Deterministic CBOR with Descriptive Text Keys:**
    - All CBOR maps use camelCase UTF-8 text keys matching the PTB XSD vocabulary.
    - Encoders MUST enforce RFC 8949 §4.2.1 deterministic encoding (length-first bytewise-lexicographic encoded key order, shortest integer/bignum/float widths, canonical quiet `NaN` `0xf97e00`, no indefinite-length items, no duplicate map keys).
@@ -123,6 +123,8 @@ XmlAstChild = XmlAstNode                     ; map = child element
    - `standardMU`: `{ "kind": "standardMU", "valueStandardMU": DsiNumber, ? "distribution": tstr, ? "distributionParameter1": DsiNumber, ? "distributionParameter2": DsiNumber, ? "degreesOfFreedom": DsiNumber, ? "correlations": DsiCorrelations }`
    - `expandedMU`: `{ "kind": "expandedMU", "valueExpandedMU": DsiNumber, "coverageFactor": DsiNumber, ? "coverageProbability": DsiNumber, ? "distribution": tstr, ? "distributionParameter1": DsiNumber, ? "distributionParameter2": DsiNumber, ? "degreesOfFreedom": DsiNumber, ? "correlations": DsiCorrelations }`
    - `coverageIntervalMU`: `{ "kind": "coverageIntervalMU", "valueStandardMU": DsiNumber, "intervalMin": DsiNumber, "intervalMax": DsiNumber, ? "coverageProbability": DsiNumber, ? "distribution": tstr, ? "distributionParameter1": DsiNumber, ? "distributionParameter2": DsiNumber, ? "degreesOfFreedom": DsiNumber, ? "correlations": DsiCorrelations }`
+   - `expandedUnc` and `coverageInterval` preserve the deprecated D-SI XML choices for scalars and list entries. Use the fields of `expandedMU` and `coverageIntervalMU` respectively, with the legacy name as `kind`. The XML magnitudes `uncertainty` and `standardUnc` map to `valueExpandedMU` and `valueStandardMU`. Omit distribution parameters, degrees of freedom and correlations. Older decoders reject these two new kinds. Existing modern kinds retain their encoding.
+   - For `realListXMLList` each uncertainty column has either one token or as many tokens as the readings. If any column varies by row, encode one uncertainty map per row, repeating shared values. A single shared map suffices when every input column has one token.
    - `dependenciesMU`: `{ "kind": "dependenciesMU", "inputQuantityIds": [ + tstr ], "valueContributionsMU": [ + DsiNumber ], ? "valueStandardMU": DsiNumber, ? "labels": [ + tstr ], ? "effectiveDegreesOfFreedom": DsiNumber }`
    - `DsiCorrelations`: `{ "values": [ + DsiNumber ], "correlatedQuantityIds": [ + tstr ] }`
    - `regionMU`: `{ "kind": "regionMU", "regionKind": "ellipsoidal" / "rectangular", "covarianceMatrix": [ + [ + { "value": DsiNumber, "unit": tstr } ] ], "coverageFactor": DsiNumber, ? "coverageProbability": DsiNumber, ? "distribution": tstr, ? "degreesOfFreedom": DsiNumber }`

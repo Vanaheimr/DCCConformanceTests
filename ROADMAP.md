@@ -19,6 +19,16 @@ fixtures and both library bundles in sync for any later migration.
 | 11 | Done | [ILAC-G8 and JCGM 106 decisions](vectors/decisions.py) and complete XML and mCBOR-DCC statement exchange. The boundary choices and `DCC-Decision/1` description are local conventions. |
 | 12 | Done | [Joint conformity](README.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](vectors/joint_conformity.py) cover .NET, Node and browser interoperability. |
 
+## Restore and D-SI data preservation
+
+| ID | State | Deliverable and evidence |
+| --- | --- | --- |
+| P0.1 | Done | [Runner restore](build.py) uses the source project with an isolated NuGet cache in [CI](.github/workflows/ci.yml). |
+| P0.2 | Done | Both models preserve legacy expanded uncertainties and coverage intervals for scalar and XMLList input through [mCBOR-DCC](MCBOR-DCC.md). |
+| P0.3 | Done | DCC.TS preserves both distribution parameters and degrees of freedom on standard, expanded and interval lists. |
+| P0.4 | Done | Both parsers apply the shared or per-reading rule independently to each column, aligned with [MU-COUNT and MU-PARAMETERS](schematron/dcc-3.4.0-rc.4.sch). |
+| P0.5 | Done | [Source comparisons](uncertainty_suite.py), cross-signing, four binary paths, [oracle tests](tests/test_uncertainty.py) and [browser checks](README.md#d-si-uncertainty-round-trips). |
+
 ## Interoperability and auditability
 
 | ID | State | Deliverable and evidence |

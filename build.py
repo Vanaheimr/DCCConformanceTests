@@ -2,6 +2,15 @@
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+
+def build_runner():
+    # Restore evaluates COSE's package fallback before ProjectReference metadata
+    # is applied. Give every project the same source path from the start.
+    project = Path("libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj").resolve(strict=True)
+    subprocess.run(["dotnet", "build", "-c", "Release", "runners/net",
+                    f"-p:MetrologicalCBORProject={project}"], check=True)
 
 
 def main():
@@ -20,7 +29,7 @@ def main():
                     "runners/signatures.mts", "runners/node.mjs", "runners/dcc-signatures.mjs",
                     "runners/dcc-signatures-cli.mjs", "runners/cose-ts-cli.mjs",
                     "runners/dcc-browser.mjs", "runners/browser.mjs"], check=True)
-    subprocess.run(["dotnet", "build", "-c", "Release", "runners/net"], check=True)
+    build_runner()
 
 
 if __name__ == "__main__":

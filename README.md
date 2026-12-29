@@ -14,8 +14,8 @@ The [roadmap](ROADMAP.md) tracks completed phases, open issues and proposals for
 
 | Implementation | Role |
 | --- | --- |
-| [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and lossless binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
-| [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and lossless binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
+| [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
+| [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -479,7 +479,7 @@ The [mCBOR-DCC suite](mcbor_suite.py) verifies the deterministic binary
 representation specified in [MCBOR-DCC.md](MCBOR-DCC.md) (`#6.55799(DccRootMap)`,
 media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
 
-- **Byte-for-byte wire identity & lossless round-trip:** Every schema-valid XML
+- **Wire identity and round trips for the tested corpus.** Every schema-valid XML
   vector and Good-Practice certificate (Eichrecht DC-HPC charger, three-phase AC
   power & impedance, OIML E1 mass standards, DKD-R 6-1 deadweight pressure
   balance, ITS-90 SPRT temperature) is encoded by both DCC.NET and DCC.TS using
@@ -890,9 +890,44 @@ two affected unsigned certificates with the prefixes expected by dcc-js.
 The retry must pass XSD, content and cross-reader checks against the original
 input. Use `--raw-ptb` to disable both adaptations.
 
+## D-SI uncertainty round trips
+
+The [uncertainty suite](uncertainty_suite.py) reads expected measurement fields
+from the original XML before either library sees it. Both libraries could
+otherwise agree on identical bytes after losing the same field. The suite
+checks the 3.4.0-rc.4 profile with 23 positive and 12 negative documents.
+
+- Preserve the deprecated D-SI choices `expandedUnc` and `coverageInterval` and
+  their `XMLList` forms. The [binary kinds](MCBOR-DCC.md) distinguish them from
+  modern uncertainties. Older readers need an update to decode these two kinds.
+- Check every column independently, including both distribution parameters
+  and degrees of freedom. A single token applies to every row. Otherwise the
+  column must have one token per reading. Compare expanded values in order,
+  retaining decimal scale. The spelling of shared columns can change.
+  The cases cover finite decimal magnitudes and factors. The models reject
+  `NaN` for those two fields. The suite also exercises `NaN` for probability
+  and `NaN` and `INF` for degrees of freedom.
+- Validate the original, rewritten, canonical and cross-decoded XML. Compare
+  both encoders and all four mCBOR-DCC writer/reader combinations. Sign the
+  original and rewritten XML separately and verify each with the peer library.
+- Require the expected `MU-COUNT` or `MU-PARAMETERS` finding on XSD-valid
+  length mismatches and reject them during parsing and encoding.
+
+CI and Nightly run these checks and replay the exported cases in Chromium,
+Firefox and WebKit. After the build, run just this group with
+
+```sh
+python conformance.py --suite uncertainty --strict --export
+node runners/browser.mjs --uncertainty
+```
+
 ## Run locally
 
 Use Git, Python 3.14, Node.js 26 with npm and the .NET 11 SDK.
+The adapter build passes the absolute MetrologicalCBOR project path to both
+NuGet restore and compilation. CI uses a fresh package directory to catch
+accidental dependencies on locally published packages.
+
 From the repository root, initialize the pinned sources and create a virtual environment.
 
 ```sh

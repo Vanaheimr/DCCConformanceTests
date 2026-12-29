@@ -26,6 +26,7 @@ import schematron_suite
 import signatures
 import verification_suite
 import resource_suite
+import uncertainty_suite
 from vectors import DCC, SI, READINGS, baseline, shared, mutations, lexical
 
 sys.path.insert(0, str(Path("libs/dcclib/src").resolve()))
@@ -286,7 +287,7 @@ def main():
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
     parser.add_argument("--case", help="Replay one XML or --suite schematron case ID")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "verification", "resources", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "verification", "resources", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -331,7 +332,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources") or (args.suite == "mcbor" and args.profile):
+    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources", "uncertainty") or (args.suite == "mcbor" and args.profile):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -472,6 +473,9 @@ def main():
     cose_net_paths = {}
     cose_ts_paths = {}
     x5chain_paths = {}
+    uncertainty_cases = 0
+    if args.suite in ("all", "uncertainty"):
+        uncertainty_cases = uncertainty_suite.exercise(run, check, xsd, args.export)
     resource_cases = 0
     if args.suite in ("all", "resources"):
         resource_cases = resource_suite.exercise(run, check, args.export)
@@ -529,6 +533,8 @@ def main():
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
+    if uncertainty_cases:
+        semantic += f"Uncertainty cases {uncertainty_cases} | "
     if resource_cases:
         semantic += f"Resource cases {resource_cases} | "
     if verification_cases:
@@ -560,7 +566,7 @@ def main():
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, verificationCases=verification_cases,
-                  resourceCases=resource_cases,
+                  resourceCases=resource_cases, uncertaintyCases=uncertainty_cases,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,
                   x5chainInteropPaths=x5chain_paths, privateKeyPaths=private_paths,
