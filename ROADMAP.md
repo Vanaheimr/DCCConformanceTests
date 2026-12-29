@@ -47,6 +47,11 @@ fixtures and both library bundles in sync for any later migration.
 | P2.1 | Implemented | [Schema inventory and data preservation](README.md#xsd-paths-and-data-preservation) with source-based comparisons and an enforced path baseline. Untested fields remain visible in the report. |
 | P2.3 | Done | [Twelve frozen uncertainty cases](vectors/golden/README.md#uncertainty-fixtures) covering legacy forms, mixed columns, missing probabilities and decimal scale. |
 
+The [measurement corpus](README.md#complex-quantities-constants-and-nested-lists)
+adds 44 documents and 21 structural mutations to P2.1. The minimum now
+covers 1,115 paths. Remaining gaps include the deprecated region wrappers
+and the legacy constant uncertainty field.
+
 ## Other completed work
 
 - [Shared XML vectors](README.md#shared-vectors), PTB XSD comparison, round trips, [mutation tests](README.md#mutation-tests), CI and extended Nightly checks.

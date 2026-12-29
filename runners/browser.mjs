@@ -32,7 +32,7 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ xsdPaths?: { documents?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ xsdPaths?: { documents?: number, mutations?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
 const uncertaintyOnly = process.argv.includes('--uncertainty');
@@ -249,6 +249,14 @@ async function exercise(engine) {
             const matrix = JSON.parse(read('results/xsd-paths.json'));
             assert.equal(Object.keys(docs).length, report.xsdPaths.documents);
             assert.deepEqual(Object.keys(docs).sort(), Object.keys(matrix.cases).sort());
+            /** @type {Record<string, string>} */
+            const invalid = JSON.parse(read('results/path-invalid.json'));
+            assert.equal(Object.keys(invalid).length, report.xsdPaths.mutations);
+            const accepted = await page.evaluate(rows => {
+                const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                return Object.keys(rows).filter(id => s.validateXml(rows[id]).valid);
+            }, invalid);
+            for (const id of accepted) errors.push('paths/invalid/' + id + ' accepted');
             const checks = await page.evaluate(rows => {
                 const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
                 return Object.entries(rows).map(([id, row]) => {

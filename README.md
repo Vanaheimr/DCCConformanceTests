@@ -74,8 +74,8 @@ one slot each. This describes structural reachability, independent of which
 combinations of values and choices form valid documents.
 
 [The path suite](path_suite.py) uses valid XML round-trip cases, all frozen
-inputs and the positive uncertainty cases. The regular run covers 597 concrete
-paths and 361 transitions. Removing coverage of any [baseline path](vectors/xsd-coverage.txt)
+inputs and the positive uncertainty cases. The regular run covers 1,115 concrete
+paths and 528 transitions. Removing coverage of any [baseline path](vectors/xsd-coverage.txt)
 fails the run. The report lists the remaining transitions by type in `gaps`.
 A gap means the corpus lacks evidence for that field.
 
@@ -107,6 +107,31 @@ no evidence. A failed document counts against every path it exercises. Use
 `losses` for the precise differences and `cases` for the individual verdicts.
 Omit both CSV filters to stream the entire finite inventory. The observed
 view also retains deeper paths from actual recursive instances.
+
+### Complex quantities, constants and nested lists
+
+[The 44 measurement documents](vectors/measurements.py) exercise the same
+source checks through both implementations and all three Playwright engines.
+The two writers must also agree byte for byte on canonical XML and mCBOR-DCC.
+
+| Family | What must survive |
+| --- | --- |
+| Cartesian and polar values | Component identifiers, signs, decimal scale, phase units, labels and timestamps in scalar, row and XMLList form |
+| Bivariate and joint uncertainty | Ellipsoidal and rectangular regions, component dependencies, shared and overridden uncertainty, and 2×2 and 4×4 covariance matrices with mixed phase units |
+| Constants | Standard uncertainties, distribution parameters and degrees of freedom, ordered correlation targets and coefficient scale |
+| Nested lists | Recursive DCC and D-SI lists, references across channels, indices, row overrides and quantities used as method parameters |
+| Identifiers | All 18 concrete QUDT/SIDF substitutions for quantity kind, unit and phase unit in individual, shared and XMLList positions |
+
+The PID tests check identifiers as XML and wire data offline. They make no
+claim about resolution by an external vocabulary service. The covariance
+examples test data preservation. The separate Schematron suite checks
+metrological constraints.
+
+The path suite also runs 21 structural mutations against the reference
+schema, both DCC readers, the .NET stream validator and all three browsers.
+Examples include a missing phase, conflicting PID alternatives, incomplete
+covariance cells and misplaced list members. These inputs never contribute
+to positive path coverage.
 
 ## Golden vectors and byte comparisons
 

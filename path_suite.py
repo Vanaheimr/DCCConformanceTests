@@ -7,6 +7,7 @@ from lxml import etree as ET
 
 import golden
 import uncertainty_suite
+from vectors import measurements
 from signatures import ALL, DS, LIBRARY, NET
 from xsd_paths import Schema, differences, snapshot
 
@@ -15,6 +16,8 @@ ENGINES = ("chromium", "firefox", "webkit")
 
 def sources(positives):
     yield from positives.items()
+    for key, tree in measurements.fixtures():
+        yield "measurement/" + key, ET.tostring(tree, encoding="unicode")
     for item in golden.load_manifest()["documents"]:
         yield "golden/" + item["id"], (golden.ROOT / item["input"]).read_bytes().decode()
     for key, tree in uncertainty_suite.fixtures():
@@ -63,8 +66,16 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
         except (ET.XMLSyntaxError, ValueError) as exc:
             result(key, channel, False, str(exc))
 
+    invalid = {k: ET.tostring(doc, encoding="unicode") for k, doc in measurements.invalid_cases()}
+    for key, xml in invalid.items():
+        check("paths/invalid/xsd/" + key, not xsd.validate_tree(ET.fromstring(xml.encode())).is_valid,
+              "Structural mutation passed the reference XSD")
+
     browser = {}
     for writer, reader in ((NET, LIBRARY), (LIBRARY, NET)):
+        for key, row in run(writer, invalid, "--validate").items():
+            check("paths/invalid/" + writer + "/" + key, row.get("valid") is False and
+                  (writer != NET or row.get("streamValid") is False), row)
         model = run(writer, inputs)
         encoded = run(writer, inputs, "--mcbor-dcc-encode")
         wires = {k: row["hex"] for k, row in encoded.items() if row.get("hex")}
@@ -87,6 +98,10 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
                 compare(key, channel, restored["xml"])
             else:
                 result(key, channel, False, restored.get("error") or encoded[key].get("error") or "Wire mismatch")
+            if writer == LIBRARY and key.startswith("measurement/"):
+                other = browser.get(key, {})
+                result(key, "differential", bool(other) and other["hex"] == wires.get(key)
+                       and other["xml"] == encoded[key].get("xml"), "Canonical XML or mCBOR bytes differ")
             if writer == NET and key in wires and encoded[key].get("xml"):
                 browser[key] = dict(input=inputs[key], xml=encoded[key]["xml"], hex=wires[key])
 
@@ -114,13 +129,14 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
 
     gaps = {state: sorted(edge for edge in edges if (state, edge) not in reached)
             for state, edges in schema.nodes.items()}
-    summary = dict(documents=len(inputs), observedPaths=len(observed), simplePaths=schema.path_count(),
+    summary = dict(documents=len(inputs), mutations=len(invalid), observedPaths=len(observed), simplePaths=schema.path_count(),
                    edges=sum(map(len, schema.nodes.values())), reachedEdges=len(reached), failures=len(losses))
     channels = [peer + "/" + mode for peer in (NET, LIBRARY)
                 for mode in ("read", "write", "canonical", "mCBOR", "XMLDSig", "COSE")]
     report = dict(summary=summary, schema=schema.nodes, gaps={k: v for k, v in gaps.items() if v},
-                  missingBaseline=missing, paths=dict(sorted(observed.items())), channels=channels + list(ENGINES), cases=cases, losses=losses)
+                  missingBaseline=missing, paths=dict(sorted(observed.items())), channels=channels + ["differential", *ENGINES], cases=cases, losses=losses)
     Path("results/xsd-paths.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     if export:
+        Path("results/path-invalid.json").write_text(json.dumps(invalid), encoding="utf8")
         Path("results/path-browser.json").write_text(json.dumps(browser), encoding="utf8")
     return summary
