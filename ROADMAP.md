@@ -40,6 +40,13 @@ fixtures and both library bundles in sync for any later migration.
 | P1.4 | Done | [Resource limits](README.md#resource-limits) for XML, mCBOR-DCC, COSE, verification and metrology. Shared boundary cases run in .NET, Node and three browsers. |
 | P1.5 | Done | [Browser package matrix](README.md#browser-package-matrix) for checkout, tarball, pinned npm release and latest, with and without the optional crypto entry. |
 
+## Schema coverage and regression fixtures
+
+| ID | State | Deliverable and evidence |
+| --- | --- | --- |
+| P2.1 | Implemented | [Schema inventory and data preservation](README.md#xsd-paths-and-data-preservation) with source-based comparisons and an enforced path baseline. Untested fields remain visible in the report. |
+| P2.3 | Done | [Twelve frozen uncertainty cases](vectors/golden/README.md#uncertainty-fixtures) covering legacy forms, mixed columns, missing probabilities and decimal scale. |
+
 ## Other completed work
 
 - [Shared XML vectors](README.md#shared-vectors), PTB XSD comparison, round trips, [mutation tests](README.md#mutation-tests), CI and extended Nightly checks.

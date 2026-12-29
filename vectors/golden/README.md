@@ -10,7 +10,7 @@ output. CBOR and COSE files contain binary octets.
 
 ## Document checks
 
-For each of the 18 `documents`, run these checks independently.
+For each of the 30 `documents`, run these checks independently.
 
 1. Parse `input` as XML. Compare the canonical DCC-XML output with `canonical`
    and the deterministic mCBOR-DCC output with `mcbor`, byte for byte.
@@ -31,6 +31,22 @@ the same output. Other examples exercise numbers beyond JavaScript's safe
 integer range, scale 28, lists, uncertainty intervals, complex quantities,
 attachments, calibration curves, covariances, references, foreign namespaces
 and a joint conformity decision.
+
+## Uncertainty fixtures
+
+These twelve inputs are frozen examples from the
+[uncertainty corpus](../../uncertainty_suite.py). The XML and binary references
+were captured from the cross-checked implementations. The
+[independent tests](../../tests/test_golden.py) also inspect the decoded
+CBOR kinds, ordered rows, decimal scale and optional fields directly.
+
+| IDs | Expected semantics |
+| --- | --- |
+| `legacy-scalar`, `legacy-list`, `legacy-mixed` | Preserve `expandedUnc` even when its values would fit `expandedMU`. |
+| `legacy-interval-scalar`, `legacy-interval-list`, `legacy-interval-mixed` | Keep `coverageInterval` and the standard uncertainty alongside both bounds. |
+| `standard-mixed`, `expanded-mixed`, `interval-mixed` | Broadcast `0.100` and `0.400` independently of the three distributions, first parameters and degrees of freedom including `INF`. |
+| `interval-shared`, `shared-intervalMin` | Expand a shared magnitude or lower bound while retaining each upper bound. |
+| `mixed-factors` | Preserve factors 2, 3 and 4. The middle `NaN` probability in XML maps to an absent field in the second CBOR row. |
 
 ## COSE checks
 

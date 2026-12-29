@@ -45,13 +45,6 @@ export async function inspectPackage(input: Fixtures) {
     const value = '12345678901234567890.1200';
     const reading = core.encodeDSIRealToMcbor(core.toDSIReal(core.kilowattHours(value)));
     check('metrology', 'Tag 44252 scale', core.formatDSIDecimal(core.decodeDSIRealFromMcbor(reading).value) === value);
-    for (const [id, doc] of Object.entries(documents)) {
-        const original = Cert.parseValidated(doc.input);
-        check('golden', id + '/xml', original.toCanonicalXmlString() === doc.xml);
-        check('golden', id + '/bytes', hex(original.toMcborBytes()) === doc.hex);
-        const back = Cert.parseAuto(bytes(doc.hex));
-        check('golden', id + '/decode', back.toCanonicalXmlString() === doc.xml && hex(back.toMcborBytes()) === doc.hex);
-    }
     if (input.ptb) {
         if (!PTB) throw Error('Missing published dcc-js');
         for (const id of ['voltage', 'small-current', 'beyond-js-integer']) {
@@ -65,6 +58,17 @@ export async function inspectPackage(input: Fixtures) {
     const affected = new Set(['standard-params', 'expanded-params', 'interval-params', 'expanded-mixed',
         'standard-mixed', 'per-row-distrParameter1', 'per-row-distrParameter2', 'per-row-degreesOfFreedom']);
     const rejected = new Set(['interval-shared', 'interval-mixed', 'shared-intervalMin', 'shared-intervalMax']);
+    for (const [id, doc] of Object.entries(documents)) {
+        if (input.published050 && (affected.has(id) || rejected.has(id) || id.startsWith('legacy-'))) {
+            compare('golden', id, { xml: doc.input, canonical: doc.xml, hex: doc.hex, valid: true });
+            continue;
+        }
+        const original = Cert.parseValidated(doc.input);
+        check('golden', id + '/xml', original.toCanonicalXmlString() === doc.xml);
+        check('golden', id + '/bytes', hex(original.toMcborBytes()) === doc.hex);
+        const back = Cert.parseAuto(bytes(doc.hex));
+        check('golden', id + '/decode', back.toCanonicalXmlString() === doc.xml && hex(back.toMcborBytes()) === doc.hex);
+    }
     for (const [id, doc] of Object.entries(input.uncertainty)) {
         check('schematron', id, core.DCCSchematron.validate(doc.xml).isValid === doc.valid);
         compare('uncertainty', id, doc);

@@ -17,7 +17,7 @@ const release = read('runners/npm-release/package-lock.json').packages['node_mod
 const golden: Fixtures['golden'] = read('results/golden.json');
 const generated: Fixtures['generated'] = read('results/generated.json');
 const uncertainty: Fixtures['uncertainty'] = read('results/uncertainty.json');
-assert.equal(Object.keys(golden.documents).length, 18);
+assert.equal(Object.keys(golden.documents).length, 30);
 assert.equal(Object.keys(golden.cose).length, 5);
 assert.equal(Object.keys(uncertainty).length, 35);
 assert.ok(Object.keys(generated.cases).length);

@@ -176,6 +176,7 @@ jobs:
             node runners/node_modules/playwright/cli.js install chromium firefox webkit
           fi
           node runners/browser.mjs
+          python xsd_paths.py --observed > results/xsd-coverage.csv
       - name: Test isolated browser consumers and published npm packages
         run: python browser_packages.py ${{ inputs.nightly && '--latest' || '' }}
       - name: Summarize checks

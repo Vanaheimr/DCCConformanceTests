@@ -19,6 +19,7 @@ import conformity_checks
 import decision_checks
 import domain_checks
 import golden
+import path_suite
 import joint_checks
 import validation_checks
 import mcbor_suite
@@ -289,7 +290,7 @@ def main():
     parser.add_argument("--case", help="Replay an XML or Schematron ID, or a generated index (0-99)")
     parser.add_argument("--seed", type=int, default=generated_suite.DEFAULT_SEED, help="Generated certificate seed")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -489,6 +490,9 @@ def main():
     verification_cases = 0
     if args.suite in ("all", "verification"):
         verification_cases = verification_suite.exercise(run, check, args.export)
+    path_summary = {}
+    if args.suite in ("all", "paths"):
+        path_summary = path_suite.exercise(run, check, xsd, args.export, positives, PTB, NET)
     golden_summary = {}
     if args.suite in ("all", "mcbor", "golden") and args.profile is None:
         probe = next(iter(composite.REGISTRY))
@@ -548,6 +552,9 @@ def main():
         semantic += f"Resource cases {resource_cases} | "
     if verification_cases:
         semantic += f"Verification cases {verification_cases} | "
+    if path_summary:
+        semantic += (f"XSD edges {path_summary['reachedEdges']}/{path_summary['edges']} | "
+                     f"Observed paths {path_summary['observedPaths']} | ")
     if golden_summary:
         golden_summary["checks"] = sum(c["name"].startswith(("golden/", "differential/", "mcbor-dcc/wire-identical/"))
                                        for c in checks)
@@ -574,7 +581,7 @@ def main():
                   calibrationCases=calibration_cases, gumCases=gum_cases, monteCarloCases=mc_cases,
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
-                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, verificationCases=verification_cases,
+                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, xsdPaths=path_summary, verificationCases=verification_cases,
                   resourceCases=resource_cases, uncertaintyCases=uncertainty_cases, generated=generated,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,

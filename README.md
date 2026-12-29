@@ -62,9 +62,55 @@ and leaf text. It ignores indentation, namespace prefixes, comments and
 `xsi:schemaLocation`. Children of `administrativeData` may be reordered
 under the schema's `xs:all` rule.
 
+## XSD paths and data preservation
+
+[The inventory](xsd_paths.py) starts at the DCC root and resolves the pinned
+DCC, D-SI and XMLDSig schemas offline. The graph has 839 transitions across
+136 states including its entry point. A transition identifies an element,
+attribute or wildcard within its parent type. Shared types can occur in many
+contexts. The graph retains recursion. Stopping each branch at the first
+repeated type yields 3,989,636 paths including the back edges. Wildcards are
+one slot each. This describes structural reachability, independent of which
+combinations of values and choices form valid documents.
+
+[The path suite](path_suite.py) uses valid XML round-trip cases, all frozen
+inputs and the positive uncertainty cases. The regular run covers 597 concrete
+paths and 361 transitions. Removing coverage of any [baseline path](vectors/xsd-coverage.txt)
+fails the run. The report lists the remaining transitions by type in `gaps`.
+A gap means the corpus lacks evidence for that field.
+
+For each implementation the matrix tracks acceptance by the model reader,
+XML writing, canonical output, mCBOR-DCC decoded and re-encoded by the peer,
+and P-256 XMLDSig and COSE verified by the peer. The XMLDSig test signs the
+model output and removes exactly one new signature after verification. Already
+signed inputs skip that channel. Browser checks compare XML and binary output
+and binary decoding against the checked .NET results in three engines.
+
+Every reconstructed document is checked against the **source**. Indexed paths
+locate removed, added or changed attributes, children and values, including
+content inside wildcards. The comparison preserves row order and decimal scale.
+It ignores namespace spelling, formatting between elements, the schema location
+hint and order inside the administrative `xs:all`. In D-SI real lists a single
+uncertainty token can represent the same value in every row. The separate
+golden comparisons still require the exact canonical spelling and bytes.
+
+```sh
+python conformance.py --suite paths --strict --export
+node runners/browser.mjs --paths
+python xsd_paths.py --observed > results/xsd-coverage.csv
+python xsd_paths.py --missing --contains /si:unitPidQUDT > results/missing-qudt.csv
+```
+
+CI and Nightly publish `results/xsd-paths.json` and the observed CSV. Each
+cell gives passing / tested documents containing the path. Blank cells have
+no evidence. A failed document counts against every path it exercises. Use
+`losses` for the precise differences and `cases` for the individual verdicts.
+Omit both CSV filters to stream the entire finite inventory. The observed
+view also retains deeper paths from actual recursive instances.
+
 ## Golden vectors and byte comparisons
 
-The [language-neutral corpus](vectors/golden/README.md) contains 18 complete
+The [language-neutral corpus](vectors/golden/README.md) contains 30 complete
 certificates, five COSE messages and their exact signing inputs. Its
 [versioned manifest](vectors/golden/manifest.json) records file sizes,
 SHA-256 digests, public keys and expected outcomes. CI reads these files
@@ -87,7 +133,7 @@ headers and reconstructed [COSE signing inputs](https://www.rfc-editor.org/rfc/r
 for fresh multi-writer profiles, including sequential co-signing. Fresh
 keys and randomized signatures may differ. The public Ed25519 fixture
 reproduces the entire COSE message, XMLDSig canonical `SignedInfo` and
-signature bytes. Chromium, Firefox and WebKit each run 121 fixture checks.
+signature bytes. Chromium, Firefox and WebKit each run 193 fixture checks.
 
 After [building the adapters](#run-locally) and installing Playwright browsers,
 run the focused checks from the repository root.
@@ -425,7 +471,7 @@ loads an ES module in a fresh HTTPS context. External requests and Node
 globals fail the checks. The core still provides signature APIs that take
 keys supplied by callers.
 
-[Browser checks](runners/package-checks.mts) cover the 18 frozen documents,
+[Browser checks](runners/package-checks.mts) cover the 30 frozen documents,
 D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
 and the generated certificates below. The pinned release also round-trips
 three readings through the published PTB package. Crypto pages verify all

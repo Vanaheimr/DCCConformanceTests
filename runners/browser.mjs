@@ -32,12 +32,13 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ xsdPaths?: { documents?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
 const uncertaintyOnly = process.argv.includes('--uncertainty');
 const resourcesOnly = process.argv.includes('--resources');
 const verificationOnly = process.argv.includes('--verification');
+const pathsOnly = process.argv.includes('--paths');
 const goldenOnly = process.argv.includes('--golden');
 const metrologyOnly = process.argv.includes('--metrology');
 const semanticCases = report.schematron?.cases;
@@ -48,6 +49,7 @@ else if (metrologyOnly) assert.ok(report.jointDecisionCases && report.decisionCa
 else if (uncertaintyOnly) assert.ok(report.uncertaintyCases, 'Export the uncertainty suite first');
 else if (resourcesOnly) assert.ok(report.resourceCases, 'Export the resource suite first');
 else if (verificationOnly) assert.ok(report.verificationCases, 'Export the verification suite first');
+else if (pathsOnly) assert.ok(report.xsdPaths?.documents, 'Export the paths suite first');
 else if (goldenOnly) assert.ok(report.golden?.documents && report.golden.cose, 'Export the golden suite first');
 else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 /** @type {Record<string, {input: string, expected: unknown}>} */
@@ -240,6 +242,35 @@ async function exercise(engine) {
         await page.goto('http://localhost/');
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
+        if (report.xsdPaths?.documents && (pathsOnly || process.argv.length === 2)) {
+            /** @type {Record<string, {input: string, xml: string, hex: string}>} */
+            const docs = JSON.parse(read('results/path-browser.json'));
+            /** @type {{cases: Record<string, Record<string, boolean>>}} */
+            const matrix = JSON.parse(read('results/xsd-paths.json'));
+            assert.equal(Object.keys(docs).length, report.xsdPaths.documents);
+            assert.deepEqual(Object.keys(docs).sort(), Object.keys(matrix.cases).sort());
+            const checks = await page.evaluate(rows => {
+                const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
+                return Object.entries(rows).map(([id, row]) => {
+                    try {
+                        const xml = s.DigitalCalibrationCertificate.parse(row.input).toCanonicalXmlString();
+                        const back = s.decodeMcborDcc(row.hex);
+                        const ok = xml === row.xml && s.encodeMcborDcc(row.input) === row.hex &&
+                                   back.valid && back.xml === row.xml && back.hex === row.hex;
+                        return { id, error: ok ? '' : 'XML or mCBOR mismatch' };
+                    } catch (error) {
+                        return { id, error: String(error) };
+                    }
+                });
+            }, docs);
+            for (const { id, error } of checks) {
+                matrix.cases[id][engine.name()] = !error;
+                if (error) errors.push('paths/' + id + ' ' + error);
+            }
+            writeFileSync('results/xsd-paths.json', JSON.stringify(matrix, null, 2));
+            console.log(engine.name(), 'XSD path documents:', checks.length);
+            if (pathsOnly) return emptyResult(browser.version(), errors);
+        }
         let uncertainty = 0;
         if (report.uncertaintyCases && !resourcesOnly && !verificationOnly && !goldenOnly && !metrologyOnly && !schematronOnly) {
             /** @type {Record<string, {xml: string, canonical: string | null, hex: string | null, valid: boolean}>} */

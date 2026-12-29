@@ -11,7 +11,8 @@ from cryptography.hazmat.primitives import serialization
 from lxml import etree as ET
 
 import golden
-from conformance import content, projection
+from xsd_paths import snapshot
+from conformance import projection
 
 
 def voltage_model():
@@ -57,10 +58,10 @@ class GoldenTests(unittest.TestCase):
         cls.payload = (golden.ROOT / cls.docs["voltage"]["mcbor"]).read_bytes()
 
     def test_inventory_and_checksums(self):
-        self.assertEqual(len(self.docs), 18)
+        self.assertEqual(len(self.docs), 30)
         self.assertEqual(set(self.cose), {"ed25519", "p256", "ml-dsa-65", "p256+ml-dsa-65",
                                           "mldsa65-ecdsa-p256-sha512"})
-        self.assertEqual(len(self.manifest["files"]), 66)
+        self.assertEqual(len(self.manifest["files"]), 102)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "copy"
             shutil.copytree(golden.ROOT, root)
@@ -74,10 +75,40 @@ class GoldenTests(unittest.TestCase):
             with self.subTest(name=name):
                 a, b = [(golden.ROOT / row[key]).read_bytes() for key in ("input", "canonical")]
                 self.assertTrue(b.startswith(b'<?xml version="1.0" encoding="UTF-8"?><dcc:digitalCalibrationCertificate '))
-                self.assertEqual(content(ET.fromstring(a)), content(ET.fromstring(b)))
+                self.assertEqual(snapshot(ET.fromstring(a)), snapshot(ET.fromstring(b)))
                 self.assertEqual(projection(ET.fromstring(a)), projection(ET.fromstring(b)))
                 wire = (golden.ROOT / row["mcbor"]).read_bytes()
                 self.assertEqual(wire, golden.SELF_DESCRIBED + golden.encode(cbor2.loads(wire)))
+
+    def test_uncertainty_wire_semantics(self):
+        def reading(key):
+            root = cbor2.loads((golden.ROOT / self.docs[key]["mcbor"]).read_bytes())
+            result = root["measurementResults"]["measurementResults"][0]["results"][0]
+            return result["data"]["items"][0]["quantity"]["value"]
+
+        for key, kind in [("legacy", "expandedUnc"), ("legacy-interval", "coverageInterval")]:
+            self.assertEqual(reading(key + "-scalar")["uncertainty"]["kind"], kind)
+            rows = reading(key + "-list")["univariateUncertainties"]
+            self.assertEqual([r["kind"] for r in rows], [kind] * 3)
+        for family, kind in [("legacy", "expandedUnc"), ("legacy-interval", "coverageInterval"),
+                             ("standard", "standardMU"), ("expanded", "expandedMU"),
+                             ("interval", "coverageIntervalMU")]:
+            with self.subTest(family=family):
+                rows = reading(family + "-mixed")["univariateUncertainties"]
+                self.assertEqual([r["kind"] for r in rows], [kind] * 3)
+                field = "valueExpandedMU" if kind.startswith("expanded") else "valueStandardMU"
+                self.assertEqual([str(r[field]) for r in rows], ["0.100"] * 3)
+                self.assertEqual([r["distribution"] for r in rows], ["normal", "rectangular", "triangular"])
+                if not family.startswith("legacy"):
+                    self.assertEqual([str(r["distributionParameter1"]) for r in rows], ["0.01", "0.020", "0.03"])
+                    self.assertEqual([str(r["distributionParameter2"]) for r in rows], ["0.400"] * 3)
+                    self.assertEqual([r["degreesOfFreedom"] for r in rows], [10, float("inf"), 12])
+        rows = reading("mixed-factors")["univariateUncertainties"]
+        self.assertEqual([r["coverageFactor"] for r in rows], [2, 3, 4])
+        self.assertNotIn("coverageProbability", rows[1])
+        for key, minima in [("interval-shared", ["0.9", "1.9", "2.9"]), ("shared-intervalMin", ["0.9"] * 3)]:
+            rows = reading(key)["univariateUncertainties"]
+            self.assertEqual([str(r["intervalMin"]) for r in rows], minima)
 
     def test_independent_voltage_bytes_and_aliases(self):
         raw = (golden.ROOT / self.docs["voltage"]["input"]).read_bytes()

@@ -131,6 +131,90 @@
       "valid": true,
       "signedInfo": "signed-ed25519/signed-info.xml",
       "signatureValid": true
+    },
+    {
+      "id": "legacy-scalar",
+      "input": "legacy-scalar/input.xml",
+      "canonical": "legacy-scalar/canonical.xml",
+      "mcbor": "legacy-scalar/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "legacy-interval-scalar",
+      "input": "legacy-interval-scalar/input.xml",
+      "canonical": "legacy-interval-scalar/canonical.xml",
+      "mcbor": "legacy-interval-scalar/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "legacy-list",
+      "input": "legacy-list/input.xml",
+      "canonical": "legacy-list/canonical.xml",
+      "mcbor": "legacy-list/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "legacy-interval-list",
+      "input": "legacy-interval-list/input.xml",
+      "canonical": "legacy-interval-list/canonical.xml",
+      "mcbor": "legacy-interval-list/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "standard-mixed",
+      "input": "standard-mixed/input.xml",
+      "canonical": "standard-mixed/canonical.xml",
+      "mcbor": "standard-mixed/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "expanded-mixed",
+      "input": "expanded-mixed/input.xml",
+      "canonical": "expanded-mixed/canonical.xml",
+      "mcbor": "expanded-mixed/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "interval-mixed",
+      "input": "interval-mixed/input.xml",
+      "canonical": "interval-mixed/canonical.xml",
+      "mcbor": "interval-mixed/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "legacy-mixed",
+      "input": "legacy-mixed/input.xml",
+      "canonical": "legacy-mixed/canonical.xml",
+      "mcbor": "legacy-mixed/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "legacy-interval-mixed",
+      "input": "legacy-interval-mixed/input.xml",
+      "canonical": "legacy-interval-mixed/canonical.xml",
+      "mcbor": "legacy-interval-mixed/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "interval-shared",
+      "input": "interval-shared/input.xml",
+      "canonical": "interval-shared/canonical.xml",
+      "mcbor": "interval-shared/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "mixed-factors",
+      "input": "mixed-factors/input.xml",
+      "canonical": "mixed-factors/canonical.xml",
+      "mcbor": "mixed-factors/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "shared-intervalMin",
+      "input": "shared-intervalMin/input.xml",
+      "canonical": "shared-intervalMin/canonical.xml",
+      "mcbor": "shared-intervalMin/certificate.cbor",
+      "valid": true
     }
   ],
   "cose": [
@@ -486,6 +570,150 @@
     "xml-list/input.xml": {
       "bytes": 2699,
       "sha256": "8309ff2e0d86188d42c55daad5a1647c14c9845e1b18948227f87cd01e0585ae"
+    },
+    "legacy-scalar/input.xml": {
+      "bytes": 3403,
+      "sha256": "43659494e87b860417a7b53d6328d03f51113145a3aacd292fba776b2b628b1e"
+    },
+    "legacy-scalar/canonical.xml": {
+      "bytes": 2983,
+      "sha256": "5af88d3566501d7ae0c935204f0dbc6f3292aef682e01dbd803ddbcee09bc16a"
+    },
+    "legacy-scalar/certificate.cbor": {
+      "bytes": 1355,
+      "sha256": "5d3269b4cbb2915b83b77831c540ab4227686b78dffbd23b28c064d281786f90"
+    },
+    "legacy-interval-scalar/input.xml": {
+      "bytes": 3328,
+      "sha256": "bd9674466afaa0d175b92b8c6c4cf842b61e58ad4ab0d0b65af997ffdbd1828d"
+    },
+    "legacy-interval-scalar/canonical.xml": {
+      "bytes": 2908,
+      "sha256": "8efc89b52930424614de472245d995c7a4d5353fbdcc3f89891bd2dbd0a96aca"
+    },
+    "legacy-interval-scalar/certificate.cbor": {
+      "bytes": 1354,
+      "sha256": "68ba0c82c0b7adc2120c8bb3dc20d7378cd75dd08bfb054b6930dcf72228eb5a"
+    },
+    "legacy-list/input.xml": {
+      "bytes": 3403,
+      "sha256": "b90bedfdeb4e033c1fbb5b66c82f6dbf837fc43d41e8836ab786b922cfe92ab7"
+    },
+    "legacy-list/canonical.xml": {
+      "bytes": 2996,
+      "sha256": "7c9c8494a83dc3ae99ab39338b87b941148bcb421167a8fb2387bc39978b10bd"
+    },
+    "legacy-list/certificate.cbor": {
+      "bytes": 1559,
+      "sha256": "ae30d405f32e2501c991ed03a727643c991d1a355d7cfd4f9d7fe323e413df80"
+    },
+    "legacy-interval-list/input.xml": {
+      "bytes": 3475,
+      "sha256": "7816f7a6276ea8df49172517fb4ec91b7a1fb1f2270982935cdd4591b760b5e2"
+    },
+    "legacy-interval-list/canonical.xml": {
+      "bytes": 3068,
+      "sha256": "559eb01b8d100e8ed08883a71fa511ce0a0cea10994cf75a85307f7dbecaaa32"
+    },
+    "legacy-interval-list/certificate.cbor": {
+      "bytes": 1624,
+      "sha256": "bb2b3329218e1f081c5e2c123eff0020fbebad33a746342a8ea3d6a99d5c7b89"
+    },
+    "standard-mixed/input.xml": {
+      "bytes": 3590,
+      "sha256": "33ac58af035fe7731dda93516ba4b55672f7a8279a3287eba62a3280b0cf38e7"
+    },
+    "standard-mixed/canonical.xml": {
+      "bytes": 3195,
+      "sha256": "d7149b2622cb3e44ad9a9689a5cb9cd103bc4b24f1e41333b0a19e4a373f770b"
+    },
+    "standard-mixed/certificate.cbor": {
+      "bytes": 1669,
+      "sha256": "7f22d46dfcfa89d233064143cb69b9a4e64e70b5b89e0f5240332034d502ec89"
+    },
+    "expanded-mixed/input.xml": {
+      "bytes": 3711,
+      "sha256": "77a8e4f39501614b94e97af6260c78749f61a60260f95c8d94a8e282e1709179"
+    },
+    "expanded-mixed/canonical.xml": {
+      "bytes": 3316,
+      "sha256": "57986701d1a0f17d59ad350a69411580be34619f84e006716b50375635b32328"
+    },
+    "expanded-mixed/certificate.cbor": {
+      "bytes": 1792,
+      "sha256": "660102b9d625c3070a4a1dba94ebef0189c41794104e6b7e82a4e4d68b8926d4"
+    },
+    "interval-mixed/input.xml": {
+      "bytes": 3789,
+      "sha256": "151b89cdbc8d30aaa6a7c436b060d5e2ca872028729ec73fa425e17099fa0814"
+    },
+    "interval-mixed/canonical.xml": {
+      "bytes": 3394,
+      "sha256": "4b3bbccf9b62861213b4314e8b3cd84267f7c0ed62a6a2feab0ed1c3b996df59"
+    },
+    "interval-mixed/certificate.cbor": {
+      "bytes": 1866,
+      "sha256": "8dd51f11dc17bd9bcd567bf9c3a0bd128736b74d14c46e5630e8a2b07ff31e0d"
+    },
+    "legacy-mixed/input.xml": {
+      "bytes": 3420,
+      "sha256": "0ac934bf4268167f75e9379a4c62eacfe548fb068b619d8e92cb63fa2282731a"
+    },
+    "legacy-mixed/canonical.xml": {
+      "bytes": 3025,
+      "sha256": "05a265108c6dcb85371a0835333333446fff86eda0fdb32738663d04e3237e02"
+    },
+    "legacy-mixed/certificate.cbor": {
+      "bytes": 1571,
+      "sha256": "2ce836cc7cfb1fb8ea1ba1be724bb6d635ccbae7e20d8a7738597f46eccbb3be"
+    },
+    "legacy-interval-mixed/input.xml": {
+      "bytes": 3492,
+      "sha256": "61bf19f1daa64da970f32d61a263a2e80728bbe10fd9d14cd27d14f22cf93702"
+    },
+    "legacy-interval-mixed/canonical.xml": {
+      "bytes": 3097,
+      "sha256": "e4ca2125547fc6bc885ce1f275de1d730cea70a1ca749c9c03f47807f23634a6"
+    },
+    "legacy-interval-mixed/certificate.cbor": {
+      "bytes": 1636,
+      "sha256": "8b8dd8cfb03ad34ca43a8b20d801d8b8edffb66fe7ba4b4d8c5bb1608b4b05ab"
+    },
+    "interval-shared/input.xml": {
+      "bytes": 3568,
+      "sha256": "e96769c977175250b5a3d5fe783e786b28fd2fa4e54c2bf417ccb347b116238e"
+    },
+    "interval-shared/canonical.xml": {
+      "bytes": 3169,
+      "sha256": "2090bb831daaf6c4c45384cfeccdd14fb28b3d1bb6b2b85d3e3b87af1d4ce08e"
+    },
+    "interval-shared/certificate.cbor": {
+      "bytes": 1630,
+      "sha256": "30008a5fe45dbfd8a35b7ed0330e638fdd9fa252e0f70033447f2bf5b95f142d"
+    },
+    "mixed-factors/input.xml": {
+      "bytes": 3503,
+      "sha256": "0295797f75eb1834b151801063906d59717a7874c846f82f78e3e866e847b801"
+    },
+    "mixed-factors/canonical.xml": {
+      "bytes": 3104,
+      "sha256": "30a32e522ffbcf3f13703ba783c1fed5ba51500752aa0281f8b86e8f3c1c4c1d"
+    },
+    "mixed-factors/certificate.cbor": {
+      "bytes": 1531,
+      "sha256": "b6c85ae2d50e8e33834abad019893ba7bf98b3166210d9401356e9ab741e3166"
+    },
+    "shared-intervalMin/input.xml": {
+      "bytes": 3568,
+      "sha256": "a623c20e188de6f05940e2951eb88c30c41a1885a40ff94399bf04ff53a80718"
+    },
+    "shared-intervalMin/canonical.xml": {
+      "bytes": 3169,
+      "sha256": "b777494237a259bc35afe0c3d0ba65d48aa049eb1ac05ccc08b7b4c26962e2a7"
+    },
+    "shared-intervalMin/certificate.cbor": {
+      "bytes": 1628,
+      "sha256": "4afbde1545fe94cf3ece77a355edd7076c76ddff3f4d864a8ef249600296172d"
     }
   }
 }
