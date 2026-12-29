@@ -7,7 +7,7 @@ from lxml import etree as ET
 
 import golden
 import uncertainty_suite
-from vectors import dsi_paths, measurements
+from vectors import dcc_paths, dsi_paths, measurements
 from signatures import ALL, DS, LIBRARY, NET
 from xsd_paths import Schema, differences, snapshot
 
@@ -16,6 +16,8 @@ ENGINES = ("chromium", "firefox", "webkit")
 
 def sources(positives):
     yield from positives.items()
+    for key, tree in dcc_paths.fixtures():
+        yield "dcc/" + key, ET.tostring(tree, encoding="unicode")
     for key, tree in measurements.fixtures():
         yield "measurement/" + key, ET.tostring(tree, encoding="unicode")
     for key, tree in dsi_paths.fixtures():
@@ -70,7 +72,7 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
             result(key, channel, False, str(exc))
 
     invalid = {k: ET.tostring(doc, encoding="unicode")
-               for corpus in (measurements, dsi_paths) for k, doc in corpus.invalid_cases()}
+               for corpus in (measurements, dsi_paths, dcc_paths) for k, doc in corpus.invalid_cases()}
     for key, xml in invalid.items():
         check("paths/invalid/xsd/" + key, not xsd.validate_tree(ET.fromstring(xml.encode())).is_valid,
               "Structural mutation passed the reference XSD")
@@ -102,7 +104,7 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
                 compare(key, channel, restored["xml"])
             else:
                 result(key, channel, False, restored.get("error") or encoded[key].get("error") or "Wire mismatch")
-            if writer == LIBRARY and key.startswith(("measurement/", "dsi/")):
+            if writer == LIBRARY and key.startswith(("measurement/", "dsi/", "dcc/")):
                 other = browser.get(key, {})
                 result(key, "differential", bool(other) and other["hex"] == wires.get(key)
                        and other["xml"] == encoded[key].get("xml"), "Canonical XML or mCBOR bytes differ")
@@ -133,13 +135,19 @@ def exercise(run, check, xsd, export, positives, ptb, folder):
 
     gaps = {state: sorted(edge for edge in edges if (state, edge) not in reached)
             for state, edges in schema.nodes.items()}
-    si_states = [state for state in schema.nodes if state.startswith("si:")]
-    si_edges = sum(len(schema.nodes[state]) for state in si_states)
-    si_missing = {state: gaps[state] for state in si_states if gaps[state]}
-    check("paths/dsi-complete", bool(si_edges) and not si_missing, si_missing)
+    def require_complete(namespace, label):
+        states = [state for state in schema.nodes if state.startswith(namespace + ":")]
+        total = sum(len(schema.nodes[state]) for state in states)
+        missing = {state: gaps[state] for state in states if gaps[state]}
+        check(f"paths/{label}-complete", bool(total) and not missing, missing)
+        return total, total - sum(map(len, missing.values()))
+
+    si_edges, reached_si = require_complete("si", "dsi")
+    dcc_edges, reached_dcc = require_complete("dcc", "dcc")
     summary = dict(documents=len(inputs), mutations=len(invalid), observedPaths=len(observed), simplePaths=schema.path_count(),
                    edges=sum(map(len, schema.nodes.values())), reachedEdges=len(reached), failures=len(losses),
-                   dsiEdges=si_edges, reachedDsiEdges=si_edges - sum(map(len, si_missing.values())))
+                   dsiEdges=si_edges, reachedDsiEdges=reached_si,
+                   dccEdges=dcc_edges, reachedDccEdges=reached_dcc)
     channels = [peer + "/" + mode for peer in (NET, LIBRARY)
                 for mode in ("read", "write", "canonical", "mCBOR", "XMLDSig", "COSE")]
     report = dict(summary=summary, schema=schema.nodes, gaps={k: v for k, v in gaps.items() if v},

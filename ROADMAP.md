@@ -47,12 +47,16 @@ fixtures and both library bundles in sync for any later migration.
 | P2.1 | Implemented | [Schema inventory and data preservation](README.md#xsd-paths-and-data-preservation) with source-based comparisons and an enforced path baseline. Untested fields remain visible in the report. |
 | P2.3 | Done | [Twelve frozen uncertainty cases](vectors/golden/README.md#uncertainty-fixtures) covering legacy forms, mixed columns, missing probabilities and decimal scale. |
 | P2.4 | Implemented | [D-SI graph completion](vectors/dsi_paths.py) with 32 documents, one empty-wrapper probe and 12 negative cases. [The path suite](path_suite.py) enforces all 320 D-SI transitions. |
+| P2.5 | Implemented | [26 documents and 27 mutations](vectors/dcc_paths.py) close 199 DCC gaps. The path suite requires all 450 DCC transitions independently of D-SI. |
 | P2.7 | Implemented | [44 additional golden documents](vectors/golden/README.md#d-si-fixtures) with source, canonical XML and deterministic mCBOR-DCC. [Independent assertions](tests/test_golden.py) inspect the wire values. |
+| P2.8 | Implemented for DCC | [26 additional golden documents](vectors/golden/README.md#dcc-fixtures) bring the corpus to 100. [Reference tests](tests/test_dcc_paths.py) check IDs, reference order, formula bounds, attachments and XML namespace scope. |
 
 The [measurement corpus](README.md#complex-quantities-constants-and-nested-lists)
 adds 44 documents and 21 structural mutations to P2.1. The minimum now
-covers 1,373 concrete paths and 588 of 839 transitions. The remaining
-251 transitions are owned by DCC (199) and XMLDSig (52) types.
+covers 2,315 concrete paths and 787 of 839 transitions. The remaining
+52 transitions belong to XMLDSig. P2.6 and the corresponding XMLDSig
+fixtures for P2.8 remain open. Structural support and signature verification
+policy should be tested separately.
 
 ## Other completed work
 

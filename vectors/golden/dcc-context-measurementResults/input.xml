@@ -1,0 +1,65 @@
+<dcc:digitalCalibrationCertificate xmlns:dcc="https://ptb.de/dcc" xmlns:si="https://ptb.de/si" schemaVersion="3.4.0-rc.4">
+  <dcc:reportTitle>
+    <dcc:content lang="de">Kalibrierschein</dcc:content>
+    <dcc:content lang="en">Calibration certificate</dcc:content>
+  </dcc:reportTitle>
+  <dcc:administrativeData>
+    <dcc:dccSoftware>
+      <dcc:software id="app">
+        <dcc:name><dcc:content>Vanaheimr DCC Conformance</dcc:content></dcc:name>
+        <dcc:release>v1.0</dcc:release>
+      </dcc:software>
+    </dcc:dccSoftware>
+    <dcc:coreData>
+      <dcc:countryCodeISO3166_1>DE</dcc:countryCodeISO3166_1>
+      <dcc:usedLangCodeISO639_1>de</dcc:usedLangCodeISO639_1>
+      <dcc:usedLangCodeISO639_1>en</dcc:usedLangCodeISO639_1>
+      <dcc:mandatoryLangCodeISO639_1>de</dcc:mandatoryLangCodeISO639_1>
+      <dcc:uniqueIdentifier>DCC-TEST-2024-0029</dcc:uniqueIdentifier>
+      <dcc:beginPerformanceDate>2024-02-29</dcc:beginPerformanceDate>
+      <dcc:endPerformanceDate>2024-03-01</dcc:endPerformanceDate>
+      <dcc:performanceLocation>laboratory</dcc:performanceLocation>
+    </dcc:coreData>
+    <dcc:items>
+      <dcc:item id="meter">
+        <dcc:name><dcc:content>DC meter</dcc:content></dcc:name>
+        <dcc:identifications>
+          <dcc:identification>
+            <dcc:issuer>manufacturer</dcc:issuer>
+            <dcc:value>DC-000042</dcc:value>
+          </dcc:identification>
+        </dcc:identifications>
+      </dcc:item>
+    </dcc:items>
+    <dcc:calibrationLaboratory>
+      <dcc:contact>
+        <dcc:name><dcc:content>Labor für Messtechnik</dcc:content></dcc:name>
+        <dcc:location><dcc:city>Jena</dcc:city></dcc:location>
+      </dcc:contact>
+    </dcc:calibrationLaboratory>
+    <dcc:respPersons>
+      <dcc:respPerson>
+        <dcc:person><dcc:name><dcc:content>Test Engineer</dcc:content></dcc:name></dcc:person>
+      </dcc:respPerson>
+    </dcc:respPersons>
+    <dcc:customer>
+      <dcc:name><dcc:content>Test &amp; Calibration</dcc:content></dcc:name>
+      <dcc:location><dcc:city>Köln</dcc:city></dcc:location>
+    </dcc:customer>
+  </dcc:administrativeData>
+  <dcc:measurementResults>
+    <dcc:measurands id="channels" refId="meter app" refType="lab:reading lab:reference"><dcc:measurand id="voltage" refId="meter app" refType="lab:reading lab:reference"><dcc:name><dcc:content lang="en">DC voltage</dcc:content></dcc:name><dcc:description><dcc:content lang="en">Output voltage</dcc:content></dcc:description><dcc:informationSources id="sources" refId="meter app" refType="lab:reading lab:reference"><dcc:informationSource id="manual" refId="meter app" refType="lab:reading lab:reference"><dcc:reference>Service manual</dcc:reference></dcc:informationSource></dcc:informationSources><dcc:measurandSpecifications id="specs" refId="meter app" refType="lab:reading lab:reference"><dcc:measurandSpecification id="range" refId="meter app" refType="lab:reading lab:reference"><dcc:name><dcc:content lang="en">Input range</dcc:content></dcc:name><dcc:description><dcc:content lang="en">Low range</dcc:content></dcc:description></dcc:measurandSpecification></dcc:measurandSpecifications></dcc:measurand></dcc:measurands><dcc:usedMethods><dcc:usedMethod id="method" refId="meter app" refType="lab:reading lab:reference"><dcc:name><dcc:content lang="en">Direct comparison</dcc:content></dcc:name><dcc:description><dcc:content lang="en">Compare with reference source</dcc:content></dcc:description><dcc:reference>WI-1</dcc:reference><dcc:link>https://example.org/dcc/method</dcc:link></dcc:usedMethod></dcc:usedMethods><dcc:usedSoftware><dcc:software><dcc:name><dcc:content lang="en">Acquisition</dcc:content></dcc:name><dcc:release>2.0</dcc:release></dcc:software></dcc:usedSoftware><dcc:measuringEquipments><dcc:name><dcc:content lang="en">Reference equipment</dcc:content></dcc:name><dcc:equipmentClass id="reference-class" refId="meter app" refType="lab:reading lab:reference"><dcc:reference>Laboratory catalogue</dcc:reference><dcc:classID>VDC</dcc:classID></dcc:equipmentClass><dcc:description><dcc:content lang="en">Voltage standards</dcc:content></dcc:description><dcc:owner><dcc:name><dcc:content lang="en">Reference laboratory</dcc:content></dcc:name><dcc:eMail>lab@example.org</dcc:eMail><dcc:phone>+49 123 00001</dcc:phone><dcc:fax>+49 123 00002</dcc:fax><dcc:link>https://example.org/dcc/lab</dcc:link><dcc:location><dcc:postOfficeBox>042</dcc:postOfficeBox><dcc:city>Jena</dcc:city><dcc:further><dcc:content lang="en">Room 12</dcc:content></dcc:further></dcc:location><dcc:descriptionData><dcc:name><dcc:content lang="en">Instrument record</dcc:content></dcc:name><dcc:description><dcc:content lang="en">Four binary octets</dcc:content></dcc:description><dcc:fileName>record.bin</dcc:fileName><dcc:mimeType>application/octet-stream</dcc:mimeType><dcc:dataBase64>AP+AQQ==</dcc:dataBase64></dcc:descriptionData></dcc:owner><dcc:identifications><dcc:identification><dcc:issuer>manufacturer</dcc:issuer><dcc:value>STD-01</dcc:value></dcc:identification></dcc:identifications><dcc:measuringEquipment id="standard" refId="meter app" refType="lab:reading lab:reference"><dcc:name><dcc:content lang="en">Reference source</dcc:content></dcc:name><dcc:equipmentClass id="device-class" refId="meter app" refType="lab:reading lab:reference"><dcc:reference>Laboratory catalogue</dcc:reference><dcc:classID>VDC</dcc:classID></dcc:equipmentClass><dcc:description><dcc:content lang="en">Calibrated source</dcc:content></dcc:description><dcc:measuringEquipmentQuantities><dcc:measuringEquipmentQuantity><si:real><si:value>1.200</si:value><si:unit>\volt</si:unit></si:real></dcc:measuringEquipmentQuantity></dcc:measuringEquipmentQuantities><dcc:installedSoftware><dcc:software><dcc:name><dcc:content lang="en">Acquisition</dcc:content></dcc:name><dcc:release>2.0</dcc:release></dcc:software></dcc:installedSoftware></dcc:measuringEquipment></dcc:measuringEquipments><dcc:influenceConditions><dcc:influenceCondition id="ambient" refId="meter app" refType="lab:reading lab:reference"><dcc:name><dcc:content lang="en">Temperature</dcc:content></dcc:name><dcc:description><dcc:content lang="en">Room temperature</dcc:content></dcc:description><dcc:certificate><dcc:referral><dcc:content lang="en">Reference certificate</dcc:content></dcc:referral><dcc:referralID>LAB-0042</dcc:referralID><dcc:procedure>SHA-256</dcc:procedure><dcc:value>0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef</dcc:value><dcc:description><dcc:content lang="en">Archived certificate</dcc:content></dcc:description></dcc:certificate></dcc:influenceCondition></dcc:influenceConditions><dcc:measurementMetaData><dcc:metaData><dcc:name><dcc:content lang="en">Acquisition settings</dcc:content></dcc:name></dcc:metaData></dcc:measurementMetaData><dcc:measurementResult id="measurement" refId="meter app" refType="lab:reading lab:reference">
+      <dcc:name><dcc:content>DC calibration</dcc:content></dcc:name>
+      <dcc:description><dcc:content lang="en">DC calibration</dcc:content></dcc:description><dcc:results>
+        <dcc:result id="result" refId="meter app" refType="lab:reading lab:reference">
+          <dcc:name><dcc:content>Indication</dcc:content></dcc:name>
+          <dcc:description><dcc:content lang="en">Measured voltage</dcc:content></dcc:description><dcc:data>
+            <dcc:quantity refId="meter">
+              <si:real><si:value>800.00</si:value><si:unit>\volt</si:unit></si:real>
+            </dcc:quantity>
+          </dcc:data>
+        </dcc:result>
+      </dcc:results>
+    </dcc:measurementResult>
+  </dcc:measurementResults>
+</dcc:digitalCalibrationCertificate>

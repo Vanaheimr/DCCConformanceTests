@@ -81,6 +81,11 @@ XmlAstChild = XmlAstNode                     ; map = child element
             / { "comment": tstr }            ; XML comment
 ```
 
+The certificate root already binds `dcc`, `si` and `xml`. An XML subtree
+using an inherited binding carries the prefix on its nodes without a new
+`nsDecls` entry. Preserve explicit local declarations, including a default
+namespace. See [the embedded D-SI example](vectors/golden/dcc-custom-xml/input.xml).
+
 ### 3.5 D-SI v2.3.0 Quantities (`DsiQuantity`)
 1. **`si:real` — Direct CBOR Tag `44252` Form (Default):**
    Encoded directly as naked `#6.44252(...)` (`MetrologicalValue`) whenever:

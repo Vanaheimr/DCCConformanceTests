@@ -74,10 +74,10 @@ one slot each. This describes structural reachability, independent of which
 combinations of values and choices form valid documents.
 
 [The path suite](path_suite.py) uses valid XML round-trip cases, all frozen
-inputs and the positive uncertainty cases. The regular run covers 1,373 concrete
-paths and 588 of 839 transitions. Every one of the 320 transitions owned by a
-D-SI type must be reached. Removing coverage of any [baseline path](vectors/xsd-coverage.txt)
-also fails the run. The report lists the remaining transitions by type in `gaps`.
+inputs and the positive uncertainty cases. The regular run covers 2,315 concrete
+paths and 787 of 839 transitions. The suite requires all 450 DCC and all 320
+D-SI transitions. The entry point and 16 of 68 XMLDSig transitions are also
+covered. Removing any [baseline path](vectors/xsd-coverage.txt) fails the run. The report lists the remaining transitions by type in `gaps`.
 A gap means the corpus lacks evidence for that field.
 
 For each implementation the matrix tracks acceptance by the model reader,
@@ -137,7 +137,23 @@ An additional probe distinguishes an empty `listBivariateUnc` from its absence.
 Full D-SI transition coverage is a property of the type graph. Recursive
 paths, combinations of choices and value constraints remain separate issues.
 
-The path suite also runs 33 structural mutations against the reference
+### DCC references, measurement context and XML extensions
+
+[The 26 DCC documents](vectors/dcc_paths.py) reach the remaining 199 DCC
+transitions. They attach measurement context to the results collection, a
+single measurement result, a quantity and a list. Other cases include owners,
+responsible persons, instrument specifications, reference certificates,
+formula domains, uncertainty models and interleaved rich content. The
+[reference tests](tests/test_dcc_paths.py) check every ID and ordered reference
+list against the decoded CBOR and resolve targets within the original document.
+
+The pinned DCC schema gives `dcc:xml` and `dcc:mathml` a strict, optional
+`##other` wildcard. The positive cases exercise an imported D-SI element and
+empty wrappers. The suite rejects an undeclared foreign root and a MathML
+element without a schema declaration. Coverage of the wrapper makes no claim
+about evaluating MathML expressions.
+
+The path suite also runs 60 structural mutations against the reference
 schema, both DCC readers, the .NET stream validator and all three browsers.
 Examples include a missing phase, conflicting PID alternatives, incomplete
 covariance cells and misplaced list members. These inputs never contribute
@@ -145,7 +161,7 @@ to positive path coverage.
 
 ## Golden vectors and byte comparisons
 
-The [language-neutral corpus](vectors/golden/README.md) contains 74 complete
+The [language-neutral corpus](vectors/golden/README.md) contains 100 complete
 certificates, five COSE messages and their exact signing inputs. Its
 [versioned manifest](vectors/golden/manifest.json) records file sizes,
 SHA-256 digests, public keys and expected outcomes. CI reads these files
@@ -168,7 +184,7 @@ headers and reconstructed [COSE signing inputs](https://www.rfc-editor.org/rfc/r
 for fresh multi-writer profiles, including sequential co-signing. Fresh
 keys and randomized signatures may differ. The public Ed25519 fixture
 reproduces the entire COSE message, XMLDSig canonical `SignedInfo` and
-signature bytes. Chromium, Firefox and WebKit each run 457 fixture checks.
+signature bytes. Chromium, Firefox and WebKit each run 613 fixture checks.
 
 After [building the adapters](#run-locally) and installing Playwright browsers,
 run the focused checks from the repository root.
@@ -506,7 +522,7 @@ loads an ES module in a fresh HTTPS context. External requests and Node
 globals fail the checks. The core still provides signature APIs that take
 keys supplied by callers.
 
-[Browser checks](runners/package-checks.mts) cover the 74 frozen documents,
+[Browser checks](runners/package-checks.mts) cover the 100 frozen documents,
 D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
 and the generated certificates below. The pinned release also round-trips
 three readings through the published PTB package. Crypto pages verify all

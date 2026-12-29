@@ -523,6 +523,188 @@
       "canonical": "dsi-scalar-standardMU/canonical.xml",
       "mcbor": "dsi-scalar-standardMU/certificate.cbor",
       "valid": true
+    },
+    {
+      "id": "dcc-localized-references",
+      "input": "dcc-localized-references/input.xml",
+      "canonical": "dcc-localized-references/canonical.xml",
+      "mcbor": "dcc-localized-references/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-amendment-and-vocabulary",
+      "input": "dcc-amendment-and-vocabulary/input.xml",
+      "canonical": "dcc-amendment-and-vocabulary/canonical.xml",
+      "mcbor": "dcc-amendment-and-vocabulary/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-owners-and-manufacturer",
+      "input": "dcc-owners-and-manufacturer/input.xml",
+      "canonical": "dcc-owners-and-manufacturer/canonical.xml",
+      "mcbor": "dcc-owners-and-manufacturer/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-location-and-signatory",
+      "input": "dcc-location-and-signatory/input.xml",
+      "canonical": "dcc-location-and-signatory/canonical.xml",
+      "mcbor": "dcc-location-and-signatory/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-statement-authority",
+      "input": "dcc-statement-authority/input.xml",
+      "canonical": "dcc-statement-authority/canonical.xml",
+      "mcbor": "dcc-statement-authority/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-instrument-noQuantity",
+      "input": "dcc-instrument-noQuantity/input.xml",
+      "canonical": "dcc-instrument-noQuantity/canonical.xml",
+      "mcbor": "dcc-instrument-noQuantity/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-instrument-constant",
+      "input": "dcc-instrument-constant/input.xml",
+      "canonical": "dcc-instrument-constant/canonical.xml",
+      "mcbor": "dcc-instrument-constant/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-instrument-complex",
+      "input": "dcc-instrument-complex/input.xml",
+      "canonical": "dcc-instrument-complex/canonical.xml",
+      "mcbor": "dcc-instrument-complex/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-instrument-complexListXMLList",
+      "input": "dcc-instrument-complexListXMLList/input.xml",
+      "canonical": "dcc-instrument-complexListXMLList/canonical.xml",
+      "mcbor": "dcc-instrument-complexListXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-instrument-realListXMLList",
+      "input": "dcc-instrument-realListXMLList/input.xml",
+      "canonical": "dcc-instrument-realListXMLList/canonical.xml",
+      "mcbor": "dcc-instrument-realListXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-instrument-hybrid",
+      "input": "dcc-instrument-hybrid/input.xml",
+      "canonical": "dcc-instrument-hybrid/canonical.xml",
+      "mcbor": "dcc-instrument-hybrid/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-rich-content",
+      "input": "dcc-rich-content/input.xml",
+      "canonical": "dcc-rich-content/canonical.xml",
+      "mcbor": "dcc-rich-content/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-custom-xml",
+      "input": "dcc-custom-xml/input.xml",
+      "canonical": "dcc-custom-xml/canonical.xml",
+      "mcbor": "dcc-custom-xml/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-empty-xml",
+      "input": "dcc-empty-xml/input.xml",
+      "canonical": "dcc-empty-xml/canonical.xml",
+      "mcbor": "dcc-empty-xml/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-empty-mathml",
+      "input": "dcc-empty-mathml/input.xml",
+      "canonical": "dcc-empty-mathml/canonical.xml",
+      "mcbor": "dcc-empty-mathml/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-formula-domain",
+      "input": "dcc-formula-domain/input.xml",
+      "canonical": "dcc-formula-domain/canonical.xml",
+      "mcbor": "dcc-formula-domain/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-parameter-noQuantity",
+      "input": "dcc-parameter-noQuantity/input.xml",
+      "canonical": "dcc-parameter-noQuantity/canonical.xml",
+      "mcbor": "dcc-parameter-noQuantity/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-parameter-charsXMLList",
+      "input": "dcc-parameter-charsXMLList/input.xml",
+      "canonical": "dcc-parameter-charsXMLList/canonical.xml",
+      "mcbor": "dcc-parameter-charsXMLList/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-parameter-realInterval",
+      "input": "dcc-parameter-realInterval/input.xml",
+      "canonical": "dcc-parameter-realInterval/canonical.xml",
+      "mcbor": "dcc-parameter-realInterval/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-relative-legacy-columns",
+      "input": "dcc-relative-legacy-columns/input.xml",
+      "canonical": "dcc-relative-legacy-columns/canonical.xml",
+      "mcbor": "dcc-relative-legacy-columns/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-context-measurementResults",
+      "input": "dcc-context-measurementResults/input.xml",
+      "canonical": "dcc-context-measurementResults/canonical.xml",
+      "mcbor": "dcc-context-measurementResults/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-context-measurementResult",
+      "input": "dcc-context-measurementResult/input.xml",
+      "canonical": "dcc-context-measurementResult/canonical.xml",
+      "mcbor": "dcc-context-measurementResult/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-context-quantity",
+      "input": "dcc-context-quantity/input.xml",
+      "canonical": "dcc-context-quantity/canonical.xml",
+      "mcbor": "dcc-context-quantity/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-context-list",
+      "input": "dcc-context-list/input.xml",
+      "canonical": "dcc-context-list/canonical.xml",
+      "mcbor": "dcc-context-list/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-data-relativeUncertainty",
+      "input": "dcc-data-relativeUncertainty/input.xml",
+      "canonical": "dcc-data-relativeUncertainty/canonical.xml",
+      "mcbor": "dcc-data-relativeUncertainty/certificate.cbor",
+      "valid": true
+    },
+    {
+      "id": "dcc-data-formulaUncertainty",
+      "input": "dcc-data-formulaUncertainty/input.xml",
+      "canonical": "dcc-data-formulaUncertainty/canonical.xml",
+      "mcbor": "dcc-data-formulaUncertainty/certificate.cbor",
+      "valid": true
     }
   ],
   "cose": [
@@ -1550,6 +1732,318 @@
     "dsi-scalar-standardMU/certificate.cbor": {
       "bytes": 1784,
       "sha256": "53b08d96127dc044ac53f0f562fcece116faa6d624407a5a5ca77fa4a411546b"
+    },
+    "dcc-localized-references/input.xml": {
+      "bytes": 3187,
+      "sha256": "8029c673606dd0c4386362613066dd2e427986139c203a714c541d14c459abac"
+    },
+    "dcc-localized-references/canonical.xml": {
+      "bytes": 2767,
+      "sha256": "83e6ca781ea807e9fbb31b1c23fff708fd36aa4b2a64b023121cb76673234f4c"
+    },
+    "dcc-localized-references/certificate.cbor": {
+      "bytes": 1538,
+      "sha256": "4d12fd3b835cba4cfc27e20a4a04fdabf2dc0573c9137b48c2365fc85b9e5fa2"
+    },
+    "dcc-amendment-and-vocabulary/input.xml": {
+      "bytes": 3869,
+      "sha256": "dc4fe9b17479f4a74a2f6d8a3bd96f789a847ad63984f755dbbd5d4603673bd5"
+    },
+    "dcc-amendment-and-vocabulary/canonical.xml": {
+      "bytes": 3449,
+      "sha256": "2f8bac62fde01f3f9ee776fea6ee195c48dd97cc878a6f16989f5f878abd0eb7"
+    },
+    "dcc-amendment-and-vocabulary/certificate.cbor": {
+      "bytes": 1831,
+      "sha256": "31ccd0a1db8d6aa29b02ec56f49f74a6ccd3a1134d467d44d7cea59f84d3eb22"
+    },
+    "dcc-owners-and-manufacturer/input.xml": {
+      "bytes": 5367,
+      "sha256": "d6e0cc97aff025c217020833b37f3c0042415ee5c0b40e40b569bb04ffe6ad0b"
+    },
+    "dcc-owners-and-manufacturer/canonical.xml": {
+      "bytes": 4947,
+      "sha256": "e50d54f060fb178c867e3848e3ba7c41e4dd22fec6d7d40403261e0125667789"
+    },
+    "dcc-owners-and-manufacturer/certificate.cbor": {
+      "bytes": 2935,
+      "sha256": "d5edf963d60c365da152ac1450e4de7b831b866dec90b2957d8220aa35a630d3"
+    },
+    "dcc-location-and-signatory/input.xml": {
+      "bytes": 3733,
+      "sha256": "4879dcacb2ebebcc022fdcf52edfba42a05fbb9388b5b1d1ed3a7ba123e0193a"
+    },
+    "dcc-location-and-signatory/canonical.xml": {
+      "bytes": 3313,
+      "sha256": "9aa41fd6ee1760eddc7a6a5f2dee7eb8846f0e5ae679671b6e2ee5e0bf2dbdab"
+    },
+    "dcc-location-and-signatory/certificate.cbor": {
+      "bytes": 1673,
+      "sha256": "039829a6b2e096d1d5d71ea2d668c8bb305d8840ad5d6819b00fe1aea19234e9"
+    },
+    "dcc-statement-authority/input.xml": {
+      "bytes": 4175,
+      "sha256": "305e9ad00f92ba62b74d99b09ac69970650449d7b5e0edf9ec4b838dd13cec6f"
+    },
+    "dcc-statement-authority/canonical.xml": {
+      "bytes": 3755,
+      "sha256": "a58cef54d5650ad0a1bc3067e9e720c6f4bd9e1929271c3f16f28f1f8ee4230f"
+    },
+    "dcc-statement-authority/certificate.cbor": {
+      "bytes": 2066,
+      "sha256": "89a2f7d6a223fdd31b62c94b6291066e55ce7f199c5c9da408c9334d0739c63e"
+    },
+    "dcc-instrument-noQuantity/input.xml": {
+      "bytes": 3075,
+      "sha256": "89a455a81fca0655d3e092d4cafcf2082e084248782cfb4dd49e29baeb3f873e"
+    },
+    "dcc-instrument-noQuantity/canonical.xml": {
+      "bytes": 2655,
+      "sha256": "f5fc0452ba7d4f9fc8486f4f89895e80b29f4b32629d8681d3abcdbc956fa2c4"
+    },
+    "dcc-instrument-noQuantity/certificate.cbor": {
+      "bytes": 1364,
+      "sha256": "72cb282289f62be5e44e1c8a918065dedb6d76b6d67662d4ab29fd94c677724f"
+    },
+    "dcc-instrument-constant/input.xml": {
+      "bytes": 3061,
+      "sha256": "5c40d086676d65f959cf3a47ecf34404498c53b9686790c66afd76bc5e4aecae"
+    },
+    "dcc-instrument-constant/canonical.xml": {
+      "bytes": 2641,
+      "sha256": "5bd530d72b8f70f3df75159160c47180ab9cbdb24494754e905655dd915396f0"
+    },
+    "dcc-instrument-constant/certificate.cbor": {
+      "bytes": 1309,
+      "sha256": "9cb946e955394a70678aedcb15fead5dda961c7949e9aca6632e7a251f582ff1"
+    },
+    "dcc-instrument-complex/input.xml": {
+      "bytes": 3365,
+      "sha256": "2cd25aa4558421d1ed4c1dac4a2517e6233a81525398500df37f3c4474cb4244"
+    },
+    "dcc-instrument-complex/canonical.xml": {
+      "bytes": 2945,
+      "sha256": "86b3eb60bf077a39f24d4e46aa0de10abbea008d6aa235deb2d248e66e98dfe9"
+    },
+    "dcc-instrument-complex/certificate.cbor": {
+      "bytes": 1536,
+      "sha256": "222e95b2f547d750236ebb3eaac1afd6ffa0b6f0e1857db4aed44fae1b3f30ba"
+    },
+    "dcc-instrument-complexListXMLList/input.xml": {
+      "bytes": 3477,
+      "sha256": "569fa68eff233ca3c0928c93bc7725a896ee293dd6fb86c475c9afe9f947dcfe"
+    },
+    "dcc-instrument-complexListXMLList/canonical.xml": {
+      "bytes": 3057,
+      "sha256": "3ddbf4809ef44f8355590b8de08ce5e0e694ca2a15970d6c98a295bcb7ee23dd"
+    },
+    "dcc-instrument-complexListXMLList/certificate.cbor": {
+      "bytes": 1587,
+      "sha256": "c27cff88399847adde8797379202f1f228245f7d31216c11bd152e73b598c281"
+    },
+    "dcc-instrument-realListXMLList/input.xml": {
+      "bytes": 3542,
+      "sha256": "fa0a40b901b12ca8eb0c07fedb79b8cefd393bc3cc0a9c0a4638fec594a6ad90"
+    },
+    "dcc-instrument-realListXMLList/canonical.xml": {
+      "bytes": 3122,
+      "sha256": "25c04290fe3ab2e90be47ad53513c38b4cbbc30ef507c30b14a9fa57559698bc"
+    },
+    "dcc-instrument-realListXMLList/certificate.cbor": {
+      "bytes": 1600,
+      "sha256": "9b9e48f944473172d5ec121bff53afb4f63b4b7cea155a228b776269009693cd"
+    },
+    "dcc-instrument-hybrid/input.xml": {
+      "bytes": 3152,
+      "sha256": "85f027d87fef29691cf77ff04c9be28ca93b8450ba4cd256bfc44121bd1ecf23"
+    },
+    "dcc-instrument-hybrid/canonical.xml": {
+      "bytes": 2732,
+      "sha256": "006f1af600a80f381b9883e015a3782ae17e15d0b3bc3006bb7e817801696f85"
+    },
+    "dcc-instrument-hybrid/certificate.cbor": {
+      "bytes": 1324,
+      "sha256": "810370b2429a156fbb872e5d152c918278ccea5e34daa67e3bcaa6f9883efc03"
+    },
+    "dcc-rich-content/input.xml": {
+      "bytes": 3367,
+      "sha256": "ef5890997a41ad50955dc84660a1c81063c962aa2158a74071ee3afcb3fa25e0"
+    },
+    "dcc-rich-content/canonical.xml": {
+      "bytes": 2947,
+      "sha256": "f854818b67a992047818f13ef7a7db978159e2520508876ee932d34ef853a4d8"
+    },
+    "dcc-rich-content/certificate.cbor": {
+      "bytes": 1623,
+      "sha256": "74f5a8d1da50a73c08c16259662585d4f85a2bb343e1787cd99bfaa0a00f98fc"
+    },
+    "dcc-custom-xml/input.xml": {
+      "bytes": 2828,
+      "sha256": "8d23512b056aff879d325a3712385275da551c1c7c02059d9a4c525d5fdcd38b"
+    },
+    "dcc-custom-xml/canonical.xml": {
+      "bytes": 2408,
+      "sha256": "50d152624f06bf36abbbb6c79c39ea400697c121b3e3ef4445c25c3bd40ca88b"
+    },
+    "dcc-custom-xml/certificate.cbor": {
+      "bytes": 1322,
+      "sha256": "047bed0c5828c3b1f135db95af049c0c579b1136e6397a5c593092ecd19fc492"
+    },
+    "dcc-empty-xml/input.xml": {
+      "bytes": 2750,
+      "sha256": "e28283630b38b6baa099295daeb868e82b1ffe55a1b7dcde80dc1fe458582c4f"
+    },
+    "dcc-empty-xml/canonical.xml": {
+      "bytes": 2330,
+      "sha256": "8a0e6ff6f2012a34d56b920794f7ebfe023d45b94c58023a547c4b5fe1c81130"
+    },
+    "dcc-empty-xml/certificate.cbor": {
+      "bytes": 1145,
+      "sha256": "b9e853f442ba667f7382a58f2cec4cb00dd7aaf298fa0f6931f990f065a9b623"
+    },
+    "dcc-empty-mathml/input.xml": {
+      "bytes": 2778,
+      "sha256": "06eeb411e7435992f5b53f6b295de4f935bffa422008d07cb5952833edee5793"
+    },
+    "dcc-empty-mathml/canonical.xml": {
+      "bytes": 2358,
+      "sha256": "a588243bd2cf06230c5da21d01c586a5e95025d8d5bbf149739aa4302422fd8d"
+    },
+    "dcc-empty-mathml/certificate.cbor": {
+      "bytes": 1183,
+      "sha256": "f683b094225f2baf83c3c96df1542ddae9594455597b0840c0928cb39f394466"
+    },
+    "dcc-formula-domain/input.xml": {
+      "bytes": 3955,
+      "sha256": "98d03c626c060b1d7ea4db9f44beaaf80ff39a02568da4a04073f28a40e0de3b"
+    },
+    "dcc-formula-domain/canonical.xml": {
+      "bytes": 3535,
+      "sha256": "48f87b4570513f18fff05ba8d6c6f7a267e8220b9dd92104a1edb282973ee400"
+    },
+    "dcc-formula-domain/certificate.cbor": {
+      "bytes": 1943,
+      "sha256": "ed0ee68f9325ae5547954471098580f242ea286b749b03cafa55a374529445d0"
+    },
+    "dcc-parameter-noQuantity/input.xml": {
+      "bytes": 3169,
+      "sha256": "c5dcd3d7c13e6284d51dccd5a27b92f9495d315649b78e0f80ad36fbd06d9cdc"
+    },
+    "dcc-parameter-noQuantity/canonical.xml": {
+      "bytes": 2749,
+      "sha256": "5ce1edf632aba006bf80f4c22de294624bf1dcf9ede4733c1846c5986c16b0dc"
+    },
+    "dcc-parameter-noQuantity/certificate.cbor": {
+      "bytes": 1481,
+      "sha256": "44979fb3eff56c4fc8fed474fdf2aa3725bea1d4881f7f6ed7f57cec77cc9c47"
+    },
+    "dcc-parameter-charsXMLList/input.xml": {
+      "bytes": 3124,
+      "sha256": "064901f6e461710e555db390c5850cfd32ebf71e2c6eea8de15dcbe36bddf834"
+    },
+    "dcc-parameter-charsXMLList/canonical.xml": {
+      "bytes": 2704,
+      "sha256": "1ffb2994bd0caf7ef8f11b0af60e0b677ea8758feff52bc82db63a11c3a7b4d9"
+    },
+    "dcc-parameter-charsXMLList/certificate.cbor": {
+      "bytes": 1426,
+      "sha256": "9a25d172019d42afcd4fcaedd7bdeba5fa20e325b4073263fd7491554fe6c2a0"
+    },
+    "dcc-parameter-realInterval/input.xml": {
+      "bytes": 3261,
+      "sha256": "849b86bbc7e0576b27bfe9f381c6c689abcbbee45214c9d7a3f59277dcca7dad"
+    },
+    "dcc-parameter-realInterval/canonical.xml": {
+      "bytes": 2841,
+      "sha256": "c24bebc2491be2c903c18349820bca33a9da80f34f5b86dfd0aff4491beba47d"
+    },
+    "dcc-parameter-realInterval/certificate.cbor": {
+      "bytes": 1472,
+      "sha256": "176d5645b01b45aa1cebfcd6762f95672dae8b31fda77e12dda31b8c3213d391"
+    },
+    "dcc-relative-legacy-columns/input.xml": {
+      "bytes": 3350,
+      "sha256": "054992a290cfdc4c8b99de4160a18fa3a91b96f70b201aa7df2c30edc57fc3a5"
+    },
+    "dcc-relative-legacy-columns/canonical.xml": {
+      "bytes": 2943,
+      "sha256": "efbc390aab805a561b80f90ef5c9d81def055ede25bf0f97fe077122d4cbdc3b"
+    },
+    "dcc-relative-legacy-columns/certificate.cbor": {
+      "bytes": 1469,
+      "sha256": "04d57cfd18e7782c4b3aa88cf78e94bc902daa357668e493c198321a6ac84379"
+    },
+    "dcc-context-measurementResults/input.xml": {
+      "bytes": 7610,
+      "sha256": "40efd7cd0d9a282b20f8803d2015e3628907f26f52d1b1888ae216d720bb3823"
+    },
+    "dcc-context-measurementResults/canonical.xml": {
+      "bytes": 7190,
+      "sha256": "05c7005008f75e5b08585d476d4f2699fc1c7bc0795a06bfdb05f6b60d40695d"
+    },
+    "dcc-context-measurementResults/certificate.cbor": {
+      "bytes": 4201,
+      "sha256": "9e10ccbe30e3b3290402bcda6712ed165443b0c666527e9194fe777f8ba2b479"
+    },
+    "dcc-context-measurementResult/input.xml": {
+      "bytes": 7610,
+      "sha256": "e5223ba2918d376fcd7a0474194590309f195c6f3f78958715ba4c7dd7556019"
+    },
+    "dcc-context-measurementResult/canonical.xml": {
+      "bytes": 7190,
+      "sha256": "c84ba1c54f117c5a785cd928a7b9f752e430decf7fd1a8960578747537325175"
+    },
+    "dcc-context-measurementResult/certificate.cbor": {
+      "bytes": 4201,
+      "sha256": "4746ce178abe06eed7f68bda6507018a03d3475ce6949c638eabe6b11b62b0c6"
+    },
+    "dcc-context-quantity/input.xml": {
+      "bytes": 7610,
+      "sha256": "bfd6b5b994180d34aa0900df1ee1d84394f2342aab64c489730c6166b7a1411c"
+    },
+    "dcc-context-quantity/canonical.xml": {
+      "bytes": 7190,
+      "sha256": "7e2b4acd1994df0e47153139ca4fec928ecdd562e1942d78edf572d921078427"
+    },
+    "dcc-context-quantity/certificate.cbor": {
+      "bytes": 4201,
+      "sha256": "fa87cb6c18e637cde4144e84e59dad4a46ff5cdbb647401bd4c25989e5bcb202"
+    },
+    "dcc-context-list/input.xml": {
+      "bytes": 8249,
+      "sha256": "fc305ef4c64a127090e0d83170c57935771dd84ed29b955e8ea883bcf22e87e1"
+    },
+    "dcc-context-list/canonical.xml": {
+      "bytes": 7829,
+      "sha256": "f4229570e7f852d0b7230a66f85c9c851cd755b79011f98253d0ca808224d97a"
+    },
+    "dcc-context-list/certificate.cbor": {
+      "bytes": 4657,
+      "sha256": "674f12eae4b6fc0c4283c0988becd1000614e6c4f7fee22bcd83e96ab4e2e191"
+    },
+    "dcc-data-relativeUncertainty/input.xml": {
+      "bytes": 3292,
+      "sha256": "461b35dc0c8f219f54a4a3a80690e95d444e227dbd4e54748f9569db8355ca7d"
+    },
+    "dcc-data-relativeUncertainty/canonical.xml": {
+      "bytes": 2872,
+      "sha256": "a36a103c1d43ace965ae1c43a5d892ecddd28fc58f84ee9260510ac9a532e3c0"
+    },
+    "dcc-data-relativeUncertainty/certificate.cbor": {
+      "bytes": 1492,
+      "sha256": "7028348f30a96c8a6df85da584441ae921c4cf63dbd05efbcd42a1f74d8a7404"
+    },
+    "dcc-data-formulaUncertainty/input.xml": {
+      "bytes": 3315,
+      "sha256": "c24631a054c06e3ab096ccb6103432eca9e708a8aceb2c2a0d878da2bd95b3d9"
+    },
+    "dcc-data-formulaUncertainty/canonical.xml": {
+      "bytes": 2895,
+      "sha256": "08dae2da4ce96f86ce8d4682c00dcd3036c6b5c16eab6b1369eb31e950b74683"
+    },
+    "dcc-data-formulaUncertainty/certificate.cbor": {
+      "bytes": 1543,
+      "sha256": "fdaf9c1b918f85ff20736fcb7504cec6042912b57693228a50f2bd84dd73a378"
     }
   }
 }

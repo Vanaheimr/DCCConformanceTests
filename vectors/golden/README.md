@@ -10,7 +10,7 @@ output. CBOR and COSE files contain binary octets.
 
 ## Document checks
 
-For each of the 74 `documents`, run these checks independently.
+For each of the 100 `documents`, run these checks independently.
 
 1. Parse `input` as XML. Compare the canonical DCC-XML output with `canonical`
    and the deterministic mCBOR-DCC output with `mcbor`, byte for byte.
@@ -70,6 +70,26 @@ the following properties.
 
 See the [wire profile](../../MCBOR-DCC.md) for the historic keys and
 [reference tests](../../tests/test_golden.py) for the independent expectations.
+
+## DCC fixtures
+
+The 26 `dcc-` cases freeze the [DCC graph inputs](../dcc_paths.py).
+Both adapters produced identical canonical XML and mCBOR-DCC. Before
+freezing, the XML was checked against its source and the pinned schema,
+and cbor2 independently reproduced each deterministic encoding.
+[Independent checks](../../tests/test_dcc_paths.py) cover these details.
+
+- `dcc-localized-references` reverses the order of targets between languages.
+  The compact `refs` array in `dcc-formula-domain` preserves the input link.
+  The domain and codomain include 0.000 and exclude 5.000.
+- `dcc-custom-xml` inherits the certificate's `si` prefix. The CBOR subtree
+  retains that prefix on all three nodes without adding a default namespace.
+  `dcc-empty-xml` and `dcc-empty-mathml` preserve an absent optional child.
+- `dcc-rich-content` preserves the text, file, formula and following text in
+  order. The attachment is exactly four octets, `00 ff 80 41`.
+- `dcc-context-*` exercises four levels of measurement context. Other cases
+  include instrument quantities, operators, contacts, statement metadata
+  and uncertainty choices including the historic relative XMLList form.
 
 ## COSE checks
 

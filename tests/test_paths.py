@@ -123,6 +123,8 @@ class PathTests(unittest.TestCase):
             path_suite.exercise(runner, check, conformance.validator(), False, {}, conformance.PTB, conformance.NET)
         report = json.loads(save.call_args.args[0])
         self.assertIn("paths/minimum-coverage", failures)
+        self.assertIn("paths/dcc-complete", failures)
+        self.assertLess(report["summary"]["reachedDccEdges"], report["summary"]["dccEdges"])
         self.assertIn("paths/dsi-complete", failures)
         self.assertLess(report["summary"]["reachedDsiEdges"], report["summary"]["dsiEdges"])
         for peer in conformance.MODELS:
