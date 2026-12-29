@@ -28,7 +28,7 @@ def main():
                     "--typeRoots", "libs/DCC.TS/node_modules/@types", "--types", "node",
                     "runners/signatures.mts", "runners/node.mjs", "runners/dcc-signatures.mjs",
                     "runners/dcc-signatures-cli.mjs", "runners/cose-ts-cli.mjs",
-                    "runners/dcc-browser.mjs", "runners/browser.mjs"], check=True)
+                    "runners/dcc-browser.mjs", "runners/browser.mjs", "runners/browser-packages.mts"], check=True)
     build_runner()
 
 

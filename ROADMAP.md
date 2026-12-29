@@ -18,6 +18,7 @@ fixtures and both library bundles in sync for any later migration.
 | 10 | Done | [JCGM 106](vectors/conformity.py) scalar probabilities, specific and global decision risks. |
 | 11 | Done | [ILAC-G8 and JCGM 106 decisions](vectors/decisions.py) and complete XML and mCBOR-DCC statement exchange. The boundary choices and `DCC-Decision/1` description are local conventions. |
 | 12 | Done | [Joint conformity](README.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](vectors/joint_conformity.py) cover .NET, Node and browser interoperability. |
+| 20 | Done for scalar and tabular certificates | [Seeded generation and native failure reduction](README.md#generated-certificates-and-reduction), [replay and reducer tests](tests/test_generated.py) and package browser replay. |
 
 ## Restore and D-SI data preservation
 
@@ -37,7 +38,7 @@ fixtures and both library bundles in sync for any later migration.
 | P1.2 | Done | [Byte comparisons](README.md#golden-vectors-and-byte-comparisons) of both writers and readers, including signing inputs and the reproducible Ed25519 fixture. |
 | P1.3 | Done | [Independent verification verdicts](README.md#independent-document-verdicts) for XMLDSig and COSE in .NET, Node and three browsers. Strict document acceptance and instrument decisions remain separate. |
 | P1.4 | Done | [Resource limits](README.md#resource-limits) for XML, mCBOR-DCC, COSE, verification and metrology. Shared boundary cases run in .NET, Node and three browsers. |
-| P1.5 | Partial | [Real browser tests](README.md#browser-interoperability) include crypto. Exercise the packaged npm entry points with and without the optional crypto module. |
+| P1.5 | Done | [Browser package matrix](README.md#browser-package-matrix) for checkout, tarball, pinned npm release and latest, with and without the optional crypto entry. |
 
 ## Other completed work
 
@@ -50,7 +51,6 @@ fixtures and both library bundles in sync for any later migration.
 
 | Topic | Next action |
 | --- | --- |
-| Legacy D-SI uncertainty | Both writers drop `si:expandedUnc` when signing through the certificate model or round-tripping mCBOR-DCC. Preserve this field and its parameters in both models and codecs. Reproduce with `relative(scalar(uncertainty="legacy"), "0.2", legacy=True)` from [the Schematron fixtures](vectors/schematron.py). Signing the original XML directly retains the field. |
 | PTB reader differences | Keep raw and adapted results visible. Retire the targeted adaptations when the three original checks for [XML-01 and JS-01](FINDINGS.md) pass upstream. NET-01 and NET-02 are resolved. |
 | PTB GitLab connectivity | Continue [monitoring](README.md#diagnosing-ptb-gitlab-connectivity) all source attempts. The [first Nightly attempt](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156917526429) timed out on Azure, the [retry](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156926749991) succeeded. The cause remains open. |
 | DCC and COSE ownership | Deferred by agreement. Revisit the [architecture proposals](CRYPTO.md) before introducing new runtime dependencies. |
@@ -69,7 +69,6 @@ The following ideas have no implementation commitment or release date.
 | 17 | Metrological traceability and propagation across chains of calibration certificates. |
 | 18 | Instrument history and comparison of successive calibrations. |
 | 19 | X.509 trust paths, revocation, timestamps and long-term signature validation. Existing signature checks do not establish chain trust. |
-| 20 | Generative certificate testing and minimization of failing examples. |
 
 Other ideas include broader unit algebra and performance benchmarks for large
 certificates, long measurement series and post-quantum signatures.

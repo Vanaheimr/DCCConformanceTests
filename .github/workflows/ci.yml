@@ -102,7 +102,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
       PYTHONUTF8: '1'
@@ -150,6 +150,7 @@ jobs:
             libs/DCC.TS/package-lock.json
             libs/dcc-js/package-lock.json
             runners/package-lock.json
+            runners/npm-release/package-lock.json
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
@@ -166,7 +167,7 @@ jobs:
 
       - name: Check XML, signatures, Schematron and metrology
         run: |
-          python conformance.py --strict --export ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
+          python conformance.py --strict --export --seed ${{ inputs.nightly && github.run_number || 340 }} ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
       - name: Exchange signed DCCs with Chromium, Firefox and WebKit
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -175,6 +176,8 @@ jobs:
             node runners/node_modules/playwright/cli.js install chromium firefox webkit
           fi
           node runners/browser.mjs
+      - name: Test isolated browser consumers and published npm packages
+        run: python browser_packages.py ${{ inputs.nightly && '--latest' || '' }}
       - name: Summarize checks
         if: always() && hashFiles('results/report.json') != ''
         run: |
@@ -243,6 +246,18 @@ jobs:
                   x5_passed = sum(r["passed"] for r in x5chain.values())
                   x5_expected = sum(r["expected"] for r in x5chain.values())
                   print(f"\n**RFC 9360 X.509 `x5chain` (label `33`) COSE_Sign paths:** {x5_passed} / {x5_expected}", file=out)
+              packages = Path("results/browser-packages.json")
+              if packages.exists():
+                  data = json.loads(packages.read_text())
+                  print("\n### Browser package consumers", file=out)
+                  for target in data["targets"]:
+                      versions = ", ".join(f"{k}@{v['version']}" for k, v in target["packages"].items())
+                      print(f"- {target['name']} — {versions}", file=out)
+                  print("\n| Browser | Consumer | Crypto | Bytes | Checks | 0.5.0 differences | Errors |", file=out)
+                  print("| --- | --- | --- | ---: | ---: | ---: | ---: |", file=out)
+                  for row in data["rows"]:
+                      print(f"| {row['engine']} | {row['target']} | {row['crypto']} | {row['bytes']} | "
+                            f"{row.get('checks', 0)} | {len(row.get('differences', []))} | {int('error' in row)} |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
                   print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Schematron | Units | Calibration | GUM | Monte Carlo | Joint MC | GUM validation | JCGM 106 | DCC decisions | Joint decisions | Verification | Resources | Uncertainty | Golden | CBOR | mCBOR-DCC | Errors |", file=out)

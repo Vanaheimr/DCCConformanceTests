@@ -405,6 +405,57 @@ variants of pure SLH-DSA and HashSLH-DSA and include every other selected profil
 The engine versions, successful exchanges and any per-engine errors are
 recorded in `results/browser.json`.
 
+### Browser package matrix
+
+[Isolated consumers](browser_packages.py) complement the full source-based
+exchange above. Each row runs in Chromium, Firefox and WebKit twice, once
+importing only `@vanaheimr/dcc` and once adding `@vanaheimr/dcc/crypto`.
+
+| Consumer | Source | When |
+| --- | --- | --- |
+| `checkout` | Built DCC.TS checkout and its installed dependencies | CI and Nightly |
+| `packed` | Fresh `npm pack` tarball installed in an empty consumer, checked against the pack integrity | CI and Nightly |
+| `release` | [Registry lockfile](runners/npm-release/package-lock.json) with DCC 0.5.0, COSE 0.20.0, Metrological CBOR 0.15.0 and PTB dcc-js 2.0.0-rc.4 | CI and Nightly |
+| `latest` | Fresh resolution of `@vanaheimr/dcc@latest` and its runtime dependencies | Nightly |
+
+The package installations disable lifecycle scripts. The [runner](runners/browser-packages.mts)
+checks the esbuild input graph for dependencies outside each consumer and
+checks that the optional entry appears only in the crypto bundle. Each page
+loads an ES module in a fresh HTTPS context. External requests and Node
+globals fail the checks. The core still provides signature APIs that take
+keys supplied by callers.
+
+[Browser checks](runners/package-checks.mts) cover the 18 frozen documents,
+D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
+and the generated certificates below. The pinned release also round-trips
+three readings through the published PTB package. Crypto pages verify all
+five frozen COSE messages, reject mutations and reproduce Ed25519 XMLDSig
+and COSE bytes. They create fresh XML and COSE signatures using WebCrypto
+P-256, ML-DSA-65, their dual combination and the atomic composite profile.
+DCC.NET verifies all eight outputs per crypto page. Generated private keys
+stay in the browser.
+
+The published 0.5.0 artifact predates P0.2–4. Only that specific registry
+integrity may report the listed legacy and mixed-column differences. The
+checkout and pack candidate always face the current requirements, even
+with the same version string. The runner reports each difference by case
+and stage and requires agreement across browsers and bundle modes. Any
+other mismatch fails the run. See `results/browser-packages.json` for
+package versions and integrity, bundle sizes and hashes, per-group check
+counts, differences and failures. The 18 CI configurations and 24 Nightly
+configurations are counted separately from `results/report.json`.
+
+After building and installing the Playwright engines, run the focused matrix
+from the repository root with
+
+```sh
+python conformance.py --suite golden --strict --export
+python conformance.py --suite uncertainty --strict --export
+python conformance.py --suite generated --strict --export
+python browser_packages.py
+python browser_packages.py --latest
+```
+
 ### Atomic Composite ML-DSA
 
 The [composite suite](composite.py) checks one XMLDSig `Signature`, one
@@ -889,6 +940,40 @@ verdicts. The suite checks attachment Base64 independently and retries the
 two affected unsigned certificates with the prefixes expected by dcc-js.
 The retry must pass XSD, content and cross-reader checks against the original
 input. Use `--raw-ptb` to disable both adaptations.
+
+## Generated certificates and reduction
+
+[Phase 20](generated_suite.py) starts from a DCC 3.4.0-rc.4 certificate and
+varies identifiers, multilingual titles, XML escaping, units, decimal scale,
+signed measurements, row counts, shared and individual uncertainty columns,
+legacy choices and interval bounds. Negative cases exercise dates, decimal
+syntax and the required schema version. This is a targeted generator for
+scalar and tabular measurements.
+
+CI runs 20 cases with seed 340. Nightly runs 100 with the workflow run
+number as seed on both operating systems. Each index has an independent
+random stream. Replay any index from 0 to 99 with the seed in the report.
+
+```sh
+python conformance.py --suite generated --extended --seed 340 --strict --export
+python conformance.py --suite generated --seed 340 --case 4 --strict --export
+```
+
+The PTB XSD and both native validators check the intended validity.
+For valid documents the suite compares identifiers, titles and measurement
+fields with the original input after XML serialization, canonicalization and
+all four .NET/TypeScript mCBOR-DCC paths. It also checks encoder agreement
+and byte identity after decoding. Export writes `results/generated.json`
+for the package matrix. A single-case export replaces this file.
+
+For the first two failing native cases the reducer attempts shorter
+columns, subtree deletion and shorter values. It keeps the original XSD
+verdict and the same failing adapter path and property, with at most 40
+adapter trials per case. The result is a smaller reproducer when possible.
+See `generated.reductions` in the report and the paired
+`results/generated-<seed>-<index>.xml` and `.min.xml` files. Browser-only
+failures retain the seed and case ID for replay. The automatic reducer
+runs on the native comparisons.
 
 ## D-SI uncertainty round trips
 
