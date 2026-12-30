@@ -58,10 +58,10 @@ class GoldenTests(unittest.TestCase):
         cls.payload = (golden.ROOT / cls.docs["voltage"]["mcbor"]).read_bytes()
 
     def test_inventory_and_checksums(self):
-        self.assertEqual(len(self.docs), 100)
+        self.assertEqual(len(self.docs), 111)
         self.assertEqual(set(self.cose), {"ed25519", "p256", "ml-dsa-65", "p256+ml-dsa-65",
                                           "mldsa65-ecdsa-p256-sha512"})
-        self.assertEqual(len(self.manifest["files"]), 312)
+        self.assertEqual(len(self.manifest["files"]), 347)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "copy"
             shutil.copytree(golden.ROOT, root)

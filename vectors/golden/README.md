@@ -10,7 +10,7 @@ output. CBOR and COSE files contain binary octets.
 
 ## Document checks
 
-For each of the 100 `documents`, run these checks independently.
+For each of the 111 `documents`, run these checks independently.
 
 1. Parse `input` as XML. Compare the canonical DCC-XML output with `canonical`
    and the deterministic mCBOR-DCC output with `mcbor`, byte for byte.
@@ -19,9 +19,10 @@ For each of the 100 `documents`, run these checks independently.
 3. Validate input and canonical XML against the pinned XSD. The `valid` flag
    describes schema validity. A certificate can include a failed conformity
    decision and still be valid.
-4. For `signed-ed25519`, verify the enveloped XMLDSig using the public key in
+4. For every entry with `signatureValid`, verify the enveloped XMLDSig using the public key in
    the Ed25519 COSE example. Compare Exclusive-C14N bytes of `SignedInfo`
-   with `signedInfo`. Preserve the original signature block in transport.
+   with `signedInfo` and the verification result with `signatureValid`.
+   Preserve the original signature block in transport.
    Fresh XML signers can use different namespace declaration placement or
    empty tags in the signature wrapper. Compare canonicalized `SignedInfo`
    and the decoded `SignatureValue` for fresh signatures.
@@ -90,6 +91,30 @@ and cbor2 independently reproduced each deterministic encoding.
 - `dcc-context-*` exercises four levels of measurement context. Other cases
   include instrument quantities, operators, contacts, statement metadata
   and uncertainty choices including the historic relative XMLList form.
+
+## XMLDSig fixtures
+
+The eleven [`xmldsig-` inputs](../xmldsig_paths.py) derive from
+`signed-ed25519`. Each has identical input and canonical XML. The unsigned
+voltage CBOR map gains one `xmlSignatures` array with the verbatim signature
+as its sole text item. Both implementations reproduced the independently
+assembled XML and CBOR before freezing.
+
+| Suffix | Expected evidence |
+| --- | --- |
+| `names`, `rsa`, `dsa`, `key-extension` | Ordered key names, management data, RSA modulus and exponent, DSA fields and a foreign key element. |
+| `pgp`, `spki` | Both PGP branches, repeated SPKI values and foreign elements in order. DSA, PGP and SPKI examples exercise structure only. |
+| `x509`, `retrieval` | Test certificate with serial 9007199254740993, subject key identifier and signed CRL. The local `#packet` target holds the same DER certificate. |
+| `objects` | Two objects, mixed text around a namespaced element and a signature property targeting `#signature`. |
+| `references`, `methods` | Changed reference attributes, XPath and parameter elements. Strict wildcards use a declared D-SI element. |
+
+The first nine reuse the original signed bytes. Their additional metadata
+is outside the enveloped signature's coverage. Verify with the supplied
+Ed25519 public key independently of that metadata. The last two retain the
+original signature value over **changed** `SignedInfo`, so `signatureValid`
+is false. Their separate `signedInfo` files record the exact modified bytes.
+All eleven have `valid: true` for the XSD. No case needs network access,
+XPath evaluation or certificate trust. See the [independent checks](../../tests/test_xmldsig_paths.py).
 
 ## COSE checks
 

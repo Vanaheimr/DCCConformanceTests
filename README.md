@@ -74,10 +74,11 @@ one slot each. This describes structural reachability, independent of which
 combinations of values and choices form valid documents.
 
 [The path suite](path_suite.py) uses valid XML round-trip cases, all frozen
-inputs and the positive uncertainty cases. The regular run covers 2,315 concrete
-paths and 787 of 839 transitions. The suite requires all 450 DCC and all 320
-D-SI transitions. The entry point and 16 of 68 XMLDSig transitions are also
-covered. Removing any [baseline path](vectors/xsd-coverage.txt) fails the run. The report lists the remaining transitions by type in `gaps`.
+inputs and the positive uncertainty cases. The regular run covers 2,369 concrete
+paths and all 839 transitions. The suite requires 450 DCC, 320 D-SI and 68
+XMLDSig transitions plus the entry point. Removing any
+[baseline path](vectors/xsd-coverage.txt) fails the run. The report lists
+missing transitions by type in `gaps`.
 A gap means the corpus lacks evidence for that field.
 
 For each implementation the matrix tracks acceptance by the model reader,
@@ -153,7 +154,22 @@ empty wrappers. The suite rejects an undeclared foreign root and a MathML
 element without a schema declaration. Coverage of the wrapper makes no claim
 about evaluating MathML expressions.
 
-The path suite also runs 60 structural mutations against the reference
+### XMLDSig structures and verification
+
+[Eleven documents](vectors/xmldsig_paths.py) exercise all 68 XMLDSig
+transitions. They cover key representations, X.509 data, a local retrieval
+target, mixed content in objects, reference attributes and algorithm
+parameters. The [wire tests](tests/test_xmldsig_paths.py) reconstruct the
+entire CBOR map from the unsigned voltage fixture and the original XML
+signature block. Both writers must preserve the block byte for byte.
+
+The [golden suite](vectors/golden/README.md#xmldsig-fixtures) checks each
+signature separately with the pinned Ed25519 public key. Nine documents
+keep the original signed data. Two change `SignedInfo` and must fail
+verification despite passing the XSD. Transporting key metadata, XPath text
+or algorithm parameters implies no trust or support for their execution.
+
+The path suite also runs 88 structural mutations against the reference
 schema, both DCC readers, the .NET stream validator and all three browsers.
 Examples include a missing phase, conflicting PID alternatives, incomplete
 covariance cells and misplaced list members. These inputs never contribute
@@ -161,7 +177,7 @@ to positive path coverage.
 
 ## Golden vectors and byte comparisons
 
-The [language-neutral corpus](vectors/golden/README.md) contains 100 complete
+The [language-neutral corpus](vectors/golden/README.md) contains 111 complete
 certificates, five COSE messages and their exact signing inputs. Its
 [versioned manifest](vectors/golden/manifest.json) records file sizes,
 SHA-256 digests, public keys and expected outcomes. CI reads these files
@@ -184,7 +200,7 @@ headers and reconstructed [COSE signing inputs](https://www.rfc-editor.org/rfc/r
 for fresh multi-writer profiles, including sequential co-signing. Fresh
 keys and randomized signatures may differ. The public Ed25519 fixture
 reproduces the entire COSE message, XMLDSig canonical `SignedInfo` and
-signature bytes. Chromium, Firefox and WebKit each run 613 fixture checks.
+signature bytes. Chromium, Firefox and WebKit each run 690 fixture checks.
 
 After [building the adapters](#run-locally) and installing Playwright browsers,
 run the focused checks from the repository root.
@@ -522,11 +538,11 @@ loads an ES module in a fresh HTTPS context. External requests and Node
 globals fail the checks. The core still provides signature APIs that take
 keys supplied by callers.
 
-[Browser checks](runners/package-checks.mts) cover the 100 frozen documents,
+[Browser checks](runners/package-checks.mts) cover the 111 frozen documents,
 D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
 and the generated certificates below. The pinned release also round-trips
 three readings through the published PTB package. Crypto pages verify all
-five frozen COSE messages, reject mutations and reproduce Ed25519 XMLDSig
+five frozen COSE messages, check all 12 XMLDSig verdicts, reject mutations and reproduce Ed25519 XMLDSig
 and COSE bytes. They create fresh XML and COSE signatures using WebCrypto
 P-256, ML-DSA-65, their dual combination and the atomic composite profile.
 DCC.NET verifies all eight outputs per crypto page. Generated private keys

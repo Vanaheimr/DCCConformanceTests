@@ -705,6 +705,105 @@
       "canonical": "dcc-data-formulaUncertainty/canonical.xml",
       "mcbor": "dcc-data-formulaUncertainty/certificate.cbor",
       "valid": true
+    },
+    {
+      "id": "xmldsig-names",
+      "input": "xmldsig-names/input.xml",
+      "canonical": "xmldsig-names/canonical.xml",
+      "mcbor": "xmldsig-names/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-rsa",
+      "input": "xmldsig-rsa/input.xml",
+      "canonical": "xmldsig-rsa/canonical.xml",
+      "mcbor": "xmldsig-rsa/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-dsa",
+      "input": "xmldsig-dsa/input.xml",
+      "canonical": "xmldsig-dsa/canonical.xml",
+      "mcbor": "xmldsig-dsa/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-key-extension",
+      "input": "xmldsig-key-extension/input.xml",
+      "canonical": "xmldsig-key-extension/canonical.xml",
+      "mcbor": "xmldsig-key-extension/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-x509",
+      "input": "xmldsig-x509/input.xml",
+      "canonical": "xmldsig-x509/canonical.xml",
+      "mcbor": "xmldsig-x509/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-pgp",
+      "input": "xmldsig-pgp/input.xml",
+      "canonical": "xmldsig-pgp/canonical.xml",
+      "mcbor": "xmldsig-pgp/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-spki",
+      "input": "xmldsig-spki/input.xml",
+      "canonical": "xmldsig-spki/canonical.xml",
+      "mcbor": "xmldsig-spki/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-retrieval",
+      "input": "xmldsig-retrieval/input.xml",
+      "canonical": "xmldsig-retrieval/canonical.xml",
+      "mcbor": "xmldsig-retrieval/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-objects",
+      "input": "xmldsig-objects/input.xml",
+      "canonical": "xmldsig-objects/canonical.xml",
+      "mcbor": "xmldsig-objects/certificate.cbor",
+      "valid": true,
+      "signedInfo": "signed-ed25519/signed-info.xml",
+      "signatureValid": true
+    },
+    {
+      "id": "xmldsig-references",
+      "input": "xmldsig-references/input.xml",
+      "canonical": "xmldsig-references/canonical.xml",
+      "mcbor": "xmldsig-references/certificate.cbor",
+      "valid": true,
+      "signedInfo": "xmldsig-references/signed-info.xml",
+      "signatureValid": false
+    },
+    {
+      "id": "xmldsig-methods",
+      "input": "xmldsig-methods/input.xml",
+      "canonical": "xmldsig-methods/canonical.xml",
+      "mcbor": "xmldsig-methods/certificate.cbor",
+      "valid": true,
+      "signedInfo": "xmldsig-methods/signed-info.xml",
+      "signatureValid": false
     }
   ],
   "cose": [
@@ -2044,6 +2143,146 @@
     "dcc-data-formulaUncertainty/certificate.cbor": {
       "bytes": 1543,
       "sha256": "fdaf9c1b918f85ff20736fcb7504cec6042912b57693228a50f2bd84dd73a378"
+    },
+    "xmldsig-names/input.xml": {
+      "bytes": 3338,
+      "sha256": "514895363d5f47b969e40771ba7bc4c1386e04dbc54a8f20708334eb8e3e30a1"
+    },
+    "xmldsig-names/canonical.xml": {
+      "bytes": 3338,
+      "sha256": "514895363d5f47b969e40771ba7bc4c1386e04dbc54a8f20708334eb8e3e30a1"
+    },
+    "xmldsig-names/certificate.cbor": {
+      "bytes": 2169,
+      "sha256": "11f9fc78af0814e493cf08f8a9d922dba116950742b9489abf278ebc7710f718"
+    },
+    "xmldsig-rsa/input.xml": {
+      "bytes": 3676,
+      "sha256": "174eca02d1e2fc3804328c826bca6def3073f44d8e12f1947c108ee5aac346a0"
+    },
+    "xmldsig-rsa/canonical.xml": {
+      "bytes": 3676,
+      "sha256": "174eca02d1e2fc3804328c826bca6def3073f44d8e12f1947c108ee5aac346a0"
+    },
+    "xmldsig-rsa/certificate.cbor": {
+      "bytes": 2507,
+      "sha256": "ddc79cb4ff4118a7a179f9b7cae26dc8626bbcfab1a20569a3e43ec1b0e4aa6e"
+    },
+    "xmldsig-dsa/input.xml": {
+      "bytes": 3391,
+      "sha256": "7346175d0374e16ed760075471f7f90ab907344aa4b47a79132628f70a5720c8"
+    },
+    "xmldsig-dsa/canonical.xml": {
+      "bytes": 3391,
+      "sha256": "7346175d0374e16ed760075471f7f90ab907344aa4b47a79132628f70a5720c8"
+    },
+    "xmldsig-dsa/certificate.cbor": {
+      "bytes": 2222,
+      "sha256": "09d7ec5c818a7abebe2b5c8407e9b61e30023127fedcfa1499942d405bdf12f4"
+    },
+    "xmldsig-key-extension/input.xml": {
+      "bytes": 3308,
+      "sha256": "b7a793290661ca10761e06abe975c261c2df74d4857d453d58468eca1be4600c"
+    },
+    "xmldsig-key-extension/canonical.xml": {
+      "bytes": 3308,
+      "sha256": "b7a793290661ca10761e06abe975c261c2df74d4857d453d58468eca1be4600c"
+    },
+    "xmldsig-key-extension/certificate.cbor": {
+      "bytes": 2139,
+      "sha256": "9f4c68b2c54e64b7808a487267464105f59a94b236b909eed2b1172a02b10cd7"
+    },
+    "xmldsig-x509/input.xml": {
+      "bytes": 4117,
+      "sha256": "f746bfefee4eb86087c8bb428653f8c2f4b02f79a382a38fda09050e1c3a2fd3"
+    },
+    "xmldsig-x509/canonical.xml": {
+      "bytes": 4117,
+      "sha256": "f746bfefee4eb86087c8bb428653f8c2f4b02f79a382a38fda09050e1c3a2fd3"
+    },
+    "xmldsig-x509/certificate.cbor": {
+      "bytes": 2948,
+      "sha256": "c8ee0dacfebfc86e17bc3927663dd943a0ec92125444ac548790bf123bbae644"
+    },
+    "xmldsig-pgp/input.xml": {
+      "bytes": 3416,
+      "sha256": "6f51d3f2115482ed57f3e141f22858387c5330cfc0cb05b1ad0360d48c9a52b3"
+    },
+    "xmldsig-pgp/canonical.xml": {
+      "bytes": 3416,
+      "sha256": "6f51d3f2115482ed57f3e141f22858387c5330cfc0cb05b1ad0360d48c9a52b3"
+    },
+    "xmldsig-pgp/certificate.cbor": {
+      "bytes": 2247,
+      "sha256": "df471e7e8d2c89d423741145e3f99f83279b20e2f46f04261526be8e51683dfe"
+    },
+    "xmldsig-spki/input.xml": {
+      "bytes": 3364,
+      "sha256": "03d1bb4df3a8b0b2de3ed98ddb2d0125734179c064d45dfcdf9a0b67f1df6064"
+    },
+    "xmldsig-spki/canonical.xml": {
+      "bytes": 3364,
+      "sha256": "03d1bb4df3a8b0b2de3ed98ddb2d0125734179c064d45dfcdf9a0b67f1df6064"
+    },
+    "xmldsig-spki/certificate.cbor": {
+      "bytes": 2195,
+      "sha256": "54d5ee728c378fac436933cf9eb4e4d59a930b19dae2a16f88b4c891c69435d7"
+    },
+    "xmldsig-retrieval/input.xml": {
+      "bytes": 3904,
+      "sha256": "af536221a2bb87f47bb34b27493c5634983a498afd82b10e2158a2d02c8515ce"
+    },
+    "xmldsig-retrieval/canonical.xml": {
+      "bytes": 3904,
+      "sha256": "af536221a2bb87f47bb34b27493c5634983a498afd82b10e2158a2d02c8515ce"
+    },
+    "xmldsig-retrieval/certificate.cbor": {
+      "bytes": 2735,
+      "sha256": "58c8c4cbff505dca7e39e0df4df19f3d8b99efc1f4f323b9a1501d4965648a35"
+    },
+    "xmldsig-objects/input.xml": {
+      "bytes": 3551,
+      "sha256": "c5297a7951e017a005f6f98617494d2672a06ca632cdff6f9b68758373fad193"
+    },
+    "xmldsig-objects/canonical.xml": {
+      "bytes": 3551,
+      "sha256": "c5297a7951e017a005f6f98617494d2672a06ca632cdff6f9b68758373fad193"
+    },
+    "xmldsig-objects/certificate.cbor": {
+      "bytes": 2382,
+      "sha256": "f0b202842e47957d7db293b96caf054f46152cfaf3dbdcfbfe59270e2100c820"
+    },
+    "xmldsig-references/input.xml": {
+      "bytes": 3379,
+      "sha256": "808c59e61747b2dd30afddc86bdb82e53c9aded45d089efbf41688e6fdd0d4db"
+    },
+    "xmldsig-references/canonical.xml": {
+      "bytes": 3379,
+      "sha256": "808c59e61747b2dd30afddc86bdb82e53c9aded45d089efbf41688e6fdd0d4db"
+    },
+    "xmldsig-references/certificate.cbor": {
+      "bytes": 2210,
+      "sha256": "788dc27dd6eb67f6a8d4ec29b76cdddedaff2a784353f16986540fba07a91858"
+    },
+    "xmldsig-references/signed-info.xml": {
+      "bytes": 779,
+      "sha256": "c1d7ad023b764275f0a6d89254a6e756fcdec9d5882e1d5942bcecd31eb3e5a4"
+    },
+    "xmldsig-methods/input.xml": {
+      "bytes": 3409,
+      "sha256": "2807312b5f9119939b30f14082782a93fe5ae3a558859bec95a1d1450a9c8750"
+    },
+    "xmldsig-methods/canonical.xml": {
+      "bytes": 3409,
+      "sha256": "2807312b5f9119939b30f14082782a93fe5ae3a558859bec95a1d1450a9c8750"
+    },
+    "xmldsig-methods/certificate.cbor": {
+      "bytes": 2240,
+      "sha256": "f39f7f8f99d5d26b502b28283c9cbeb8c31a05c881bfe7ce625be946a0db749f"
+    },
+    "xmldsig-methods/signed-info.xml": {
+      "bytes": 809,
+      "sha256": "5e917b874e4fe520f491f09a99e1311ffe1162c1db45a80eb4fe40826b49662d"
     }
   }
 }

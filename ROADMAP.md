@@ -48,15 +48,16 @@ fixtures and both library bundles in sync for any later migration.
 | P2.3 | Done | [Twelve frozen uncertainty cases](vectors/golden/README.md#uncertainty-fixtures) covering legacy forms, mixed columns, missing probabilities and decimal scale. |
 | P2.4 | Implemented | [D-SI graph completion](vectors/dsi_paths.py) with 32 documents, one empty-wrapper probe and 12 negative cases. [The path suite](path_suite.py) enforces all 320 D-SI transitions. |
 | P2.5 | Implemented | [26 documents and 27 mutations](vectors/dcc_paths.py) close 199 DCC gaps. The path suite requires all 450 DCC transitions independently of D-SI. |
+| P2.6 | Implemented | [11 documents and 28 mutations](vectors/xmldsig_paths.py) cover all 68 XMLDSig transitions. [Reference checks](tests/test_xmldsig_paths.py) inspect the raw signature blocks, key data, certificate, CRL and mixed content. |
 | P2.7 | Implemented | [44 additional golden documents](vectors/golden/README.md#d-si-fixtures) with source, canonical XML and deterministic mCBOR-DCC. [Independent assertions](tests/test_golden.py) inspect the wire values. |
-| P2.8 | Implemented for DCC | [26 additional golden documents](vectors/golden/README.md#dcc-fixtures) bring the corpus to 100. [Reference tests](tests/test_dcc_paths.py) check IDs, reference order, formula bounds, attachments and XML namespace scope. |
+| P2.8 | Implemented | [26 DCC documents](vectors/golden/README.md#dcc-fixtures) and [11 XMLDSig documents](vectors/golden/README.md#xmldsig-fixtures) bring the corpus to 111. [Reference tests](tests/test_dcc_paths.py) check IDs, reference order, formula bounds, attachments and XML namespace scope. XMLDSig verdicts are independent of schema validity. |
 
 The [measurement corpus](README.md#complex-quantities-constants-and-nested-lists)
 adds 44 documents and 21 structural mutations to P2.1. The minimum now
-covers 2,315 concrete paths and 787 of 839 transitions. The remaining
-52 transitions belong to XMLDSig. P2.6 and the corresponding XMLDSig
-fixtures for P2.8 remain open. Structural support and signature verification
-policy should be tested separately.
+covers 2,369 concrete paths and all 839 transitions including the entry point.
+The [path suite](path_suite.py) enforces coverage for each namespace and
+the whole graph. Combinations of choices, recursion depths and value
+constraints remain separate coverage questions.
 
 ## Other completed work
 

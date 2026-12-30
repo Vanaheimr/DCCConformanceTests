@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {Parameters<SuiteApi['checkMcbor']>[0]} Request */
-/** @typedef {{ documents: Record<string, {input: string, xml: string, hex: string}>,
+/** @typedef {{ documents: Record<string, {input: string, xml: string, hex: string, signatureValid?: boolean}>,
  *  cose: Record<string, {document: string, request: Request}>,
  *  reproduce: {xml: string, pkcs8: string}, signed: string }} Fixtures */
 
@@ -33,6 +33,10 @@ export async function checkGolden(page, expected) {
             const back = s.decodeMcborDcc(row.hex);
             check(id + '/decode/xml', back.valid && back.xml === row.xml);
             check(id + '/decode/mcbor', back.hex === row.hex);
+            if (row.signatureValid !== undefined) {
+                const verdict = await s.check({ ...cose.ed25519.request, xml: back.xml });
+                check(id + '/XMLDSig', verdict.valid === row.signatureValid);
+            }
         }
         for (const [id, { document, request }] of Object.entries(cose)) {
             const result = await s.checkMcbor(request);
@@ -44,7 +48,6 @@ export async function checkGolden(page, expected) {
         const ed = cose.ed25519.request;
         const own = await s.signGolden(reproduce);
         check('ed25519/sign', own.hex === ed.hex);
-        check('ed25519/XMLDSig', (await s.check({ ...ed, xml: documents[signed].xml })).valid);
         check('ed25519/signed XML', own.xml === documents[signed].xml);
         return passed;
     }, data);

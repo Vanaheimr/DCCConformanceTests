@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 
 import cbor2
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, utils
 from lxml import etree as ET
@@ -252,10 +253,24 @@ def exercise(run, check, xsd, export, dotnet_pq):
 
     ed = next(c for c in manifest["cose"] if c["profile"] == "ed25519")
     key = serialization.load_der_public_key(base64.b64decode(ed["signatures"][0]["spki"]))
-    signed = next(d for d in manifest["documents"] if d.get("signatureValid"))
+    signed = next(d for d in manifest["documents"] if d["id"] == "signed-ed25519")
     expected_info, expected_sig = xml_signature(canonical[signed["id"]])
-    key.verify(expected_sig, expected_info)
-    compare(check, "golden/xml/SignedInfo", (ROOT / signed["signedInfo"]).read_bytes(), expected_info, xml=True)
+    xml_requests = {}
+    for d in manifest["documents"]:
+        if "signatureValid" not in d:
+            continue
+        name = d["id"]
+        info, sig = xml_signature(canonical[name])
+        compare(check, f"golden/xml/{name}/SignedInfo", (ROOT / d["signedInfo"]).read_bytes(), info, xml=True)
+        try:
+            key.verify(sig, info)
+            valid = True
+        except InvalidSignature:
+            valid = False
+        check(f"golden/xml/{name}/ed25519", valid is d["signatureValid"], "Unexpected SignedInfo verdict")
+        documents[name]["signatureValid"] = d["signatureValid"]
+        xml_requests[name] = json.dumps(dict(xml=inputs[name], keys=[ed["signatures"][0]["spki"]],
+                                             profile="ed25519", policy=ALL, embedded=False))
     reproduce = dict(xml=inputs[ed["document"]], pkcs8=fixture_pkcs8(ed["testSeedLabel"]))
     for peer in (NET, LIBRARY):
         path = f"golden/{peer}/ed25519"
@@ -267,9 +282,8 @@ def exercise(run, check, xsd, export, dotnet_pq):
             compare(check, path + "/SignatureValue", expected_sig, sig)
         else:
             check(path + "/sign", False, result)
-        request = dict(xml=inputs[signed["id"]], keys=[ed["signatures"][0]["spki"]], profile="ed25519", policy=ALL)
-        verification = run(peer, {"ed25519": json.dumps(request)}, "--verify")["ed25519"]
-        check(path + "/verify", verification.get("valid") is True, verification)
+        for name, result in run(peer, xml_requests, "--verify").items():
+            check(f"{path}/{name}/verify", result.get("valid") is documents[name]["signatureValid"], result)
 
     if export:
         out = dict(documents=documents, cose=requests, reproduce=reproduce, signed=signed["id"])

@@ -5,7 +5,7 @@ type Example = { xml: string; valid: boolean; canonical: string | null; hex: str
 type PublicKeys = { profile: string; keys: string[]; policy: DCCSignaturePolicy };
 type Fixtures = {
     golden: {
-        documents: Record<string, { input: string; xml: string; hex: string }>;
+        documents: Record<string, { input: string; xml: string; hex: string; signatureValid?: boolean }>;
         cose: Record<string, { document: string; request: PublicKeys & { hex: string } }>;
         reproduce: { xml: string; pkcs8: string };
         signed: string;
@@ -183,6 +183,13 @@ export async function inspectPackage(input: Fixtures) {
             const cert = Cert.parse(reproduce.xml);
             check('ed25519', 'xml', await cert.signToXmlString({ signingKey: fixture }) === documents[signed].xml);
             check('ed25519', 'cose', hex(await cert.signToMcborBytes({ signingKey: fixture })) === cose.ed25519.request.hex);
+            for (const [id, doc] of Object.entries(documents)) {
+                if (doc.signatureValid === undefined) continue;
+                const verdict = await DCCXmlSignature.verify(doc.input, {
+                    trustedKeys: [fixture], policy: 'RequireAllPresentValid'
+                });
+                check('xmldsig', id, verdict.allValid === doc.signatureValid);
+            }
         } finally { fixture.destroy(); }
 
         const cert = Cert.parseValidated(source);
