@@ -204,7 +204,8 @@ function processInput(input) {
         };
     }
     if (process.argv.includes('--decode')) {
-        return { reading: reading(decodeDSIRealFromMcbor(Buffer.from(input, 'hex'))) };
+        const real = decodeDSIRealFromMcbor(Buffer.from(input, 'hex'));
+        return { reading: reading(real), hex: Buffer.from(encodeDSIRealToMcbor(real)).toString('hex') };
     }
     if (process.argv[2] === 'dcc-js') {
         return { xml: DCCDocument.fromXml(input).toXML() };

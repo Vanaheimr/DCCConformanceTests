@@ -4,6 +4,16 @@ The suite targets DCC 3.4.0. The current [schema baseline](README.md#digital-cal
 is PTB 3.4.0-rc.4 with D-SI 2.3.0. Keep the schema pins, version guards,
 fixtures and both library bundles in sync for any later migration.
 
+## Rust port
+
+[Initial profile](README.md#rust-interoperability) implemented in [DCC.RS](libs/DCC.RS).
+CI and Nightly exchange scalar XML and tag 44252 measurements in both directions
+with DCC.NET and DCC.TS. All three run the first-order GUM reference models.
+
+Next steps are broader D-SI quantity and list coverage, schema validation and
+the frozen whole-document mCBOR-DCC corpus. Signature and trust checks will
+need dedicated Rust adapters before inclusion in the crypto matrices.
+
 ## Metrology and validation
 
 | Phase | State | Deliverable and evidence |
@@ -18,6 +28,8 @@ fixtures and both library bundles in sync for any later migration.
 | 10 | Done | [JCGM 106](vectors/conformity.py) scalar probabilities, specific and global decision risks. |
 | 11 | Done | [ILAC-G8 and JCGM 106 decisions](vectors/decisions.py) and complete XML and mCBOR-DCC statement exchange. The boundary choices and `DCC-Decision/1` description are local conventions. |
 | 12 | Done | [Joint conformity](README.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](vectors/joint_conformity.py) cover .NET, Node and browser interoperability. |
+| 13 | Done | [Effective degrees and two-sided coverage](README.md#effective-degrees-of-freedom-and-uncertainty-budgets) with exact Welch–Satterthwaite truncation and [26 independent factor references](vectors/gum_budget.py). |
+| 14 | Done | [Signed uncertainty budgets](tests/test_gum_budget.py) with covariance allocation, correlation coefficients, contribution fractions and D-SI matrix exchange. |
 | 20 | Done for scalar, tabular, complex, nested and signed certificates | [Seeded generation and native failure reduction](README.md#generated-certificates-and-reduction), [replay and reducer tests](tests/test_generated.py) and package browser replay. |
 
 ## Restore and D-SI data preservation
@@ -87,8 +99,6 @@ The following ideas have no implementation commitment or release date.
 
 | Phase | Candidate scope |
 | --- | --- |
-| 13 | Effective degrees of freedom, Welch–Satterthwaite and Student-t coverage factors. |
-| 14 | Uncertainty budgets with signed sensitivities, correlations and contribution analysis. |
 | 15 | Weighted and generalized least squares, inverse calibration, residuals and uncertainty bands. |
 | 16 | Drift, stability and time-dependent uncertainty. |
 | 17 | Metrological traceability and propagation across chains of calibration certificates. |

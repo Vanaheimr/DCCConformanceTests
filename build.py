@@ -30,6 +30,8 @@ def main():
                     "runners/dcc-signatures-cli.mjs", "runners/cose-ts-cli.mjs",
                     "runners/dcc-browser.mjs", "runners/browser.mjs", "runners/browser-packages.mts"], check=True)
     build_runner()
+    subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path", "runners/rust/Cargo.toml",
+                    "--target-dir", "runners/rust/target"], check=True)
 
 
 if __name__ == "__main__":

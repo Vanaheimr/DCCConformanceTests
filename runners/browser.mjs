@@ -451,8 +451,8 @@ async function exercise(engine) {
                 }
                 if (name.startsWith('gum/browser->DCC.NET/')) {
                     assert.ok('xml' in result && result.xml);
-                    const { jacobian, k, format } = JSON.parse(row.input);
-                    matrices[name] = JSON.stringify({ xml: result.xml, jacobian, k, format });
+                    const { jacobian, k, format, budget } = JSON.parse(row.input);
+                    matrices[name] = JSON.stringify({ xml: result.xml, jacobian, k, format, budget });
                     continue;
                 }
                 assert.deepEqual(result, row.expected);

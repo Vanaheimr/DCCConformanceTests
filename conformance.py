@@ -1,4 +1,4 @@
-"""Run from the repository root after building both adapters."""
+"""Run from the repository root after building the adapters."""
 import argparse
 import base64
 import binascii
@@ -28,6 +28,7 @@ import schematron_suite
 import signatures
 import verification_suite
 import resource_suite
+import rust_suite
 import uncertainty_suite
 import generated_suite
 from xsd_paths import Schema
@@ -121,7 +122,9 @@ def content(node):
 def run(runner, docs, *options):
     if not docs:
         return {}
-    if runner == signatures.PORTABLE:
+    if runner == rust_suite.RUST:
+        command = [str(rust_suite.executable())]
+    elif runner == signatures.PORTABLE:
         command = [*RUNNERS[signatures.NET], "--portable"]
     elif runner == signatures.ADAPTER:
         command = [*RUNNERS[signatures.NET], "--adapter"]
@@ -292,7 +295,7 @@ def main():
     parser.add_argument("--case", help="Replay an XML, constraint or Schematron ID, or a generated index (0-999)")
     parser.add_argument("--seed", type=int, default=generated_suite.DEFAULT_SEED, help="Generated certificate seed")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "constraints", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "constraints", "rust", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -339,7 +342,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources", "uncertainty", "generated", "constraints") or (args.suite == "mcbor" and args.profile):
+    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources", "uncertainty", "generated", "constraints", "rust") or (args.suite == "mcbor" and args.profile):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -480,6 +483,9 @@ def main():
     cose_net_paths = {}
     cose_ts_paths = {}
     x5chain_paths = {}
+    rust = None
+    if args.suite in ("all", "rust"):
+        rust = rust_suite.exercise(run, check, xsd, extended, args.export)
     generated = None
     if args.suite in ("all", "generated"):
         generated = generated_suite.exercise(run, check, xsd, extended, args.export, args.seed, args.case,
@@ -550,6 +556,8 @@ def main():
     mutations_valid = {k: expected for k, (_, expected) in cases.items() if k.startswith("mut-")}
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
+    if rust:
+        semantic += f"Rust XML and CBOR vectors {rust['readings']}, GUM models {rust['gum']} | "
     if generated:
         semantic += f"Generated cases {generated['cases']}, {generated['mutations']} mutations, "
         semantic += f"{generated['signedCases']} signed (seed {args.seed}) | "
@@ -576,6 +584,9 @@ def main():
     if args.suite == "schematron":
         summary = (f"DCC {VERSION} | {semantic}documents with profile differences beyond version "
                    f"{len(schematron['differencesBeyondVersion'])} | {len(checks)} checks | {failed} unexpected failures")
+    elif args.suite == "rust":
+        summary = (f"DCC {VERSION} | {semantic}{len(checks)} checks | {known} known deviations | "
+                   f"{ptb_summary} | {len(skipped)} skipped groups | {failed} unexpected failures")
     else:
         summary = (f"DCC {VERSION} | {args.suite} | {semantic}{len(cases)} XML vectors | {len(mutations_valid)} mutations "
                    f"({sum(mutations_valid.values())} valid) | {len(checks)} checks | "
@@ -591,7 +602,7 @@ def main():
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, xsdPaths=path_summary,
-                  xsdConstraints=constraints, verificationCases=verification_cases,
+                  xsdConstraints=constraints, verificationCases=verification_cases, rust=rust,
                   resourceCases=resource_cases, uncertaintyCases=uncertainty_cases, generated=generated,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,

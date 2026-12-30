@@ -143,7 +143,9 @@ foreach (var (name, input) in inputs)
         if (args.Contains("--decode"))
         {
             var reading = DSIReal.FromMetrologicalValue(MetrologicalValue.Parse(Convert.FromHexString(input)));
-            results[name] = new { reading = Reading(reading) };
+            if (!reading.TryToMetrologicalValue(out var encoded))
+                throw new FormatException("Cannot re-encode decoded measurement");
+            results[name] = new { reading = Reading(reading), hex = Convert.ToHexStringLower(encoded.ToByteArray()) };
             continue;
         }
         if (args.Contains("--decision"))

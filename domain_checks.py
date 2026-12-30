@@ -1,4 +1,5 @@
 """Exact numeric reference cases for physical units and calibration."""
+from itertools import chain
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -8,6 +9,7 @@ from lxml import etree as ET
 from vectors import SI, READINGS
 from vectors.calibration import vectors
 from vectors.gum import vectors as gum_vectors
+from vectors.gum_budget import vectors as budget_vectors
 from vectors.monte_carlo import vectors as mc_vectors, reference as mc_reference
 
 
@@ -104,8 +106,28 @@ def calibration(run, check, xsd, extended, export):
     return len(cases)
 
 
+def budget_matches(actual, target, field=""):
+    """Exact k, table row, diagonal and cross terms. Allow Decimal rounding only where necessary."""
+    if type(actual) is not type(target):
+        return False
+    if isinstance(target, dict):
+        return actual.keys() == target.keys() and all(budget_matches(actual[k], v, k) for k, v in target.items())
+    if isinstance(target, list):
+        return len(actual) == len(target) and all(budget_matches(a, b, field) for a, b in zip(actual, target))
+    if not isinstance(target, str) or target == "INF":
+        return actual == target
+    tolerance = Decimal(0)
+    if field in ("standard", "expanded", "signed", "effective", "fraction", "correlation"):
+        number = Decimal(target)
+        if number.as_tuple().exponent < -28 or len(number.as_tuple().digits) > 28:
+            tolerance = max(Decimal("5e-29"), abs(number) * Decimal("1e-28"))
+    return matches(actual, target, tolerance)
+
+
 def gum_matches(result, expected):
     """Check moments exactly. Allow rounding only on irrational or out-of-precision square roots."""
+    if "budget" in expected:
+        return budget_matches(result, expected)
     if "rejected" in expected:
         return result == expected and result.get("rejected") is True
     if result.keys() != expected.keys():
@@ -133,7 +155,7 @@ def matches_matrix(actual, expected):
 
 def gum(run, check, xsd, extended, export):
     cases = {}
-    for key, request, expected in gum_vectors(extended):
+    for key, request, expected in chain(gum_vectors(extended), budget_vectors(extended)):
         if key in cases:
             raise ValueError(f"Duplicate GUM vector {key}")
         cases[key] = (request, expected)
@@ -151,7 +173,7 @@ def gum(run, check, xsd, extended, export):
             verify(f"gum/{writer}/{key}", key, result, requests[key], writer)
 
         outgoing = {f"{fmt}/{key}": json.dumps(dict(request, format=fmt))
-                    for key, (request, expected) in cases.items() if "covariance" in request and "outputs" in expected
+                    for key, (request, expected) in cases.items() if "covariance" in request and "rejected" not in expected
                     for fmt in ("structured", "compact")}
         incoming = {}
         for name, result in run(writer, outgoing, "--gum").items():
@@ -178,7 +200,11 @@ def gum(run, check, xsd, extended, export):
             verdict = xsd.validate_tree(root)
             check(path, matrix.tag == tag and verdict.is_valid, verdict.errors or matrix.tag)
             # Receiver only gets the serialized matrix and the model parameters.
-            incoming[name] = json.dumps(dict(xml=xml, format=fmt, jacobian=request["jacobian"], k=request["k"]))
+            parameters = dict(xml=xml, format=fmt, jacobian=request["jacobian"], k=request["k"])
+            if "budget" in request:
+                check(path + "/budget", gum_matches({"budget": result.get("budget")}, cases[key][1]), result)
+                parameters["budget"] = request["budget"]
+            incoming[name] = json.dumps(parameters)
 
         for name, result in run(reader, incoming, "--gum").items():
             verify(f"gum/{writer}->{reader}/{name}", name.split("/")[1], result, incoming[name], reader)

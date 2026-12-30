@@ -16,6 +16,7 @@ The [roadmap](ROADMAP.md) tracks completed phases, open issues and proposals for
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
+| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Scalar XML and binary measurements, first-order GUM](#rust-interoperability) |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -29,6 +30,27 @@ checks compatibility across versions. See the [crypto API comparison](CRYPTO.md)
 The suite compares both bundled DCC schemas with the independent PTB checkout and
 checks that the bundled D-SI and XMLDSig schemas agree across libraries. Validation
 uses local imports. No certificate is sent to a service.
+
+## Rust interoperability
+
+The [native Rust adapter](runners/rust) joins the default CI and Nightly runs.
+Use `python conformance.py --suite rust --strict` to run it separately.
+Add `--export` to save the adapter inputs in `results/rust.json`.
+
+- DCC.RS exchanges 15 single-reading certificates and their binary measurements
+  with DCC.NET and DCC.TS in both directions. The Rust writer rebuilds the
+  `si:real` subtree from the decoded bytes. Each XML result must pass the PTB
+  XSD and match the original document, including its administrative metadata.
+- All three implementations encode and re-encode deterministic CBOR tag 44252.
+  The [13 scalar fixtures](vectors/mcbor.json) cover scale, prefixes and precision.
+  Two independent CBOR constructions cover standard and expanded uncertainty.
+- The [GUM reference](vectors/gum.py) supplies 34 models, including 17 invalid
+  inputs. `--extended` adds 26 Gram matrices. Checks cover scalar and joint
+  propagation, exact variances and signed cross-covariances.
+
+This first Rust profile reads a subset of DCC 3.4.0-rc.4. Full XSD validation
+is performed by dcclib. Whole-document mCBOR-DCC, signatures and browser
+execution remain outside the Rust profile.
 
 ## Shared vectors
 
@@ -858,7 +880,8 @@ prefixes and precision boundaries.
 
 The [GUM vectors](vectors/gum.py) exercise the public `DCCGum` APIs using
 D-SI covariance matrices or standard uncertainties and correlation matrices.
-CI runs 34 cases per library, including 17 expected rejections. Nightly runs
+The original propagation set contains 34 CI cases per library, including
+17 expected rejections. Nightly runs
 60 cases with additional full-rank and singular Gram matrices up to 10 × 10.
 The Python reference uses exact fractions to sum diagonal and pair terms
 and evaluates square roots with 180 decimal digits. The suite compares
@@ -872,13 +895,41 @@ changes, perfect and near-perfect correlations, cancellation down to
 The model is linearized. It does not infer a distribution or confidence
 level from a coverage factor.
 
-For 7 CI and 33 Nightly matrices the suite exchanges structured D-SI XML
+For 7 CI and 33 Nightly propagation matrices the suite exchanges structured D-SI XML
 and compact XML lists in both directions. Each receiver gets the matrix
 only through XML, together with the Jacobian and coverage factor. The XSD
 check embeds the local compact type in a multivariate uncertainty region.
 Chromium, Firefox and WebKit import .NET matrices and send their own XML
 back to .NET. The report counts direct vectors and browser exchanges separately
 from calibration tests.
+
+### Effective degrees of freedom and uncertainty budgets
+
+[Phases 13 and 14](vectors/gum_budget.py) add 39 CI and 53 Nightly cases
+to the first-order suite (73 and 113 GUM cases in total). Both libraries,
+Node and all three browsers evaluate the same signed sensitivity rows.
+Eleven additional matrices cross the .NET/TypeScript boundary in both
+structured and compact D-SI XML. The row, degrees and probability are
+separate model parameters. No private budget vocabulary is added to DCC.
+
+- For each input, the budget gives the signed standard contribution and
+  diagonal variance. Each nonzero pair reports covariance, correlation
+  and the full signed cross term. The allocation assigns half the cross
+  term to each input. A negative share or a share above one is possible.
+  Fractions are undefined at exact cancellation.
+- The [JCGM 100 G.6.4](https://www.bipm.org/documents/20126/2071204/JCGM_100_2008_E.pdf)
+  calculation uses the exact rational Welch–Satterthwaite estimate
+  `νeff = uc⁴ / Σ((ci ui)⁴ / νi)`. The Student-t factor uses the lower
+  integer degree even when the displayed estimate rounds up. All-known
+  contributions use the normal limit. The automatic calculation rejects
+  zero variance and active correlations with estimated variances. Fixed
+  factors remain available for those budgets.
+- The Python oracle computes allocations as `ci (U c)i` with rational
+  arithmetic. The 26 reference quantiles come from high-precision
+  incomplete beta inversion and the inverse error function, independently
+  of the libraries. The test compares the 16-place factor exactly and
+  checks both standard and expanded uncertainty. [Regression tests](tests/test_gum_budget.py)
+  cover cancellation, near-integer truncation and signed allocations.
 
 ### Monte Carlo propagation under GUM Supplement 1
 
@@ -1178,7 +1229,9 @@ node runners/browser.mjs --uncertainty
 
 ## Run locally
 
-Use Git, Python 3.14, Node.js 26 with npm and the .NET 11 SDK.
+Use Git, Python 3.14, Node.js 26 with npm, the .NET 11 SDK and stable Rust with Cargo.
+Cargo fetches the pinned [MetrologicalCBOR.RS](https://github.com/Vanaheimr/MetrologicalCBOR.RS)
+revision during the first build.
 The adapter build passes the absolute MetrologicalCBOR project path to both
 NuGet restore and compilation. CI uses a fresh package directory to catch
 accidental dependencies on locally published packages.
@@ -1208,13 +1261,14 @@ node runners/browser.mjs
 python conformance.py --suite composite --extended --require-pq --export
 python conformance.py --suite schematron --strict --export
 python conformance.py --suite metrology
+python conformance.py --suite rust --strict --extended
 python conformance.py --suite mcbor --export
 python conformance.py --extended --strict
 python conformance.py --suite xml --raw-ptb --strict
 ```
 
 The build installs Python dependencies, runs `npm ci` in each Node project
-and builds the .NET adapter. Repeat it after changing submodule revisions.
+and builds the .NET and Rust adapters. Repeat it after changing submodule revisions.
 Once built, both profiles run offline. New failures exit nonzero. In the
 default mode, `upstreamDeviations` records the unmodified PTB failures with
 `passed: false`. Adapted checks have separate names. `--strict` fails on
