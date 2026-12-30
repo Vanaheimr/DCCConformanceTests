@@ -1092,37 +1092,58 @@ input. Use `--raw-ptb` to disable both adaptations.
 
 ## Generated certificates and reduction
 
-[Phase 20](generated_suite.py) starts from a DCC 3.4.0-rc.4 certificate and
-varies identifiers, multilingual titles, XML escaping, units, decimal scale,
-signed measurements, row counts, shared and individual uncertainty columns,
-legacy choices and interval bounds. Negative cases exercise dates, decimal
-syntax and the required schema version. This is a targeted generator for
-scalar and tabular measurements.
+[Phase 20](generated_suite.py) uses independent random streams per seed and
+index. Cases 0–99 retain the original scalar and tabular generator, including
+legacy uncertainties, interval bounds and invalid dates, decimals or versions.
+[Cases 100–999](vectors/generated.py) vary Cartesian and polar values, decimal
+scale, shared and individual bivariate uncertainties, covariance matrices,
+QUDT and SIDF references, correlated constants and nested DCC and D-SI lists.
+Each kind of list nests two to five levels deep, including mixed documents.
 
-CI runs 20 cases with seed 340. Nightly runs 100 with the workflow run
-number as seed on both operating systems. Each index has an independent
-random stream. Replay any index from 0 to 99 with the seed in the report.
+| Run | Base indices | Certificates | XSD edits | Signed sources |
+| --- | --- | ---: | ---: | ---: |
+| CI, seed 340 | 0–19 and 100–179 | 100 | 160 | 10 |
+| Nightly, workflow run number | 0–999 | 1,000 | 1,800 | 114 |
+
+Replay an index with the seed in the report. The same index selects the
+same source, edits and signing scenarios. Signing keys are fresh on each run.
 
 ```sh
 python conformance.py --suite generated --extended --seed 340 --strict --export
-python conformance.py --suite generated --seed 340 --case 4 --strict --export
+node runners/browser.mjs --generated
+python conformance.py --suite generated --seed 340 --case 119 --strict --export
+node runners/browser.mjs --generated
 ```
 
-The PTB XSD and both native validators check the intended validity.
-For valid documents the suite compares identifiers, titles and measurement
-fields with the original input after XML serialization, canonicalization and
-all four .NET/TypeScript mCBOR-DCC paths. It also checks encoder agreement
-and byte identity after decoding. Export writes `results/generated.json`
-for the package matrix. A single-case export replaces this file.
+**P2.11** adds [two independent edits](vectors/generated_mutations.py) to
+each new source. One must remain XSD-valid and one must fail. The generator
+uses the actual declaration at a particular occurrence to choose optional
+or mandatory children, repetition, sequence order, ID syntax, lexical
+boundaries and individual list items. The pinned PTB schema, DCC.NET
+(tree and stream), DCC.TS and three browsers check the predicted verdict.
+These edits test schema validity only. A legal repetition can still change
+the dimensions of a covariance matrix.
 
-For the first two failing native cases the reducer attempts shorter
-columns, subtree deletion and shorter values. It keeps the original XSD
-verdict and the same failing adapter path and property, with at most 40
-adapter trials per case. The result is a smaller reproducer when possible.
-See `generated.reductions` in the report and the paired
-`results/generated-<seed>-<index>.xml` and `.min.xml` files. Browser-only
-failures retain the seed and case ID for replay. The automatic reducer
-runs on the native comparisons.
+**P2.12** checks valid base documents against the source after XML
+serialization, canonicalization and all four .NET/TypeScript mCBOR-DCC
+round trips. Comparisons include attributes, child order, repeated
+occurrences, exact decimal strings, canonical XML and encoded bytes.
+A [sample across all ten new families](generated_signatures.py) is signed
+by both peers with P-256 in XMLDSig and COSE_Sign. Both peers and all
+three browsers check the original with trusted and embedded-only keys,
+then reject a one-byte change to the identifier and, for COSE, a changed
+signature byte. The altered payload must still pass XSD. These checks
+separate integrity and authentication and leave Schematron to its own suite.
+
+Export writes `results/generated.json` for the package matrix and
+`results/generated-checks.json` for schema edits and public signature
+fixtures. A single-case export replaces both. The first two native failures
+are reduced by shortening columns together, deleting subtrees and simplifying
+values. Trials preserve the XSD verdict and failing property. Signed trials
+use newly signed sources. The limit is 40 candidate trials per failure.
+See `generated.reductions` and the `results/generated-<seed>-<index>*`
+files for the original XML, reduced XML and replay metadata. Browser errors
+include the seed and case ID. Reduction runs on native comparisons.
 
 ## D-SI uncertainty round trips
 

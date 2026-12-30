@@ -1,4 +1,5 @@
 """Seeded DCC 3.4.0-rc.4 model comparisons and bounded counterexample reduction."""
+from collections import Counter
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -6,15 +7,19 @@ from random import Random
 
 from lxml import etree as ET
 
+import generated_signatures
 from signatures import LIBRARY, NET
 from uncertainty_suite import projection
-from vectors import DCC, SI
+from vectors import SI, generated
+from vectors.generated_mutations import mutations
 from vectors.schematron import find, scalar, si, table
+from xsd_paths import snapshot
 
 
 FAMILIES = ("scalar", "expanded-scalar", "legacy-scalar", "plain-list", "standard",
             "expanded", "interval", "legacy", "legacy-interval", "invalid")
 DEFAULT_SEED = 340
+LIMIT = 1000
 MODELS = (NET, LIBRARY)
 
 
@@ -23,6 +28,8 @@ def xml(doc):
 
 
 def generate(seed, index):
+    if index >= 100:
+        return generated.measurement(seed, index)
     # Independent streams keep earlier cases stable when increasing the sample size.
     rng = Random(f"dcc-rc4/v1/{seed}/{index}")
     family = FAMILIES[index % len(FAMILIES)]
@@ -83,14 +90,20 @@ def generate(seed, index):
 
 def smaller(doc):
     """Shorten columns together, remove subtrees and simplify individual tokens."""
-    values = doc.find(".//" + SI + "valueXMLList")
-    if values is not None:
-        count = len(values.text.split())
+    for series in doc.iter(SI + "realListXMLList", SI + "complexListXMLList"):
+        # Shrink aligned reading columns together, never the independent matrix axes.
+        first = next((n for n in series if n.tag.startswith(SI + "value") and n.text), None)
+        if first is None:
+            continue
+        count = len(first.text.split())
         for size in dict.fromkeys((1, 2, count // 2, count - 1)):
             if not 0 < size < count:
                 continue
             candidate = deepcopy(doc)
-            for leaf in candidate.iter():
+            target = candidate.find(series.getroottree().getelementpath(series))
+            for leaf in target.iterdescendants():
+                if any("covarianceMatrix" in n.tag for n in leaf.iterancestors()):
+                    continue
                 if leaf.text and not len(leaf) and leaf.tag.endswith("XMLList") and len(leaf.text.split()) == count:
                     leaf.text = " ".join(leaf.text.split()[:size])
             yield candidate
@@ -137,17 +150,26 @@ def minimize(doc, preserves, limit=40, eligible=lambda doc: True):
 
 
 def fields(doc):
-    return (doc.findtext(".//" + DCC + "uniqueIdentifier"),
-            [n.text for n in doc.findall(".//" + DCC + "reportTitle/" + DCC + "content")],
-            projection(doc))
+    return snapshot(doc), projection(doc)
+
+
+def validate(run, xsd, docs, valid, only=None):
+    outcomes = {k: {"xsd": xsd.validate_tree(doc).is_valid == valid[k]} for k, doc in docs.items()}
+    for writer in MODELS:
+        if only and only not in (writer + "/validation", writer + "/stream"):
+            continue
+        for key, result in run(writer, {k: xml(doc) for k, doc in docs.items()}, "--validate").items():
+            outcomes[key][writer + "/validation"] = result.get("valid") is valid[key]
+            if writer == NET:
+                outcomes[key][writer + "/stream"] = result.get("streamValid") is valid[key]
+    return outcomes
 
 
 def compare(run, xsd, docs, valid, only=None):
     """Return independently checkable properties for every ID, plus the reference wire."""
-    source = {key: xml(doc) for key, doc in docs.items()}
-    positive = {k: v for k, v in source.items() if valid[k]}
+    positive = {k: xml(v) for k, v in docs.items() if valid[k]}
     expected = {key: fields(docs[key]) for key in positive}
-    outcomes = {k: {"xsd": xsd.validate_tree(doc).is_valid == valid[k]} for k, doc in docs.items()}
+    outcomes = validate(run, xsd, docs, valid, only)
 
     def inspect(key, path, result):
         out = result.get("xml")
@@ -167,16 +189,12 @@ def compare(run, xsd, docs, valid, only=None):
     # A reducer trial only needs the original failing adapter path.
     encodings = {}
     for writer in MODELS:
-        if only and only != "writer-bytes" and not only.startswith(writer):
+        if only and only not in ("writer-bytes", "writer-canonical") and not only.startswith(writer):
             continue
-        if not only or only == writer + "/validation":
-            validated = run(writer, source, "--validate")
-            for key in docs:
-                outcomes[key][writer + "/validation"] = validated[key].get("valid") is valid[key]
         if not only or only.startswith(writer + "/xml/"):
             for key, result in run(writer, positive).items():
                 inspect(key, writer + "/xml", result)
-        if only and only != "writer-bytes" and not only.startswith((writer + "->", writer + "/canonical/")):
+        if only and only not in ("writer-bytes", "writer-canonical") and not only.startswith((writer + "->", writer + "/canonical/")):
             continue
         encoded = run(writer, positive, "--mcbor-dcc-encode")
         encodings[writer] = encoded
@@ -190,49 +208,92 @@ def compare(run, xsd, docs, valid, only=None):
                 path = writer + "->" + reader
                 inspect(key, path, row)
                 outcomes[key][path + "/bytes"] = row.get("hex") == wires[key]
-    if not only or only == "writer-bytes":
+    if not only or only in ("writer-bytes", "writer-canonical"):
         for key in positive:
             ref = encodings[NET][key].get("hex")
             outcomes[key]["writer-bytes"] = bool(ref) and ref == encodings[LIBRARY][key].get("hex")
+            canonical = encodings[NET][key].get("xml")
+            outcomes[key]["writer-canonical"] = bool(canonical) and canonical == encodings[LIBRARY][key].get("xml")
     return outcomes, encodings.get(NET, {})
 
 
-def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("results")):
-    count = 100 if extended else 20
+def indices(extended, case=None):
     if case is not None:
-        if not case.isdigit() or not 0 <= int(case) < 100:
-            raise ValueError("Generated --case must be an index from 0 to 99")
-        indices = [int(case)]
-    else:
-        indices = range(count)
-    docs = {str(i): generate(seed, i) for i in indices}
-    families = {k: FAMILIES[int(k) % len(FAMILIES)] for k in docs}
+        if not case.isdecimal() or not 0 <= int(case) < LIMIT:
+            raise ValueError(f"Generated --case must be an index from 0 to {LIMIT - 1}")
+        return [int(case)]
+    return range(LIMIT) if extended else [*range(20), *range(100, 180)]
+
+
+def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("results"), *, schema=None):
+    ids = indices(extended, case)
+    docs = {str(i): generate(seed, i) for i in ids}
+    families = {str(i): (FAMILIES if i < 100 else generated.FAMILIES)[i % 10] for i in ids}
     valid = {k: family != "invalid" for k, family in families.items()}
     outcomes, encoded = compare(run, xsd, docs, valid)
-    summary = dict(seed=seed, cases=len(docs), checks=sum(map(len, outcomes.values())), reductions=[])
-    browser = {}
-    for key, doc in docs.items():
-        name = f"generated/{seed}/{key}/"
-        for path, ok in outcomes[key].items():
-            check(name + path, ok, f"Replay with --suite generated --seed {seed} --case {key}")
-        row = encoded.get(key, {})
-        browser[key] = dict(family=families[key], xml=xml(doc), valid=valid[key],
-                            canonical=row.get("xml"), hex=row.get("hex"))
-        failure = next((p for p, ok in outcomes[key].items() if not ok), None)
+    edits = {}
+    for i in ids:
+        if i >= 100:
+            for edit in mutations(schema, docs[str(i)], seed, i):
+                edits[f"{i}/mutation/{edit.operator}"] = edit
+    if edits:
+        outcomes.update(validate(run, xsd, {k: e.doc for k, e in edits.items()},
+                                 {k: e.valid for k, e in edits.items()}))
+    sample = {str(i): docs[str(i)] for i in ids if generated_signatures.selected(i)}
+    errors = {}
+    signed = generated_signatures.exercise(run, xsd, sample, encoded, outcomes, errors=errors)
+    summary = dict(seed=seed, cases=len(docs), families=dict(Counter(families.values())),
+                   mutations=len(edits), operators=dict(Counter(e.operator for e in edits.values())),
+                   signedCases=len(sample), assessments=len(signed),
+                   checks=sum(map(len, outcomes.values())), reductions=[])
+    for key, checks in outcomes.items():
+        index = key.split("/")[0]
+        edit = edits.get(key)
+        doc = edit.doc if edit else docs[key]
+        hint = f"Replay with --suite generated --seed {seed} --case {index}"
+        if edit:
+            hint += f" ({edit.state} at {edit.path})"
+        for path, ok in checks.items():
+            reason = errors.get((key, path))
+            check(f"generated/{seed}/{key}/{path}", ok, f"{reason}. {hint}" if reason else hint)
+        failure = next((p for p, ok in checks.items() if not ok), None)
         if failure is None or len(summary["reductions"]) >= 2:
             continue
 
         def reproduces(candidate):
-            verdict, _ = compare(run, xsd, {key: candidate}, valid, only=failure)
+            trial = {key: candidate}
+            if edit:
+                verdict = validate(run, xsd, trial, {key: edit.valid}, only=failure)
+            elif failure.startswith("signed/"):
+                # Re-sign each reduced source. Never edit and reserialize a signature.
+                identifier = find(candidate, "uniqueIdentifier")
+                if identifier is None or identifier.text != find(doc, "uniqueIdentifier").text:
+                    return False
+                reference = {key: {}}
+                if "/cose/" in failure:
+                    reference = run(NET, {key: xml(candidate)}, "--mcbor-dcc-encode")
+                verdict = {key: {}}
+                generated_signatures.exercise(run, xsd, trial, reference, verdict, only=failure)
+            else:
+                verdict, _ = compare(run, xsd, trial, valid, only=failure)
             return verdict[key].get(failure) is False
 
-        prefix = results / f"generated-{seed}-{key}"
+        prefix = results / f"generated-{seed}-{key.replace('/', '-')}"
         prefix.with_suffix(".xml").write_text(xml(doc), encoding="utf8")
         original_valid = xsd.validate_tree(doc).is_valid
         minimal, attempts = minimize(doc, reproduces, eligible=lambda d: xsd.validate_tree(d).is_valid == original_valid)
         prefix.with_suffix(".min.xml").write_text(xml(minimal), encoding="utf8")
-        summary["reductions"].append(dict(case=key, property=failure, attempts=attempts,
-                                          originalBytes=len(xml(doc).encode()), reducedBytes=len(xml(minimal).encode())))
+        record = dict(seed=seed, case=index, property=failure, attempts=attempts,
+                      operator=edit.operator if edit else None, path=edit.path if edit else None,
+                      originalBytes=len(xml(doc).encode()), reducedBytes=len(xml(minimal).encode()))
+        prefix.with_suffix(".json").write_text(json.dumps(record, indent=2), encoding="utf8")
+        summary["reductions"].append(record)
     if export:
+        browser = {k: dict(family=families[k], xml=xml(doc), valid=valid[k],
+                           canonical=encoded.get(k, {}).get("xml"), hex=encoded.get(k, {}).get("hex"))
+                   for k, doc in docs.items()}
+        variants = {k: dict(xml=xml(e.doc), valid=e.valid, path=e.path, state=e.state) for k, e in edits.items()}
         (results / "generated.json").write_text(json.dumps(dict(seed=seed, cases=browser)), encoding="utf8")
+        (results / "generated-checks.json").write_text(
+            json.dumps(dict(seed=seed, mutations=variants, assessments=signed)), encoding="utf8")
     return summary

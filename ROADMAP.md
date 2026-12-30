@@ -18,7 +18,7 @@ fixtures and both library bundles in sync for any later migration.
 | 10 | Done | [JCGM 106](vectors/conformity.py) scalar probabilities, specific and global decision risks. |
 | 11 | Done | [ILAC-G8 and JCGM 106 decisions](vectors/decisions.py) and complete XML and mCBOR-DCC statement exchange. The boundary choices and `DCC-Decision/1` description are local conventions. |
 | 12 | Done | [Joint conformity](README.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](vectors/joint_conformity.py) cover .NET, Node and browser interoperability. |
-| 20 | Done for scalar and tabular certificates | [Seeded generation and native failure reduction](README.md#generated-certificates-and-reduction), [replay and reducer tests](tests/test_generated.py) and package browser replay. |
+| 20 | Done for scalar, tabular, complex, nested and signed certificates | [Seeded generation and native failure reduction](README.md#generated-certificates-and-reduction), [replay and reducer tests](tests/test_generated.py) and package browser replay. |
 
 ## Restore and D-SI data preservation
 
@@ -53,6 +53,8 @@ fixtures and both library bundles in sync for any later migration.
 | P2.8 | Implemented | [26 DCC documents](vectors/golden/README.md#dcc-fixtures) and [11 XMLDSig documents](vectors/golden/README.md#xmldsig-fixtures) bring the corpus to 111. [Reference tests](tests/test_dcc_paths.py) check IDs, reference order, formula bounds, attachments and XML namespace scope. XMLDSig verdicts are independent of schema validity. |
 | P2.9 | Implemented | [Facet and boundary cases](vectors/xsd_constraints.py) exercise all 54 explicit facets plus lists and built-in lexical constraints. |
 | P2.10 | Implemented | [Structural combinations](vectors/xsd_structure.py) cover all 48 declared choices, sibling combinations, sequence order, repetitions, substitutions and administrative permutations. [Independent tests](tests/test_constraints.py) check the inventory and reference results. |
+| P2.11 | Implemented | [Schema-guided mutations](vectors/generated_mutations.py) pair valid and invalid edits at concrete occurrences. The PTB XSD, both peers and browsers check the predictions. |
+| P2.12 | Implemented | [Seeded complex and nested measurements](vectors/generated.py), [XMLDSig and COSE assessments](generated_signatures.py), [browser replay](runners/browser-generated.mjs) and [regression tests](tests/test_generated.py). |
 
 The [measurement corpus](README.md#complex-quantities-constants-and-nested-lists)
 adds 44 documents and 21 structural mutations to P2.1. The minimum now
