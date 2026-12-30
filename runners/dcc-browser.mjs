@@ -62,6 +62,11 @@ export function validateXml(xml) {
 }
 
 /** @param {string} xml */
+export function canonicalXml(xml) {
+    return DigitalCalibrationCertificate.parse(xml).toCanonicalXmlString();
+}
+
+/** @param {string} xml */
 export function roundTripXml(xml) {
     const first = DCCSchema.validate(xml);
     if (!first.isValid) return { valid: false, xml: '', errors: first.errors };

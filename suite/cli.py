@@ -65,7 +65,7 @@ class DccValidator(XsdValidator):
 def validator(raw_ptb=False):
     for name in ("dcc.xsd", "SI_Format.xsd", "xmldsig-core-schema.xsd"):
         reference = PTB if name == "dcc.xsd" else NET / name
-        for folder in (TS, NET):
+        for folder in (TS, NET, Path("libs/DCC.RS/schemas")):
             if (folder / name).read_text("utf8") != reference.read_text("utf8"):
                 raise ValueError(f"{folder / name} differs from {reference}")
     schema = ET.parse(str(PTB))
@@ -544,7 +544,8 @@ def main():
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
     if rust:
-        semantic += f"Rust XML and CBOR vectors {rust['readings']}, D-SI documents {rust['quantities']['documents']}, GUM models {rust['gum']} | "
+        semantic += (f"Rust XML and CBOR vectors {rust['readings']}, D-SI documents {rust['quantities']['documents']}, "
+                     f"full certificates {rust['documents']['documents']}, GUM models {rust['gum']} | ")
     if generated:
         semantic += f"Generated cases {generated['cases']}, {generated['mutations']} mutations, "
         semantic += f"{generated['signedCases']} signed (seed {args.seed}), {generated['regressions']} fixed regressions | "

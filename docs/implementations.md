@@ -8,7 +8,7 @@
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
-| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [D-SI XML quantities, scalar binary measurements, first-order GUM](#rust-interoperability) |
+| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, D-SI quantities, scalar binary measurements, first-order GUM](#rust-interoperability) |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -19,7 +19,7 @@ DCC.NET implements the envelope independently of COSE.NET. DCC.TS 0.6.0
 uses COSE.TS 0.21.0 directly, so the standalone COSE.TS 0.17.0 runner
 checks compatibility across versions. See the [crypto API comparison](CRYPTO.md).
 
-The suite compares both bundled DCC schemas with the independent PTB checkout and
+The suite compares all three bundled DCC schemas with the independent PTB checkout and
 checks that the bundled D-SI and XMLDSig schemas agree across libraries. Validation
 uses local imports. No certificate is sent to a service.
 
@@ -27,8 +27,29 @@ uses local imports. No certificate is sent to a service.
 
 The [native Rust adapter](../runners/rust) joins the default CI and Nightly runs.
 Use `python conformance.py --suite rust --strict` to run it separately.
-Add `--export` to save scalar and GUM inputs in `results/rust.json` and the
-quantity exchange in `results/rust-quantities.json`.
+Add `--export` to save scalar and GUM inputs in `results/rust.json`, the
+quantity exchange in `results/rust-quantities.json` and the complete canonical
+certificates in `results/rust-documents.json`.
+
+### Offline schema validation and complete documents
+
+The [Rust document checks](../suite/rust_documents.py) run 256 validation
+cases in CI and 475 in Nightly. The model also has to reject every invalid
+input. The separate `--suite constraints` run compares Rust with DCC.NET,
+DCC.TS and the reference across 2,704 XSD cases in 2,580 distinct documents.
+
+The model exchange uses 297 certificates in CI and 359 in Nightly. Eight paths
+cover the three writers, Rust re-reading its output and bidirectional exchanges
+between Rust and each peer. Each path must reach all 839 schema transitions
+after comparison with the source and validation by the PTB reference.
+This includes XMLDSig structure inside preserved signature blocks.
+Every path checks the 111 frozen canonical XML files byte for byte.
+Additional edits change administrative identifiers, result names and attachment
+filenames in Rust. Both peers must reproduce the independently modified source.
+
+The Rust reader validates the complete XML before constructing the model.
+Signature blocks remain opaque. Signed XML that would change during
+canonicalization must be retained in its original form.
 
 ### D-SI result quantities
 
@@ -75,9 +96,8 @@ to the 320 required D-SI schema transitions.
   inputs. `--extended` adds 26 Gram matrices. Checks cover scalar and joint
   propagation, exact variances and signed cross-covariances.
 
-The Rust model covers D-SI result payloads in DCC 3.4.0-rc.4. Full XSD validation
-is performed by dcclib. Whole-document mCBOR-DCC, signatures and browser
-execution remain outside the Rust profile.
+Whole-document mCBOR-DCC, signature verification and WebAssembly execution
+remain outside the Rust profile.
 
 ## Other readers considered
 

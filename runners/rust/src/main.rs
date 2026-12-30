@@ -110,6 +110,47 @@ fn collect(q: &Quantity, points: &mut Vec<Value>) -> Result<()> {
 
 fn execute(mode: &str, input: &str) -> Result<Value> {
     match mode {
+        "--edit-document" => {
+            let request: Value = serde_json::from_str(input)?;
+            let mut model = vanaheimr_dcc::model::Document::parse(
+                request["xml"].as_str().ok_or("missing XML")?,
+            )?
+            .into_unsigned()?;
+            model.administrative_data.core_data.unique_identifier =
+                request["id"].as_str().ok_or("missing identifier")?.into();
+            model
+                .measurement_results
+                .measurement_result
+                .first_mut()
+                .and_then(|group| group.name.content.first_mut())
+                .ok_or("missing result name")?
+                .value = request["name"]
+                .as_str()
+                .ok_or("missing result name")?
+                .into();
+            if let Some(attachment) = model.document.as_mut() {
+                attachment.file_name = request["file"].as_str().ok_or("missing file name")?.into();
+            }
+            Ok(json!({"xml": model.to_canonical_xml()?}))
+        }
+        "--document" => {
+            let doc = vanaheimr_dcc::model::Document::parse(input)?;
+            let model = doc.body();
+            Ok(json!({
+                "xml": doc.to_canonical_xml()?,
+                "id": model.administrative_data.core_data.unique_identifier,
+                "groups": model.measurement_results.measurement_result.len(),
+                "signatures": doc.signatures(),
+                "schemaLocation": model.schema_location,
+                "reportTitle": model.report_title.is_some(),
+                "comment": model.comment.is_some(),
+                "document": model.document.is_some(),
+            }))
+        }
+        "--validate" => Ok(match vanaheimr_dcc::schema::validate(input) {
+            Ok(()) => json!({"valid":true}),
+            Err(error) => json!({"valid":false,"error":error.to_string()}),
+        }),
         "--units" => {
             let doc = DigitalCalibrationCertificate::parse_quantities(input)?;
             let [Quantity::Measurement(m)] = doc.quantities() else {

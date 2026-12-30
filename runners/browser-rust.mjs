@@ -6,6 +6,51 @@ import { readFileSync } from 'node:fs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {Record<string, string>} Documents */
 
+const runner = 'runners/rust/target/release/dcc-rust-runner' + (process.platform === 'win32' ? '.exe' : '');
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {number} count
+ * @param {string[]} errors
+ */
+export async function exchangeDocuments(page, count, errors) {
+    /** @type {Documents} */
+    const data = JSON.parse(readFileSync('results/rust-documents.json', 'utf8'));
+    const ids = Object.keys(data);
+    assert.equal(ids.length, count);
+    let passed = 0;
+    for (let offset = 0; offset < ids.length; offset += 40) {
+        const batch = ids.slice(offset, offset + 40).map(id => ({ id, xml: data[id] }));
+        const output = await page.evaluate(rows => {
+            const api = /** @type {{suite: SuiteApi}} */ (/** @type {unknown} */ (globalThis)).suite;
+            return rows.map(({ id, xml }) => {
+                try {
+                    if (!api.validateXml(xml).valid) throw Error('Rejected Rust DCC');
+                    return { id, xml: api.canonicalXml(xml) };
+                } catch (error) {
+                    return { id, error: String(error) };
+                }
+            });
+        }, batch);
+        /** @type {Documents} */
+        const xml = {};
+        for (const row of output) {
+            if (row.xml !== data[row.id]) errors.push('rust/document/' + row.id + ': ' + (row.error ?? 'canonical XML mismatch'));
+            else xml[row.id] = row.xml;
+        }
+        /** @type {Record<string, {xml?: string, error?: string}>} */
+        const restored = JSON.parse(execFileSync(runner, ['--document'], {
+            input: JSON.stringify(xml), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 60000,
+        }));
+        for (const id of Object.keys(xml)) {
+            if (restored[id]?.xml === data[id]) passed++;
+            else errors.push('browser->rust/document/' + id + ': ' + (restored[id]?.error ?? 'canonical XML mismatch'));
+        }
+    }
+    if (passed !== count) errors.push(`Rust document exchange: ${passed}/${count}`);
+    return passed;
+}
+
 /**
  * @param {import('playwright').Page} page
  * @param {number} count
@@ -18,7 +63,6 @@ export async function exchangeQuantities(page, count, errors) {
     assert.equal(ids.length, count);
     assert.deepEqual(ids, Object.keys(data.hex).sort());
     assert.deepEqual(ids, Object.keys(data.points).sort());
-    const runner = 'runners/rust/target/release/dcc-rust-runner' + (process.platform === 'win32' ? '.exe' : '');
     let passed = 0;
     for (let offset = 0; offset < ids.length; offset += 25) {
         const batch = ids.slice(offset, offset + 25).map(id => ({ id, xml: data.rust[id], hex: data.hex[id] }));

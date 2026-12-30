@@ -28,8 +28,8 @@ also guard nested phase lists and constants in DCC.NET and DCC.TS.
 | --- | --- | --- |
 | R1 | Implemented | [Exact D-SI numbers, prefix conversions and uncertainty models](https://github.com/Vanaheimr/DCC.RS/tree/master/src/dsi), including correlations, dependencies and covariance data. |
 | R2 | Implemented | [Result quantities](../suite/rust_quantities.py), compact and explicit lists, complex values, constants, intervals, hybrids and nesting. [Tests](../tests/test_rust_quantities.py) require all 320 D-SI transitions in result payloads. |
-| R3 | Proposed | Native offline XSD validation. The PTB reference validates Rust output today. |
-| R4 | Proposed | Typed model for the entire DCC envelope and canonical XML. |
+| R3 | Implemented | [Offline XSD validation](../libs/DCC.RS/src/schema.rs) against all three embedded schemas, including [constraint probes](../suite/schema/constraint_suite.py) and structural mutations. |
+| R4 | Implemented | [Owned DCC model](../libs/DCC.RS/src/model) for all four rings, ordered choices, XML extensions and opaque signatures. [Canonical exchange](../suite/rust_documents.py) covers 839 transitions and 111 frozen XML documents. |
 | R5 | Proposed | Whole-document mCBOR-DCC and the frozen golden corpus. |
 | R6–R7 | Proposed | XMLDSig, COSE, trust verdicts and the classical, post-quantum and hybrid signature matrices. |
 | R8 | Proposed | Native Schematron and metrological conformity decisions. |

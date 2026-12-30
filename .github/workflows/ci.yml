@@ -202,11 +202,17 @@ jobs:
                         f"{rust['badColumns']} inconsistent columns.", file=out)
                   print(f"Minimum D-SI coverage across {len(paths)} exchange paths — "
                         f"{min(paths.values())} / 320 transitions.", file=out)
+                  model = report["rust"]["documents"]
+                  print(f"\n**DCC.RS complete documents** — {model['documents']} certificates, "
+                        f"{model['golden']} byte fixtures, {model['xsd']} XSD checks, "
+                        f"{min(model['edges'].values())} / 839 transitions on each of "
+                        f"{len(model['edges'])} paths.", file=out)
                   browser = Path("results/browser.json")
                   if browser.exists():
                       for engine, row in json.loads(browser.read_text()).items():
                           print(f"- {engine} exchanged {row.get('rustQuantities', 0)} / "
-                                f"{rust['documents']} documents with Rust.", file=out)
+                                f"{rust['documents']} D-SI documents and {row.get('rustDocuments', 0)} / "
+                                f"{model['documents']} complete certificates with Rust.", file=out)
               constraints = report["xsdConstraints"]
               print(f"\n**XSD constraints** — {constraints['facets']} facets, {constraints['choices']} choices, "
                     f"{constraints['cases']} cases, {constraints['valid']} valid and "

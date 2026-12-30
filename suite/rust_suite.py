@@ -7,7 +7,7 @@ from pathlib import Path
 import cbor2
 from lxml import etree as ET
 
-from suite import rust_quantities
+from suite import rust_documents, rust_quantities
 from suite.metrology.domain_checks import gum_matches, metrology
 from vectors import DCC, READINGS, SI, shared
 from vectors.gum import vectors as gum_vectors
@@ -150,4 +150,5 @@ def exercise(run, check, xsd, extended, export, seed, schema):
             check(f"rust/gum/{reader}/{key}", gum_matches(result, target), (target, result))
     metrology(run, check, docs, readers=(RUST,))
     quantities = rust_quantities.exercise(run, check, xsd, extended, export, seed, RUST, PEERS, schema)
-    return dict(readings=len(docs), gum=len(models), quantities=quantities)
+    documents = rust_documents.exercise(run, check, xsd, extended, export, RUST, PEERS, schema)
+    return dict(readings=len(docs), gum=len(models), quantities=quantities, documents=documents)

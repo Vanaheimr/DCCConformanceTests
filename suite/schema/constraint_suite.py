@@ -72,7 +72,7 @@ def exercise(run, check, xsd, export, ptb, folder, selected=None):
         check(f"constraints/xsd/{key}", verdict.is_valid == cases[key].valid, verdict.errors)
     for batch in batched(inputs, 400):
         docs = {k: inputs[k] for k in batch}
-        for peer in (NET, LIBRARY):
+        for peer in (NET, LIBRARY, "DCC.RS"):
             for key, result in run(peer, docs, "--validate").items():
                 check(f"constraints/{peer}/{key}", result.get("valid") is cases[key].valid, result)
                 if peer == NET:

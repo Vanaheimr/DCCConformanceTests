@@ -31,6 +31,12 @@ have passed the XML source comparisons. Rust reads the browser XML back and
 the suite checks its effective points against the original input. The report
 stores the number of successful documents per engine in `rustQuantities`.
 
+Each engine also validates complete canonical DCCs from Rust with DCC.TS.
+The browser serializes the full model, including signature blocks, and the
+native Rust adapter validates and serializes that output again. Both steps
+require byte equality with the source-checked canonical XML. The report
+records these 297 CI or 359 Nightly exchanges per engine in `rustDocuments`.
+
 ```sh
 python conformance.py --suite rust --strict --export
 node runners/browser.mjs --readings
