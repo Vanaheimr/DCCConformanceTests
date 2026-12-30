@@ -258,11 +258,11 @@ jobs:
                   for target in data["targets"]:
                       versions = ", ".join(f"{k}@{v['version']}" for k, v in target["packages"].items())
                       print(f"- {target['name']} — {versions}", file=out)
-                  print("\n| Browser | Consumer | Crypto | Bytes | Checks | 0.5.0 differences | Errors |", file=out)
-                  print("| --- | --- | --- | ---: | ---: | ---: | ---: |", file=out)
+                  print("\n| Browser | Consumer | Crypto | Bytes | Checks | Errors |", file=out)
+                  print("| --- | --- | --- | ---: | ---: | ---: |", file=out)
                   for row in data["rows"]:
                       print(f"| {row['engine']} | {row['target']} | {row['crypto']} | {row['bytes']} | "
-                            f"{row.get('checks', 0)} | {len(row.get('differences', []))} | {int('error' in row)} |", file=out)
+                            f"{row.get('checks', 0)} | {int('error' in row)} |", file=out)
               browser = Path("results/browser.json")
               if browser.exists():
                   print("\n| Browser | RFC / NIST vectors | HashML / HashSLH-DSA XML verified | Signatures (Node / .NET) | XML | Schematron | Units | Calibration | GUM | Monte Carlo | Joint MC | GUM validation | JCGM 106 | DCC decisions | Joint decisions | Verification | Resources | Uncertainty | Golden | CBOR | mCBOR-DCC | Errors |", file=out)

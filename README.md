@@ -22,8 +22,8 @@ The [roadmap](ROADMAP.md) tracks completed phases, open issues and proposals for
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
 The runners also exchange `COSE_Sign` envelopes with [COSE.NET](libs/COSE.NET)
 and [@vanaheimr/cose](https://www.npmjs.com/package/@vanaheimr/cose).
-DCC.NET implements the envelope independently of COSE.NET. DCC.TS 0.5.0
-uses COSE.TS 0.20.0 directly, so the standalone COSE.TS 0.17.0 runner
+DCC.NET implements the envelope independently of COSE.NET. DCC.TS 0.6.0
+uses COSE.TS 0.21.0 directly, so the standalone COSE.TS 0.17.0 runner
 checks compatibility across versions. See the [crypto API comparison](CRYPTO.md).
 
 The suite compares both bundled DCC schemas with the independent PTB checkout and
@@ -566,7 +566,7 @@ importing only `@vanaheimr/dcc` and once adding `@vanaheimr/dcc/crypto`.
 | --- | --- | --- |
 | `checkout` | Built DCC.TS checkout and its installed dependencies | CI and Nightly |
 | `packed` | Fresh `npm pack` tarball installed in an empty consumer, checked against the pack integrity | CI and Nightly |
-| `release` | [Registry lockfile](runners/npm-release/package-lock.json) with DCC 0.5.0, COSE 0.20.0, Metrological CBOR 0.15.0 and PTB dcc-js 2.0.0-rc.4 | CI and Nightly |
+| `release` | [Registry lockfile](runners/npm-release/package-lock.json) with DCC 0.6.0, COSE 0.21.0, Metrological CBOR 0.16.0 and PTB dcc-js 2.0.0-rc.4 | CI and Nightly |
 | `latest` | Fresh resolution of `@vanaheimr/dcc@latest` and its runtime dependencies | Nightly |
 
 The package installations disable lifecycle scripts. The [runner](runners/browser-packages.mts)
@@ -586,14 +586,12 @@ P-256, ML-DSA-65, their dual combination and the atomic composite profile.
 DCC.NET verifies all eight outputs per crypto page. Generated private keys
 stay in the browser.
 
-The published 0.5.0 artifact predates P0.2–4 and the D-SI preservation fixes.
-Only that specific registry integrity may report the listed differences. The
-checkout and pack candidate always face the current requirements, even
-with the same version string. The runner reports each difference by case
-and stage and requires agreement across browsers and bundle modes. Any
-other mismatch fails the run. See `results/browser-packages.json` for
+All consumers, including the published packages, face the same requirements
+without exceptions. Any mismatch fails the run. A later preservation fix in
+DCC.TS can therefore require a new release before the `release` and `latest`
+rows pass again. See `results/browser-packages.json` for
 package versions and integrity, bundle sizes and hashes, per-group check
-counts, differences and failures. The 18 CI configurations and 24 Nightly
+counts and failures. The 18 CI configurations and 24 Nightly
 configurations are counted separately from `results/report.json`.
 
 After building and installing the Playwright engines, run the focused matrix

@@ -1,7 +1,7 @@
 // Playwright serializes this function into the page. Only public keys and signed outputs leave it.
 import type { DCCSignatureAlgorithm, DCCSignaturePolicy } from '../libs/DCC.TS/dist/index.js';
 
-type Example = { xml: string; valid: boolean; canonical: string | null; hex: string | null; family?: string };
+type Example = { xml: string; valid: boolean; canonical: string | null; hex: string | null };
 type PublicKeys = { profile: string; keys: string[]; policy: DCCSignaturePolicy };
 type Fixtures = {
     golden: {
@@ -13,7 +13,6 @@ type Fixtures = {
     generated: { seed: number; cases: Record<string, Example> };
     uncertainty: Record<string, Example>;
     crypto: boolean;
-    published050: boolean;
     ptb: boolean;
 };
 
@@ -25,7 +24,6 @@ export async function inspectPackage(input: Fixtures) {
     }}).consumer;
     const { DCCSchema, DigitalCalibrationCertificate: Cert, DCCXmlSignature, DCCMcborSignature } = core;
     const counts: Record<string, number> = {};
-    const differences: string[] = [];
     const issued: (PublicKeys & { xml: string; hex: string })[] = [];
     function check(group: string, label: string, ok: boolean) {
         if (!ok) throw Error(group + '/' + label);
@@ -53,60 +51,7 @@ export async function inspectPackage(input: Fixtures) {
         }
     }
 
-    // These profiles predate P0.2–4 only in the registry artifact. The checkout
-    // and tarball can have exactly the same package version and must pass them.
-    const affected = new Set(['standard-params', 'expanded-params', 'interval-params', 'expanded-mixed',
-        'standard-mixed', 'per-row-distrParameter1', 'per-row-distrParameter2', 'per-row-degreesOfFreedom']);
-    const rejected = new Set(['interval-shared', 'interval-mixed', 'shared-intervalMin', 'shared-intervalMax']);
-    // Only the pinned 0.5.0 registry artifact has these exact D-SI outcomes.
-    // Always exercise both readers, even if the source cannot be represented.
-    const oldModel = new Set(['dsi-complex-local-override', 'dsi-complex-shared-qudt-cartesian',
-        'dsi-real-local-overrides', 'dsi-real-shared-sidf']);
-    const oldFields = new Set(['dsi-constant-legacy', 'dsi-listUnivariateUnc-coverageInterval',
-        'dsi-listUnivariateUnc-expandedUnc']);
-    const oldLists = new Set(['dsi-listMeasurementUncertaintyUnivariate-expandedUnc',
-        'dsi-listMeasurementUncertaintyUnivariate-coverageInterval']);
-    const oldRegions = new Set(['complex', 'columns', 'real-list', 'shared', 'row', 'joint'].flatMap(
-        owner => ['ellipsoidal', 'rectangular'].map(shape => 'dsi-legacy-' + owner + '-' + shape)));
-    function releaseDsi(id: string, doc: Fixtures['golden']['documents'][string]) {
-        const label = 'golden/' + id;
-        for (const stage of ['model', 'binary']) {
-            let parsed;
-            try {
-                parsed = stage === 'model' ? Cert.parseValidated(doc.input) : Cert.parseAuto(bytes(doc.hex));
-            } catch (error) {
-                if (!(error instanceof Error && 'code' in error)) throw error;
-                if (stage === 'model' && oldLists.has(id) && error.code === 'ERR_DSI_LIST_INVALID') {
-                    differences.push(label + '/rejected');
-                } else if (stage === 'binary' && error.code === 'ERR_MCBOR_INVALID' &&
-                    ((oldRegions.has(id) && error.message.includes("'legacyRegion'")) ||
-                     ((oldLists.has(id) || id === 'dsi-row-spellings') &&
-                      error.message.includes('Unknown D-SI univariate uncertainty kind')))) {
-                    differences.push(label + '/legacy-kind');
-                } else throw error;
-                continue;
-            }
-            const xmlOK = parsed.toCanonicalXmlString() === doc.xml;
-            const bytesOK = hex(parsed.toMcborBytes()) === doc.hex;
-            if (!xmlOK && !bytesOK && (oldFields.has(id) || (stage === 'model' &&
-                (oldModel.has(id) || oldRegions.has(id) || id === 'dsi-row-spellings')))) {
-                differences.push(label + '/' + stage);
-            } else {
-                check('golden', id + '/' + stage + '/xml', xmlOK);
-                check('golden', id + '/' + stage + '/bytes', bytesOK);
-            }
-        }
-    }
-
     for (const [id, doc] of Object.entries(documents)) {
-        if (input.published050 && id.startsWith('dsi-')) {
-            releaseDsi(id, doc);
-            continue;
-        }
-        if (input.published050 && (affected.has(id) || rejected.has(id) || id.startsWith('legacy-'))) {
-            compare('golden', id, { xml: doc.input, canonical: doc.xml, hex: doc.hex, valid: true });
-            continue;
-        }
         const original = Cert.parseValidated(doc.input);
         check('golden', id + '/xml', original.toCanonicalXmlString() === doc.xml);
         check('golden', id + '/bytes', hex(original.toMcborBytes()) === doc.hex);
@@ -123,44 +68,22 @@ export async function inspectPackage(input: Fixtures) {
     }
 
     function compare(group: string, id: string, doc: Example) {
-        const legacy = (doc.family ?? id).startsWith('legacy');
-        const interval = doc.family === 'interval';
         const label = group + '/' + id;
-        function difference(stage: string, allowed: boolean) {
-            if (!input.published050 || !allowed) throw Error(label + '/' + stage);
-            differences.push(label + '/' + stage);
-        }
         let parsed;
         try {
             parsed = Cert.parse(doc.xml);
         } catch (error) {
             if (!(error instanceof Error && 'code' in error && error.code === 'ERR_DSI_QUANTITY_INVALID')) throw error;
-            if (doc.valid) difference('rejected', rejected.has(id) || interval);
-            else check(group, id + '/reject', true);
-        }
-        if (!doc.valid) {
-            if (parsed) difference('accepted', id === 'bad-uncertainty' || id === 'bad-standardUnc');
+            if (doc.valid) throw Error(label + '/rejected: ' + error.message);
+            check(group, id + '/reject', true);
             return;
         }
+        if (!doc.valid) throw Error(label + '/accepted');
         if (!doc.hex || !doc.canonical) throw Error('Missing reference ' + id);
-        if (parsed) {
-            const matches = parsed.toCanonicalXmlString() === doc.canonical && hex(parsed.toMcborBytes()) === doc.hex;
-            if (matches) check(group, id + '/model', true);
-            else difference('model', legacy || affected.has(id) || interval || doc.family === 'standard' || doc.family === 'expanded');
-        }
-        // Exercise decoding independently even when the XML reader rejected the input.
-        let decoded;
-        try {
-            decoded = Cert.parseAuto(bytes(doc.hex));
-        } catch (error) {
-            if (!(error instanceof Error && 'code' in error && error.code === 'ERR_MCBOR_INVALID' &&
-                error.message.includes('Unknown D-SI univariate uncertainty kind'))) throw error;
-            difference('legacy-kind', legacy);
-            return;
-        }
+        check(group, id + '/model', parsed.toCanonicalXmlString() === doc.canonical && hex(parsed.toMcborBytes()) === doc.hex);
+        const decoded = Cert.parseAuto(bytes(doc.hex));
         check(group, id + '/binary', hex(decoded.toMcborBytes()) === doc.hex);
-        if (decoded.toCanonicalXmlString() === doc.canonical) check(group, id + '/decode', true);
-        else difference('decode', interval || id === 'interval-params' || id === 'interval-mixed');
+        check(group, id + '/decode', decoded.toCanonicalXmlString() === doc.canonical);
     }
 
     if (Key) {
@@ -213,5 +136,5 @@ export async function inspectPackage(input: Fixtures) {
             }
         } finally { ec.destroy(); pq.destroy(); composite.destroy(); }
     }
-    return { counts, differences, issued };
+    return { counts, issued };
 }

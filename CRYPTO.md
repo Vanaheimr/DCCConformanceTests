@@ -1,6 +1,6 @@
 # Where DCC and COSE should share cryptography
 
-**DCC.TS 0.5.0 update.** DCC.TS now uses [COSE.TS 0.20.0](libs/DCC.TS/docs/cose.md)
+**DCC.TS 0.6.0 update.** DCC.TS now uses [COSE.TS 0.21.0](libs/DCC.TS/docs/cose.md)
 for headers, envelopes and `Sig_structure`. The standalone runner still uses
 COSE.TS 0.17.0 for cross-version checks. DCC.NET and COSE.NET retain separate
 envelope implementations. The comparison and proposals below describe the

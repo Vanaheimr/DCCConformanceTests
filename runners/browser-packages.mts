@@ -13,7 +13,6 @@ type Fixtures = Parameters<typeof inspectPackage>[0];
 type Output = Awaited<ReturnType<typeof inspectPackage>>;
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 const targets: Target[] = read(process.argv[2]);
-const release = read('runners/npm-release/package-lock.json').packages['node_modules/@vanaheimr/dcc'];
 const golden: Fixtures['golden'] = read('results/golden.json');
 const generated: Fixtures['generated'] = read('results/generated.json');
 const uncertainty: Fixtures['uncertainty'] = read('results/uncertainty.json');
@@ -77,8 +76,6 @@ async function exercise(browser: Browser, app: Awaited<ReturnType<typeof bundle>
         assert.deepEqual(errors, []);
         const output = await page.evaluate(inspectPackage, {
             golden, generated, uncertainty, crypto: app.crypto, ptb: app.ptb,
-            published050: ['release', 'latest'].includes(app.target.name) && release.version === '0.5.0' &&
-                app.target.packages['@vanaheimr/dcc'].integrity === release.integrity,
         });
         assert.deepEqual(errors, []);
         assert.equal(output.issued.length, app.crypto ? 4 : 0);
@@ -103,7 +100,6 @@ function verifyWithDotnet(issued: Output['issued']) {
 }
 
 const rows: Record<string, unknown>[] = [];
-const observed = new Map<string, string[]>();
 function save() {
     writeFileSync('results/browser-packages.json', JSON.stringify({
         seed: generated.seed, generated: Object.keys(generated.cases).length,
@@ -122,15 +118,11 @@ for (const engine of [chromium, firefox, webkit]) {
                 crypto: app.crypto, bytes: app.bytes, sha256: app.sha256 };
             const id = [row.engine, row.target, row.crypto ? 'crypto' : 'core'].join('/');
             try {
-                const { issued, counts, differences } = await exercise(browser, app);
-                // Even known release differences must agree across all engines and both entry modes.
-                const baseline = observed.get(app.target.name);
-                if (baseline) assert.deepEqual(differences, baseline, id + ' differs from the first browser');
-                else observed.set(app.target.name, differences);
+                const { issued, counts } = await exercise(browser, app);
                 if (issued.length) counts.dotnet = verifyWithDotnet(issued);
                 const checks = Object.values(counts).reduce((a, b) => a + b, 0);
-                rows.push({ ...row, checks, counts, differences });
-                console.log(id, checks, 'passed,', differences.length, 'published 0.5.0 differences');
+                rows.push({ ...row, checks, counts });
+                console.log(id, checks, 'passed');
             } catch (error) {
                 rows.push({ ...row, error: String(error) });
                 console.error(id, error);
