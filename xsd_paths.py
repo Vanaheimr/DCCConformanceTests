@@ -33,6 +33,8 @@ class Schema:
 
     def __init__(self, ptb, folder):
         self.nodes = {}
+        self.types = {}
+        self.fields = {}
         self.declarations = {}
         self.members = defaultdict(list)
         for file in (ptb, folder / "SI_Format.xsd", folder / "xmldsig-core-schema.xsd"):
@@ -64,23 +66,27 @@ class Schema:
         if typ is None:
             return None
         if key not in self.nodes:
-            edges = self.nodes[key] = {}
-            self.expand(typ, edges)
+            self.nodes[key] = {}
+            self.types[key] = typ
+            self.fields[key] = {}
+            self.expand(typ, key)
         return key
 
-    def expand(self, parent, edges):
+    def expand(self, parent, state):
+        edges = self.nodes[state]
         for node in parent:
             if not isinstance(node.tag, str) or node.tag == XS + "annotation":
                 continue
             kind = ET.QName(node).localname
             if kind in ("group", "attributeGroup"):
-                self.expand(self.declarations[node.tag, ref(node, "ref")], edges)
+                self.expand(self.declarations[node.tag, ref(node, "ref")], state)
             elif kind in ("sequence", "all", "choice", "simpleContent", "complexContent", "extension"):
                 if kind == "extension" and (XS + "complexType", ref(node, "base")) in self.declarations:
-                    self.expand(self.declarations[XS + "complexType", ref(node, "base")], edges)
-                self.expand(node, edges)
+                    self.expand(self.declarations[XS + "complexType", ref(node, "base")], state)
+                self.expand(node, state)
             elif kind == "attribute":
                 edges["@" + node.get("name")] = None
+                self.fields[state]["@" + node.get("name")] = node
             elif kind == "any":
                 edges["*"] = None
             elif kind == "element":
@@ -88,6 +94,7 @@ class Schema:
                 for item in [element, *self.members.get(self.qualified(element), ())]:
                     if item.get("abstract") != "true":
                         step = self.qualified(item)
+                        self.fields[state][step] = item
                         target = self.target(item)
                         if edges.setdefault(step, target) != target:
                             raise ValueError(f"Ambiguous type for {step}")

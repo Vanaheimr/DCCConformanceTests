@@ -189,6 +189,10 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
               print(f"\nCalibration vectors per library — {report['calibrationCases']}, GUM vectors — {report['gumCases']}, Monte Carlo vectors — {report['monteCarloCases']}, joint Monte Carlo vectors — {report['jointCases']}, GUM validation vectors — {report['validationCases']}, JCGM 106 vectors — {report['conformityCases']}, decision vectors — {report['decisionCases']}, joint decisions — {report['jointDecisionCases']}", file=out)
+              constraints = report["xsdConstraints"]
+              print(f"\n**XSD constraints** — {constraints['facets']} facets, {constraints['choices']} choices, "
+                    f"{constraints['cases']} cases, {constraints['valid']} valid and "
+                    f"{constraints['documents'] - constraints['valid']} invalid documents", file=out)
               golden = report.get("golden")
               if golden:
                   print(f"\n**Golden and differential checks** — {golden['checks']} checks, "

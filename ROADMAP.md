@@ -51,13 +51,17 @@ fixtures and both library bundles in sync for any later migration.
 | P2.6 | Implemented | [11 documents and 28 mutations](vectors/xmldsig_paths.py) cover all 68 XMLDSig transitions. [Reference checks](tests/test_xmldsig_paths.py) inspect the raw signature blocks, key data, certificate, CRL and mixed content. |
 | P2.7 | Implemented | [44 additional golden documents](vectors/golden/README.md#d-si-fixtures) with source, canonical XML and deterministic mCBOR-DCC. [Independent assertions](tests/test_golden.py) inspect the wire values. |
 | P2.8 | Implemented | [26 DCC documents](vectors/golden/README.md#dcc-fixtures) and [11 XMLDSig documents](vectors/golden/README.md#xmldsig-fixtures) bring the corpus to 111. [Reference tests](tests/test_dcc_paths.py) check IDs, reference order, formula bounds, attachments and XML namespace scope. XMLDSig verdicts are independent of schema validity. |
+| P2.9 | Implemented | [Facet and boundary cases](vectors/xsd_constraints.py) exercise all 54 explicit facets plus lists and built-in lexical constraints. |
+| P2.10 | Implemented | [Structural combinations](vectors/xsd_structure.py) cover all 48 declared choices, sibling combinations, sequence order, repetitions, substitutions and administrative permutations. [Independent tests](tests/test_constraints.py) check the inventory and reference results. |
 
 The [measurement corpus](README.md#complex-quantities-constants-and-nested-lists)
 adds 44 documents and 21 structural mutations to P2.1. The minimum now
 covers 2,369 concrete paths and all 839 transitions including the entry point.
 The [path suite](path_suite.py) enforces coverage for each namespace and
-the whole graph. Combinations of choices, recursion depths and value
-constraints remain separate coverage questions.
+the whole graph. The [constraint matrix](README.md#xsd-facets-and-combinations)
+adds 2,704 cases on 2,580 distinct documents. Exhaustive recursive depths,
+arbitrary repetitions and combinations across distant subtrees remain outside
+the finite matrix.
 
 ## Other completed work
 
@@ -70,7 +74,7 @@ constraints remain separate coverage questions.
 
 | Topic | Next action |
 | --- | --- |
-| PTB reader differences | Keep raw and adapted results visible. Retire the targeted adaptations when the three original checks for [XML-01 and JS-01](FINDINGS.md) pass upstream. NET-01 and NET-02 are resolved. |
+| PTB reader differences | Keep raw and adapted results visible. Retire the targeted adaptations when the three original checks for [XML-01 and JS-01](FINDINGS.md) pass upstream. NET-01 through NET-03 are resolved. |
 | PTB GitLab connectivity | Continue [monitoring](README.md#diagnosing-ptb-gitlab-connectivity) all source attempts. The [first Nightly attempt](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156917526429) timed out on Azure, the [retry](https://github.com/Vanaheimr/DCCConformanceTests/actions/runs/50842337593/job/156926749991) succeeded. The cause remains open. |
 | DCC and COSE ownership | Deferred by agreement. Revisit the [architecture proposals](CRYPTO.md) before introducing new runtime dependencies. |
 | Decision interchange | Document and version local conventions. Check for an agreed external profile before claiming portability beyond these implementations. |

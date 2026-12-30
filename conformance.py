@@ -16,6 +16,7 @@ from lxml import etree as ET
 
 import composite
 import conformity_checks
+import constraint_suite
 import decision_checks
 import domain_checks
 import golden
@@ -287,10 +288,10 @@ def binary(docs, check):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extended", action="store_true", help="Run the full structural mutation matrix")
-    parser.add_argument("--case", help="Replay an XML or Schematron ID, or a generated index (0-99)")
+    parser.add_argument("--case", help="Replay an XML, constraint or Schematron ID, or a generated index (0-99)")
     parser.add_argument("--seed", type=int, default=generated_suite.DEFAULT_SEED, help="Generated certificate seed")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "constraints", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -299,8 +300,8 @@ def main():
     args = parser.parse_args()
     if args.case and args.profile:
         parser.error("--case and --profile cannot be combined")
-    if args.case and args.suite not in ("all", "xml", "schematron", "generated"):
-        parser.error("--case selects an XML, generated or Schematron vector")
+    if args.case and args.suite not in ("all", "xml", "constraints", "schematron", "generated"):
+        parser.error("--case selects an XML, constraint, generated or Schematron vector")
     if args.suite == "generated" and args.case is not None and (not args.case.isdecimal() or int(args.case) >= 100):
         parser.error("Generated --case must be an index from 0 to 99")
     if args.profile and args.suite not in ("all", "signatures", "composite", "mcbor"):
@@ -337,7 +338,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources", "uncertainty", "generated") or (args.suite == "mcbor" and args.profile):
+    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources", "uncertainty", "generated", "constraints") or (args.suite == "mcbor" and args.profile):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -493,6 +494,9 @@ def main():
     path_summary = {}
     if args.suite in ("all", "paths"):
         path_summary = path_suite.exercise(run, check, xsd, args.export, positives, PTB, NET)
+    constraints = {}
+    if args.suite in ("all", "constraints"):
+        constraints = constraint_suite.exercise(run, check, xsd, args.export, PTB, NET, args.case)
     golden_summary = {}
     if args.suite in ("all", "mcbor", "golden") and args.profile is None:
         probe = next(iter(composite.REGISTRY))
@@ -555,6 +559,8 @@ def main():
     if path_summary:
         semantic += (f"XSD edges {path_summary['reachedEdges']}/{path_summary['edges']} | "
                      f"Observed paths {path_summary['observedPaths']} | ")
+    if constraints:
+        semantic += f"XSD constraints {constraints['cases']} cases / {constraints['documents']} documents | "
     if golden_summary:
         golden_summary["checks"] = sum(c["name"].startswith(("golden/", "differential/", "mcbor-dcc/wire-identical/"))
                                        for c in checks)
@@ -581,7 +587,8 @@ def main():
                   calibrationCases=calibration_cases, gumCases=gum_cases, monteCarloCases=mc_cases,
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
-                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, xsdPaths=path_summary, verificationCases=verification_cases,
+                  rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, xsdPaths=path_summary,
+                  xsdConstraints=constraints, verificationCases=verification_cases,
                   resourceCases=resource_cases, uncertaintyCases=uncertainty_cases, generated=generated,
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,

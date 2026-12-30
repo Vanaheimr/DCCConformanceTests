@@ -175,6 +175,44 @@ Examples include a missing phase, conflicting PID alternatives, incomplete
 covariance cells and misplaced list members. These inputs never contribute
 to positive path coverage.
 
+## XSD facets and combinations
+
+The [constraint suite](constraint_suite.py) uses the pinned schemas and
+short examples of each field from the [path corpus](path_suite.py). It
+derives expected outcomes before running any reader. The same 2,704 cases
+run in CI and Nightly. Some operations yield byte-identical XML, so each
+validator checks 2,580 distinct certificates (1,146 valid, 1,434 invalid).
+Validation covers the PTB reference, DCC.NET document and stream readers,
+DCC.TS in Node, Chromium, Firefox and WebKit.
+
+| Area | Coverage |
+| --- | --- |
+| [Facets](vectors/xsd_constraints.py) | All 54 explicit declarations, including 31 enumeration values, 20 patterns, a minimum list length and both inclusive bounds. |
+| Numbers | The two endpoints of the correlation interval, adjacent binary64 values inside and outside, and the separate `NaN` union member. Lexical probes cover signs, exponents, scale, probabilities, coverage factors, degrees of freedom and historical uncertainty types. |
+| Lists and built-ins | Empty and whitespace-separated lists, invalid middle items for constrained types, calendar dates, time zone limits, durations, integer signs, identifiers, Boolean and Base64 forms. The [scalar test](tests/test_constraints.py) also isolates the whitespace-free token pattern before list splitting. |
+| [Choices](vectors/xsd_structure.py) | All 48 declared choices. Each arm alone, empty and repeated selections, every distinct pair and both orders for repeatable pairs. This includes the named primitive group and the signature property inside an XMLDSig wildcard. |
+| Siblings | 94 combinations across nine types, including all four lower and upper interval endpoint combinations for both scalar and list values. |
+| Order and multiplicity | Full sequences, adjacent swaps, zero and two occurrences of direct fields, substitution groups, repeated sequences, and every pair swap, reversal and optional-field subset in the administrative `xs:all`. |
+
+These are schema verdicts. For example, a valid XMLList may still have the
+wrong length for a measurement series. The tests omit optional ID and
+reference attributes when assembling subtrees from different documents.
+The [path suite](#xsd-paths-and-data-preservation) separately checks model
+round trips and the metrology suites check domain rules. The matrix samples
+recursive structures and unbounded repetitions at finite depths.
+
+```sh
+python conformance.py --suite constraints --strict --export
+node runners/browser.mjs --constraints
+python conformance.py --suite constraints --case choice/si:hybridType/0/pair-0-1 --strict
+```
+
+`results/xsd-constraints.json` maps each case to its expected verdict and
+input ID. The full report includes the facet inventory and choice IDs.
+With `--export`, find the exact XML by input ID in
+`results/constraint-inputs.json`. The main report records reader failures
+by input ID. A single-case replay omits full-matrix coverage totals.
+
 ## Golden vectors and byte comparisons
 
 The [language-neutral corpus](vectors/golden/README.md) contains 111 complete

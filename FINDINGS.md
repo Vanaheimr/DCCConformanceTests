@@ -54,6 +54,15 @@ fails the run.
 
 ## Resolved findings
 
+- **NET-03 — correlation spelling and time zone boundaries**. The DCC.NET
+  document and stream validators at `1998446` accepted `nan` in a D-SI
+  correlation list and a dateTime offset of `+14:01`. The reference XSD
+  and DCC.TS rejected both. [DCCSchema](libs/DCC.NET/DCC/Schemas/DCCSchema.cs)
+  now restricts the numeric arm of the correlation union and the time zone
+  syntax of date, dateTime and dateTime list items during offline compilation.
+  The embedded schema files stay unchanged. Replay the
+  [constraint suite](README.md#xsd-facets-and-combinations) or run the
+  [document and stream tests](libs/DCC.NET/DCCTests/DCCSchemaTests.cs).
 - **NET-01 — duplicate XML IDs** (resolved in DCC.NET `0e8743a`):
   `DCCSchema.CreateValidatingReaderSettings` in
   [DCCSchema.cs](libs/DCC.NET/DCC/Schemas/DCCSchema.cs) now sets
