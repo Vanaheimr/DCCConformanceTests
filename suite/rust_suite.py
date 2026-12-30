@@ -1,4 +1,4 @@
-"""Native Rust interop for single D-SI readings and first-order GUM."""
+"""Native Rust interop for D-SI result quantities, scalar mCBOR-DCC and first-order GUM."""
 from copy import deepcopy
 import json
 import sys
@@ -7,7 +7,8 @@ from pathlib import Path
 import cbor2
 from lxml import etree as ET
 
-from suite.metrology.domain_checks import gum_matches
+from suite import rust_quantities
+from suite.metrology.domain_checks import gum_matches, metrology
 from vectors import DCC, READINGS, SI, shared
 from vectors.gum import vectors as gum_vectors
 from vectors.schematron import scalar
@@ -57,7 +58,7 @@ def readings():
     return originals, golden
 
 
-def exercise(run, check, xsd, extended, export):
+def exercise(run, check, xsd, extended, export, seed, schema):
     originals, golden = readings()
     docs = {key: ET.tostring(doc, encoding="unicode") for key, doc in originals.items()}
     expected = {}
@@ -147,4 +148,6 @@ def exercise(run, check, xsd, extended, export):
         for key, result in run(reader, requests, "--gum").items():
             target = models[key][1]
             check(f"rust/gum/{reader}/{key}", gum_matches(result, target), (target, result))
-    return dict(readings=len(docs), gum=len(models))
+    metrology(run, check, docs, readers=(RUST,))
+    quantities = rust_quantities.exercise(run, check, xsd, extended, export, seed, RUST, PEERS, schema)
+    return dict(readings=len(docs), gum=len(models), quantities=quantities)

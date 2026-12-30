@@ -472,7 +472,7 @@ def main():
     x5chain_paths = {}
     rust = None
     if args.suite in ("all", "rust"):
-        rust = rust_suite.exercise(run, check, xsd, extended, args.export)
+        rust = rust_suite.exercise(run, check, xsd, extended, args.export, args.seed, Schema(PTB, NET))
     generated = None
     if args.suite in ("all", "generated"):
         generated = generated_suite.exercise(run, check, xsd, extended, args.export, args.seed, args.case,
@@ -544,7 +544,7 @@ def main():
     ptb_summary = "raw PTB" if args.raw_ptb else f"{len(upstream)} upstream deviations before adaptation"
     semantic = f"Schematron vectors {len(schematron['cases'])} | " if schematron else ""
     if rust:
-        semantic += f"Rust XML and CBOR vectors {rust['readings']}, GUM models {rust['gum']} | "
+        semantic += f"Rust XML and CBOR vectors {rust['readings']}, D-SI documents {rust['quantities']['documents']}, GUM models {rust['gum']} | "
     if generated:
         semantic += f"Generated cases {generated['cases']}, {generated['mutations']} mutations, "
         semantic += f"{generated['signedCases']} signed (seed {args.seed}), {generated['regressions']} fixed regressions | "

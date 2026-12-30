@@ -8,7 +8,7 @@
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
-| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Scalar XML and binary measurements, first-order GUM](#rust-interoperability) |
+| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [D-SI XML quantities, scalar binary measurements, first-order GUM](#rust-interoperability) |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -27,7 +27,34 @@ uses local imports. No certificate is sent to a service.
 
 The [native Rust adapter](../runners/rust) joins the default CI and Nightly runs.
 Use `python conformance.py --suite rust --strict` to run it separately.
-Add `--export` to save the adapter inputs in `results/rust.json`.
+Add `--export` to save scalar and GUM inputs in `results/rust.json` and the
+quantity exchange in `results/rust-quantities.json`.
+
+### D-SI result quantities
+
+The [quantity checks](../suite/rust_quantities.py) use 139 certificates in CI
+and 229 in Nightly. Both include the two signed-zero regressions. Generated
+inputs use the run seed. The Rust adapter regenerates every D-SI result
+subtree from typed data. It preserves the rest of the certificate, including
+method parameters and reference lists. Preserved sections do not contribute
+to the 320 required D-SI schema transitions.
+
+- The source XML determines decimal text, component order, units, QUDT/SIDF
+  references and effective precision after applying explicit row overrides.
+  Checks distinguish point, shared and joint uncertainty. Each XML output
+  must match the source and pass the pinned PTB schema. Shared uncertainty
+  columns are compared after independent expansion.
+- Both DCC.NET and DCC.TS read and write XML with Rust. Each also encodes
+  the Rust XML as mCBOR-DCC for the other to decode. The suite checks exact
+  bytes and passes the reconstructed XML back to Rust. All eleven checked
+  paths must independently cover all 320 D-SI transitions.
+- 46 malformed documents fail XSD and all three adapters. Another 12
+  schema-valid documents have inconsistent uncertainty column lengths.
+  The readers must reject those at the model layer.
+- Rust also runs the 13 electrical conversion fixtures with independent
+  expectations for volts, amperes, watts and incompatible dimensions.
+
+### Scalar measurements and GUM
 
 - DCC.RS exchanges 46 single-reading certificates and their binary measurements
   with DCC.NET and DCC.TS in both directions. The Rust writer rebuilds the
@@ -43,12 +70,12 @@ Add `--export` to save the adapter inputs in `results/rust.json`.
 - Chromium, Firefox and WebKit encode the XML readings and decode the
   independent CBOR bytes. They verify the sign and exact re-encoding.
   Run `python conformance.py --suite rust --strict --export` followed by
-  `node runners/browser.mjs --readings` to replay the scalar vectors.
+  `node runners/browser.mjs --readings` to replay both scalar and quantity tests.
 - The [GUM reference](../vectors/gum.py) supplies 34 models, including 17 invalid
   inputs. `--extended` adds 26 Gram matrices. Checks cover scalar and joint
   propagation, exact variances and signed cross-covariances.
 
-This first Rust profile reads a subset of DCC 3.4.0-rc.4. Full XSD validation
+The Rust model covers D-SI result payloads in DCC 3.4.0-rc.4. Full XSD validation
 is performed by dcclib. Whole-document mCBOR-DCC, signatures and browser
 execution remain outside the Rust profile.
 

@@ -22,6 +22,20 @@ variants of pure SLH-DSA and HashSLH-DSA and include every other selected profil
 The engine versions, successful exchanges and any per-engine errors are
 recorded in `results/browser.json`.
 
+## Exchange with native Rust
+
+Each browser uses DCC.TS to read and rewrite result quantities from
+[the Rust adapter](../runners/rust). The [browser checks](../runners/browser-rust.mjs)
+compare its mCBOR-DCC bytes with the .NET reference after both full codecs
+have passed the XML source comparisons. Rust reads the browser XML back and
+the suite checks its effective points against the original input. The report
+stores the number of successful documents per engine in `rustQuantities`.
+
+```sh
+python conformance.py --suite rust --strict --export
+node runners/browser.mjs --readings
+```
+
 ## Browser package matrix
 
 [Isolated consumers](../tools/browser_packages.py) complement the full source-based

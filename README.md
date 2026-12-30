@@ -12,7 +12,7 @@ with **D-SI 2.3.0**.
 [DCC.TS](https://github.com/Vanaheimr/DCC.TS) exchange XML, mCBOR-DCC and
 signed certificates. Both run Schematron and metrology checks.
 [DCC.RS](https://github.com/Vanaheimr/DCC.RS) participates
-in scalar measurement exchange and first-order GUM tests. The suite compares
+in D-SI XML exchange, scalar mCBOR and first-order GUM tests. The suite compares
 results with the original documents, PTB schema validation, frozen bytes
 and independent calculations. It also checks that invalid inputs are rejected.
 

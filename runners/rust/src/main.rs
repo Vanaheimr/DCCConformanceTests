@@ -3,7 +3,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io;
 use vanaheimr_dcc::{
-    gum::DccGum, parse_decimal, Decimal, DigitalCalibrationCertificate, Error, Real,
+    dsi::{Point, Quantity, Values},
+    gum::DccGum,
+    parse_decimal, Decimal, DigitalCalibrationCertificate, Error, Real,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -62,8 +64,78 @@ fn gum(input: &str) -> Result<Value> {
     Ok(json!({"outputs": outputs, "covariance": covariance}))
 }
 
+fn point(values: &Values, p: Point<'_>) -> Value {
+    let kind = match values {
+        Values::Real(_) => "real",
+        Values::Constant(_) => "constant",
+        Values::Cartesian(..) => "cartesian",
+        Values::Polar(..) => "polar",
+        Values::Interval(..) => "interval",
+    };
+    json!([
+        kind,
+        p.first.as_str(),
+        p.second.map(|n| n.as_str()),
+        p.unit.as_str(),
+        p.phase.map(|u| u.as_str()),
+        p.digits,
+        p.kind,
+        p.unit_pid,
+        p.phase_pid,
+        p.uncertainty.map(|u| u.kind()),
+        p.joint.map(|u| u.kind())
+    ])
+}
+
+fn collect(q: &Quantity, points: &mut Vec<Value>) -> Result<()> {
+    match q {
+        Quantity::Measurement(m) => {
+            for i in 0..m.values.first().len() {
+                points.push(point(&m.values, m.point(i).ok_or("missing point")?));
+            }
+        }
+        Quantity::Series(s) => {
+            for (i, m) in s.rows.iter().enumerate() {
+                points.push(point(&m.values, s.row(i).ok_or("missing row")?));
+            }
+        }
+        Quantity::List { children, .. } | Quantity::Hybrid(children) => {
+            for item in children {
+                collect(item, points)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn execute(mode: &str, input: &str) -> Result<Value> {
     match mode {
+        "--units" => {
+            let doc = DigitalCalibrationCertificate::parse_quantities(input)?;
+            let [Quantity::Measurement(m)] = doc.quantities() else {
+                return Err("expected scalar".into());
+            };
+            let p = m.point(0).ok_or("missing point")?;
+            let convert = |target: &str| -> Result<Option<String>> {
+                let target = target.parse()?;
+                match p.unit.convert(p.first, &target) {
+                    Ok(n) => Ok(Some(n.to_string())),
+                    Err(Error::Unsupported(_)) => Ok(None),
+                    Err(e) => Err(e.into()),
+                }
+            };
+            Ok(
+                json!({"volts":convert(r"\volt")?,"amperes":convert(r"\ampere")?,"watts":convert(r"\watt")?}),
+            )
+        }
+        "--quantities" => {
+            let doc = DigitalCalibrationCertificate::parse_quantities(input)?;
+            let mut points = Vec::new();
+            for q in doc.quantities() {
+                collect(q, &mut points)?;
+            }
+            Ok(json!({"xml":doc.to_xml()?,"points":points,"id":doc.identifier()}))
+        }
         "--encode-reading" => {
             let doc = DigitalCalibrationCertificate::parse(input)?;
             let [real] = doc.readings() else {

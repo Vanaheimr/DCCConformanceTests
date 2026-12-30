@@ -10,7 +10,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
-  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Scalar D-SI exchange, tag 44252 and first-order GUM |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | D-SI result quantities, scalar mCBOR-DCC and first-order GUM |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |
 

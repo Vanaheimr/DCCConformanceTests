@@ -17,16 +17,23 @@ fixtures and both library bundles in sync for any later migration.
 
 ## Rust port
 
-[Initial profile](implementations.md#rust-interoperability) implemented in [DCC.RS](../libs/DCC.RS).
+The [Rust profile](implementations.md#rust-interoperability) runs against [DCC.RS](../libs/DCC.RS).
 CI and Nightly exchange scalar XML and mCBOR-DCC readings in both directions
 with DCC.NET and DCC.TS. All three run the first-order GUM reference models.
 The [signed-zero profile](MCBOR-DCC.md#31-exact-decimals--ieee-non-finite-tokens-dsinumber)
 covers scales 0–28. Two [fixed Nightly cases](generation.md#generated-certificates-and-reduction)
 also guard nested phase lists and constants in DCC.NET and DCC.TS.
 
-Next steps are broader D-SI quantity and list coverage, schema validation and
-the frozen whole-document mCBOR-DCC corpus. Signature and trust checks will
-need dedicated Rust adapters before inclusion in the crypto matrices.
+| ID | State | Scope |
+| --- | --- | --- |
+| R1 | Implemented | [Exact D-SI numbers, prefix conversions and uncertainty models](https://github.com/Vanaheimr/DCC.RS/tree/master/src/dsi), including correlations, dependencies and covariance data. |
+| R2 | Implemented | [Result quantities](../suite/rust_quantities.py), compact and explicit lists, complex values, constants, intervals, hybrids and nesting. [Tests](../tests/test_rust_quantities.py) require all 320 D-SI transitions in result payloads. |
+| R3 | Proposed | Native offline XSD validation. The PTB reference validates Rust output today. |
+| R4 | Proposed | Typed model for the entire DCC envelope and canonical XML. |
+| R5 | Proposed | Whole-document mCBOR-DCC and the frozen golden corpus. |
+| R6–R7 | Proposed | XMLDSig, COSE, trust verdicts and the classical, post-quantum and hybrid signature matrices. |
+| R8 | Proposed | Native Schematron and metrological conformity decisions. |
+| R9 | Proposed | WebAssembly execution. The current [browser tests](browsers.md) use a native Rust process. |
 
 ## Metrology and validation
 

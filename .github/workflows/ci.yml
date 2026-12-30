@@ -194,6 +194,19 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
               print(f"\nCalibration vectors per library — {report['calibrationCases']}, GUM vectors — {report['gumCases']}, Monte Carlo vectors — {report['monteCarloCases']}, joint Monte Carlo vectors — {report['jointCases']}, GUM validation vectors — {report['validationCases']}, JCGM 106 vectors — {report['conformityCases']}, decision vectors — {report['decisionCases']}, joint decisions — {report['jointDecisionCases']}", file=out)
+              rust = (report.get("rust") or {}).get("quantities")
+              if rust:
+                  paths = rust["edges"]
+                  print(f"\n**DCC.RS and D-SI** — {rust['documents']} certificates, "
+                        f"{sum(rust['points'].values())} points, {rust['invalid']} XSD rejections, "
+                        f"{rust['badColumns']} inconsistent columns.", file=out)
+                  print(f"Minimum D-SI coverage across {len(paths)} exchange paths — "
+                        f"{min(paths.values())} / 320 transitions.", file=out)
+                  browser = Path("results/browser.json")
+                  if browser.exists():
+                      for engine, row in json.loads(browser.read_text()).items():
+                          print(f"- {engine} exchanged {row.get('rustQuantities', 0)} / "
+                                f"{rust['documents']} documents with Rust.", file=out)
               constraints = report["xsdConstraints"]
               print(f"\n**XSD constraints** — {constraints['facets']} facets, {constraints['choices']} choices, "
                     f"{constraints['cases']} cases, {constraints['valid']} valid and "

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium, firefox, webkit } from 'playwright';
+import { exchangeQuantities } from './browser-rust.mjs';
 import { checkGenerated } from './browser-generated.mjs';
 import { checkGolden } from './browser-golden.mjs';
 import { checkSchematron } from './browser-schematron.mjs';
@@ -12,7 +13,7 @@ import { checkSchematron } from './browser-schematron.mjs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, generated?: number, uncertainty: number, verification: number, resources: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rustQuantities?: number, generated?: number, uncertainty: number, verification: number, resources: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -33,7 +34,7 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ rust?: { readings: number }, generated?: Parameters<typeof checkGenerated>[1], xsdConstraints?: { cases?: number, documents?: number }, xsdPaths?: { documents?: number, mutations?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ rust?: { readings: number, quantities: {documents:number} }, generated?: Parameters<typeof checkGenerated>[1], xsdConstraints?: { cases?: number, documents?: number }, xsdPaths?: { documents?: number, mutations?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
 const uncertaintyOnly = process.argv.includes('--uncertainty');
@@ -250,6 +251,7 @@ async function exercise(engine) {
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
         let readingCount = 0;
+        let rustQuantities = 0;
         if (report.rust && (readingsOnly || process.argv.length === 2)) {
             /** @type {{xml: Record<string, string>, hex: Record<string, string>}} */
             const data = JSON.parse(read('results/rust.json'));
@@ -270,7 +272,9 @@ async function exercise(engine) {
                 }
             }
             console.log(engine.name(), 'Standalone mCBOR-DCC readings:', readingCount);
-            if (readingsOnly) return { ...emptyResult(browser.version(), errors), mcbor: readingCount };
+            rustQuantities = await exchangeQuantities(page, report.rust.quantities.documents, errors);
+            console.log(engine.name(), 'D-SI documents exchanged with Rust:', rustQuantities);
+            if (readingsOnly) return { ...emptyResult(browser.version(), errors), mcbor: readingCount, rustQuantities };
         }
         let generated = 0;
         if (report.generated && (generatedOnly || process.argv.length === 2)) {
@@ -872,7 +876,7 @@ async function exercise(engine) {
 
         return {
             version: browser.version(),
-            generated, uncertainty, verification, resources, golden, rfcVectors,
+            rustQuantities, generated, uncertainty, verification, resources, golden, rfcVectors,
             hashVectors,
             hashXmlVerified,
             hashMlXmlVerified,

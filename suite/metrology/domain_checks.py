@@ -13,7 +13,7 @@ from vectors.gum_budget import vectors as budget_vectors
 from vectors.monte_carlo import vectors as mc_vectors, reference as mc_reference
 
 
-def metrology(run, check, docs):
+def metrology(run, check, docs, readers=("DCC.NET", "DCC.TS")):
     # Independent base-unit results. Null means the conversion must reject that dimension.
     expected = {
         "dc-voltage": ("volts", "800"), "reverse-current": ("amperes", "-12.345"),
@@ -25,7 +25,7 @@ def metrology(run, check, docs):
     }
     if expected.keys() != READINGS.keys():
         raise ValueError("Missing physical conversion expectation")
-    for reader in ("DCC.NET", "DCC.TS"):
+    for reader in readers:
         inputs = {k: v for k, v in docs.items() if k in expected}
         for key, result in run(reader, inputs, "--units").items():
             dimension, value = expected[key]
