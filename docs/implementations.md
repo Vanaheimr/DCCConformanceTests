@@ -15,7 +15,7 @@
 [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) is a build dependency of DCC.NET.
 The runners also exchange `COSE_Sign` envelopes with [COSE.NET](../libs/COSE.NET)
 and [@vanaheimr/cose](https://www.npmjs.com/package/@vanaheimr/cose).
-DCC.NET implements the envelope independently of COSE.NET. DCC.TS 0.6.0
+DCC.NET implements the envelope independently of COSE.NET. DCC.TS 0.7.0
 uses COSE.TS 0.21.0 directly, so the standalone COSE.TS 0.17.0 runner
 checks compatibility across versions. See the [crypto API comparison](CRYPTO.md).
 

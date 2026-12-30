@@ -2,7 +2,7 @@
   "name": "dcc-browser-consumer",
   "private": true,
   "dependencies": {
-    "@vanaheimr/dcc": "0.6.0",
+    "@vanaheimr/dcc": "0.7.0",
     "dcc-js": "2.0.0-rc.4"
   }
 }

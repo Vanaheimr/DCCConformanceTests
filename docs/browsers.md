@@ -53,7 +53,7 @@ importing only `@vanaheimr/dcc` and once adding `@vanaheimr/dcc/crypto`.
 | --- | --- | --- |
 | `checkout` | Built DCC.TS checkout and its installed dependencies | CI and Nightly |
 | `packed` | Fresh `npm pack` tarball installed in an empty consumer, checked against the pack integrity | CI and Nightly |
-| `release` | [Registry lockfile](../runners/npm-release/package-lock.json) with DCC 0.6.0, COSE 0.21.0, Metrological CBOR 0.16.0 and PTB dcc-js 2.0.0-rc.4 | CI and Nightly |
+| `release` | [Registry lockfile](../runners/npm-release/package-lock.json) with DCC 0.7.0, COSE 0.21.0, Metrological CBOR 0.16.0 and PTB dcc-js 2.0.0-rc.4 | CI and Nightly |
 | `latest` | Fresh resolution of `@vanaheimr/dcc@latest` and its runtime dependencies | Nightly |
 
 The package installations disable lifecycle scripts. The [runner](../runners/browser-packages.mts)
@@ -65,7 +65,9 @@ keys supplied by callers.
 
 [Browser checks](../runners/package-checks.mts) cover the 111 frozen documents,
 D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
-and the generated certificates below. The pinned release also round-trips
+and the generated certificates below. Every package also runs the three
+[signed-zero regressions](generation.md#generated-certificates-and-reduction)
+in full CI and Nightly runs. The pinned release also round-trips
 three readings through the published PTB package. Crypto pages verify all
 five frozen COSE messages, check all 12 XMLDSig verdicts, reject mutations and reproduce Ed25519 XMLDSig
 and COSE bytes. They create fresh XML and COSE signatures using WebCrypto

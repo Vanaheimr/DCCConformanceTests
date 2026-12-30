@@ -28,6 +28,8 @@ class GeneratedCertificates(unittest.TestCase):
         self.assertEqual(phases.text.split()[-1], "-0.00")
         constant = generate(59, 426).find(".//" + SI + "hybrid/" + SI + "constant[2]/" + SI + "value")
         self.assertEqual(constant.text, "-0.000")
+        imaginary = generate(64, 772).find(".//" + SI + "complexListXMLList/" + SI + "valueImagXMLList")
+        self.assertEqual(imaginary.text.split(), ["86.61980", "-29.95420", "-0.00"])
 
     def test_seed_and_index_replay(self):
         for index in range(len(FAMILIES)):

@@ -21,8 +21,8 @@ The [Rust profile](implementations.md#rust-interoperability) runs against [DCC.R
 CI and Nightly exchange complete XML and mCBOR-DCC certificates in both directions
 with DCC.NET and DCC.TS. All three run the first-order GUM reference models.
 The [signed-zero profile](MCBOR-DCC.md#31-exact-decimals--ieee-non-finite-tokens-dsinumber)
-covers scales 0–28. Two [fixed Nightly cases](generation.md#generated-certificates-and-reduction)
-also guard nested phase lists and constants in DCC.NET and DCC.TS.
+covers scales 0–28. Three [fixed Nightly cases](generation.md#generated-certificates-and-reduction)
+also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS.
 
 | ID | State | Scope |
 | --- | --- | --- |

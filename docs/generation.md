@@ -33,15 +33,18 @@ Each kind of list nests two to five levels deep, including mixed documents.
 | CI, seed 340 | 0–19 and 100–179 | 100 | 160 | 10 |
 | Nightly, workflow run number | 0–999 | 1,000 | 1,800 | 114 |
 
-Both profiles also replay two fixed Nightly regressions independently of the
+Both profiles also replay three fixed Nightly regressions independently of the
 current seed. Seed 58, case 419 ends a nested complex phase list with `-0.00`.
 Seed 59, case 426 puts `-0.000` in the second constant of a hybrid quantity.
+Seed 64, case 772 ends the imaginary component list with `-0.00`. The
+published 0.6.0 package lost this sign in both XML and mCBOR-DCC.
 The checks compare XML, canonical XML and mCBOR-DCC round trips with the
 source. Chromium, Firefox and WebKit replay both examples from the export.
 
 ```bash
 python conformance.py --suite generated --seed 58 --case 419 --strict
 python conformance.py --suite generated --seed 59 --case 426 --strict
+python conformance.py --suite generated --seed 64 --case 772 --strict
 ```
 
 Replay an index with the seed in the report. The same index selects the

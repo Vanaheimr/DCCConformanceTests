@@ -19,8 +19,12 @@ from suite.schema.xsd_paths import snapshot
 FAMILIES = ("scalar", "expanded-scalar", "legacy-scalar", "plain-list", "standard",
             "expanded", "interval", "legacy", "legacy-interval", "invalid")
 DEFAULT_SEED = 340
-# Fixed source identities for the two independent signed-zero regressions.
-ZERO_CASES = {(58, 419): ("valuePhaseXMLList", "-0.00"), (59, 426): ("value", "-0.000")}
+# Fixed source identities for signed-zero regressions, independent of the run seed.
+ZERO_CASES = {
+    (58, 419): ("valuePhaseXMLList", "-0.00"),
+    (59, 426): ("value", "-0.000"),
+    (64, 772): ("valueImagXMLList", "-0.00"),
+}
 LIMIT = 1000
 MODELS = (NET, LIBRARY)
 

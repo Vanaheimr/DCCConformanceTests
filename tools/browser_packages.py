@@ -53,9 +53,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--latest", action="store_true", help="Also resolve the current npm latest and runtime dependencies")
     args = parser.parse_args()
-    for fixture in ("golden", "uncertainty", "generated"):
+    for fixture in ("golden", "uncertainty", "generated", "generated-checks"):
         if not Path(f"results/{fixture}.json").is_file():
-            parser.error(f"Run python conformance.py --suite {fixture} --export first")
+            suite = fixture.removesuffix("-checks")
+            parser.error(f"Run python conformance.py --suite {suite} --export first")
     with TemporaryDirectory(prefix="dcc-browser-") as work:
         source = json.loads((DCC / "package.json").read_text(encoding="utf8"))
         targets = [{"name": "checkout", "root": str(DCC.resolve()), "packages": {
