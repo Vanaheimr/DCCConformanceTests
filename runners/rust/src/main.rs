@@ -110,6 +110,18 @@ fn collect(q: &Quantity, points: &mut Vec<Value>) -> Result<()> {
 
 fn execute(mode: &str, input: &str) -> Result<Value> {
     match mode {
+        "--mcbor-dcc-encode" => {
+            let doc = vanaheimr_dcc::Document::parse(input)?;
+            Ok(
+                json!({"xml":doc.to_canonical_xml()?, "hex":hex::encode(doc.to_mcbor()?), "valid":true}),
+            )
+        }
+        "--mcbor-dcc-decode" => {
+            let doc = vanaheimr_dcc::mcbor::McborDocument::from_mcbor(&hex::decode(input)?)?;
+            Ok(
+                json!({"xml":doc.to_canonical_xml()?, "hex":hex::encode(doc.to_mcbor()?), "valid":true}),
+            )
+        }
         "--edit-document" => {
             let request: Value = serde_json::from_str(input)?;
             let mut model = vanaheimr_dcc::model::Document::parse(

@@ -14,6 +14,12 @@ Deterministic binary **Metrological CBOR** representation of **PTB Digital Calib
 
 ---
 
+The [Rust codec](../libs/DCC.RS/src/model/mcbor) implements the payload
+and XMLDSig transport in sections 1–5 for **3.4.0-rc.4**. It uses
+[MetrologicalCBOR.RS](https://github.com/Vanaheimr/MetrologicalCBOR.RS)
+for deterministic CBOR. Section 6 covers the separate COSE envelope,
+currently exercised by DCC.NET and DCC.TS. See the [exchange tests](implementations.md#complete-mcbor-dcc-payloads).
+
 ## 1. Design Goals & Normative Invariants
 
 1. **Domain round trips.** Preserve the fields of the supported DCC model. Canonical XML can expand or collapse shared D-SI columns. The [conformance suite](xml.md#d-si-uncertainty-round-trips) compares the original fields independently and checks byte identity on binary re-encoding for its corpus.

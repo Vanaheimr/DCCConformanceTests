@@ -5,7 +5,7 @@ from pathlib import Path
 
 from lxml import etree as ET
 
-from suite import golden
+from suite import golden, rust_mcbor
 from suite.crypto.signatures import DS
 from suite.schema import path_suite
 from suite.schema.xsd_paths import HINT, differences, snapshot
@@ -84,6 +84,16 @@ def exercise(run, check, xsd, extended, export, rust, peers, schema):
 
     positives = {k: xml for k, xml in cases.items() if valid[k] and not k.startswith("lexical-")}
     inputs = dict(path_suite.sources(positives))
+    frozen_wire = {"golden/" + d["id"]: (golden.ROOT / d["mcbor"]).read_bytes()
+                   for d in golden.load_manifest()["documents"]}
+    for key, xml, raw, writer in rust_mcbor.vectors():
+        if writer is None:
+            inputs[key] = xml
+            frozen_wire[key] = raw
+    inputs["wire/mixed"] = inputs["wire/energy"].replace(
+        "</dcc:digitalCalibrationCertificate>",
+        '<dcc:comment><x:test xmlns:x="urn:t">left &amp; <![CDATA[<&>]]>right<!--ok--><x:m/></x:test>'
+        '</dcc:comment></dcc:digitalCalibrationCertificate>')
     edits(run, check, xsd, inputs, rust, peers)
     trees = {k: ET.fromstring(xml.encode()) for k, xml in inputs.items()}
     reference = {k: snapshot(tree) for k, tree in trees.items()}
@@ -133,12 +143,16 @@ def exercise(run, check, xsd, extended, export, rust, peers, schema):
 
     written = verify(rust, run(rust, inputs, "--document"), rust, None)
     verify(f"{rust}->{rust}", run(rust, written, "--document"), rust, written)
+    encoded = {}
     for peer in peers:
         # The peers expose the profile's canonical XML alongside the mCBOR bytes.
-        outgoing = verify(peer, run(peer, inputs, "--mcbor-dcc-encode"), peer, written)
+        encoded[peer] = run(peer, inputs, "--mcbor-dcc-encode")
+        outgoing = verify(peer, encoded[peer], peer, written)
         verify(f"{peer}->{rust}", run(rust, outgoing, "--document"), rust, written)
         verify(f"{rust}->{peer}", run(peer, written, "--mcbor-dcc-encode"), peer, written)
 
+    mcbor = rust_mcbor.exchange(run, check, xsd, rust, peers, inputs, written, verify, encoded, frozen_wire, export)
     if export:
         Path("results/rust-documents.json").write_text(json.dumps(written), encoding="utf8")
-    return dict(documents=len(inputs), golden=len(frozen), xsd=len(cases), invalid=len(negatives), edges=coverage)
+    return dict(documents=len(inputs), golden=len(frozen), xsd=len(cases), invalid=len(negatives),
+                edges=coverage, mcbor=mcbor)

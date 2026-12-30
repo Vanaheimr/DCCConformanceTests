@@ -78,3 +78,23 @@ fails the run.
   now preserves all repeated `xs:choice` elements and their order via
   `DCCLocation.Fields`, so `mut-duplicate-32-city` and `mut-duplicate-42-city`
   round-trip losslessly across DCC.NET, DCC.TS and dcc-js.
+
+## Binary representations
+
+Two additional probes use the [frozen voltage document](../vectors/golden/manifest.json)
+with one reading changed. DCC.NET `a573ce6` and DCC.TS `5cb7581` produce
+different deterministic payloads. These are separate interoperability cases
+in the [wire vectors](../vectors/mcbor-dcc-v1.json).
+
+- For `800.00` and `\metre\tothe{2}`, DCC.NET writes the product
+  `[[15, 2]]` and DCC.TS writes the dedicated unit identifier `140`.
+  Both decode to the same XML. DCC.RS emits the dedicated unit from XML
+  and preserves either representation when re-encoding a binary document.
+- For `1.20E+3` and `\volt`, DCC.NET emits the integer `1200` in a
+  tag 44252 reading. DCC.TS and DCC.RS retain coefficient `120` and
+  exponent `1` as a tag 4 decimal within a real map. Both values are
+  numerically equal, but the integer loses the scientific scale.
+  The positive-exponent wire check covers the scale-preserving writers.
+
+The peers still need to agree on a single choice for these inputs before
+they can join the common three-writer corpus.

@@ -207,6 +207,9 @@ jobs:
                         f"{model['golden']} byte fixtures, {model['xsd']} XSD checks, "
                         f"{min(model['edges'].values())} / 839 transitions on each of "
                         f"{len(model['edges'])} paths.", file=out)
+                  binary = model["mcbor"]
+                  print(f"**DCC.RS mCBOR-DCC v1** — {binary['documents']} certificates, "
+                        f"{binary['golden']} wire fixtures, {binary['invalid']} negative cases.", file=out)
                   browser = Path("results/browser.json")
                   if browser.exists():
                       for engine, row in json.loads(browser.read_text()).items():

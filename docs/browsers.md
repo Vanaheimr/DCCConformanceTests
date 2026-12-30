@@ -26,16 +26,17 @@ recorded in `results/browser.json`.
 
 Each browser uses DCC.TS to read and rewrite result quantities from
 [the Rust adapter](../runners/rust). The [browser checks](../runners/browser-rust.mjs)
-compare its mCBOR-DCC bytes with the .NET reference after both full codecs
+compare its mCBOR-DCC bytes with the .NET reference after all three codecs
 have passed the XML source comparisons. Rust reads the browser XML back and
 the suite checks its effective points against the original input. The report
 stores the number of successful documents per engine in `rustQuantities`.
 
 Each engine also validates complete canonical DCCs from Rust with DCC.TS.
-The browser serializes the full model, including signature blocks, and the
-native Rust adapter validates and serializes that output again. Both steps
-require byte equality with the source-checked canonical XML. The report
-records these 297 CI or 359 Nightly exchanges per engine in `rustDocuments`.
+The browser decodes the Rust payloads and encodes the XML independently.
+Native Rust reads both browser outputs. Each exchange must reproduce the
+source-checked canonical XML and the exact binary payload, including any
+opaque signature blocks. The report records these 308 CI or 370 Nightly
+exchanges per engine in `rustDocuments`.
 
 ```sh
 python conformance.py --suite rust --strict --export

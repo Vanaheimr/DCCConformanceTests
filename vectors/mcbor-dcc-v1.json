@@ -1,0 +1,21 @@
+{
+  "base": "voltage",
+  "replace": "d9acdc82c482211a0001388005",
+  "cases": [
+    {"id":"kilogram","value":"800.00","unit":"\\kilogram","hex":"d9acdc83c482211a000138801003"},
+    {"id":"speed","value":"0.001","unit":"\\metre\\second\\tothe{-1}","hex":"d9acdc82c482220182820f01820820"},
+    {"id":"rational","value":"800.00","unit":"\\metre\\tothe{1/2}","hex":"d9acdc82c482211a0001388081820f820102"},
+    {"id":"energy","value":"800.00","unit":"\\kilo\\watt\\hour","hex":"d9acdc83c482211a000138800203"},
+    {"id":"negative-zero","value":"-0.000","unit":"\\volt","hex":"a363647369647265616c64756e6974655c766f6c746576616c7565662d302e303030"},
+    {"id":"unsigned-bignum","value":"18446744073709551616","unit":"\\volt","hex":"d9acdc82c24901000000000000000005"},
+    {"id":"scaled-bignum","value":"-18446744073709551617.0000","unit":"\\volt","hex":"d9acdc82c48223c34a2710000000000000270f05"},
+    {"id":"opaque-unit","value":"800.00","unit":"\\var","hex":"a363647369647265616c64756e6974645c7661726576616c7565c482211a00013880"},
+    {"id":"positive-zero","value":"0.000","unit":"\\volt","hex":"d9acdc82c482220005"},
+    {"id":"fraction","value":"0.00120","unit":"\\volt","hex":"d9acdc82c48224187805"}
+  ],
+  "representations": [
+    {"id":"area-named","value":"800.00","unit":"\\metre\\tothe{2}","hex":"d9acdc82c482211a00013880188c","writer":"DCC.TS"},
+    {"id":"area-product","value":"800.00","unit":"\\metre\\tothe{2}","hex":"d9acdc82c482211a0001388081820f02","writer":"DCC.NET"},
+    {"id":"positive-exponent","value":"120e1","unit":"\\volt","hex":"a363647369647265616c64756e6974655c766f6c746576616c7565c482011878","writer":"DCC.TS"}
+  ]
+}

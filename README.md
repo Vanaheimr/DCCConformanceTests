@@ -12,7 +12,7 @@ with **D-SI 2.3.0**.
 [DCC.TS](https://github.com/Vanaheimr/DCC.TS) exchange XML, mCBOR-DCC and
 signed certificates. Both run Schematron and metrology checks.
 [DCC.RS](https://github.com/Vanaheimr/DCC.RS) validates XSD offline and exchanges
-complete canonical DCC-XML, D-SI quantities and scalar mCBOR measurements.
+complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
 It also runs the first-order GUM tests. The suite compares
 results with the original documents, PTB schema validation, frozen bytes
 and independent calculations. It also checks that invalid inputs are rejected.

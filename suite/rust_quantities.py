@@ -188,14 +188,16 @@ def exercise(run, check, xsd, extended, export, seed, rust, peers, schema):
         rejected = error == "Invalid column length" if key in bad_counts else error.startswith(("Invalid ", "Metrology:"))
         check(f"rust/dsi/{rust}/{key}/reject", rejected and "xml" not in row and "points" not in row, error)
 
-    wires = {}
+    native = run(rust, rewritten, "--mcbor-dcc-encode")
+    wires = {rust: {k: row["hex"] for k, row in native.items() if row.get("hex")}}
+    for key, row in run(rust, negative, "--mcbor-dcc-encode").items():
+        check(f"rust/dsi/{rust}/{key}/reject-binary", "error" in row and "hex" not in row, row.get("error"))
     for peer, other in (peers, peers[::-1]):
         outgoing = verify(peer, run(peer, inputs), peer)
         verify(f"{peer}->{rust}", run(rust, outgoing, "--quantities"), rust)
         verify(f"{rust}->{peer}", run(peer, rewritten), peer)
 
-        # Only the two full-document codecs handle binary DCCs. Rust supplies
-        # and re-reads XML at the two ends of each independent binary bridge.
+        # Retain the peer bridge and cross the binary boundary directly with Rust.
         encoded = run(peer, rewritten, "--mcbor-dcc-encode")
         wires[peer] = {k: row["hex"] for k, row in encoded.items() if row.get("hex")}
         decoded = run(other, wires[peer], "--mcbor-dcc-decode")
@@ -206,6 +208,17 @@ def exercise(run, check, xsd, extended, export, seed, rust, peers, schema):
                   row.get("error", "missing or changed mCBOR-DCC"))
         restored = verify(path, decoded, other)
         verify(f"{path}->{rust}", run(rust, restored, "--quantities"), rust)
+
+        for writer, reader in ((rust, peer), (peer, rust)):
+            path = f"{writer}->mcbor->{reader}"
+            decoded = run(reader, wires[writer], "--mcbor-dcc-decode")
+            for key in originals:
+                wire = wires[writer].get(key)
+                row = decoded.get(key, {})
+                check(f"rust/dsi/{path}/{key}/bytes", bool(wire) and row.get("valid") is True
+                      and wire == row.get("hex") == wires[reader].get(key), row.get("error", native[key].get("error")))
+            restored = verify(path, decoded, None)
+            verify(f"{path}->points", run(rust, restored, "--quantities"), rust)
 
         for key, row in run(peer, negative).items():
             if key in bad_counts:

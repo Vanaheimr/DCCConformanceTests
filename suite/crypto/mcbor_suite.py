@@ -15,6 +15,7 @@ from suite.crypto import signatures
 NET = signatures.NET
 PORTABLE = signatures.PORTABLE
 LIBRARY = signatures.LIBRARY
+RUST = "DCC.RS"
 COSE_NET = "COSE.NET"
 COSE_TS = "COSE.TS"
 ALL = signatures.ALL
@@ -288,6 +289,8 @@ def exercise_documents(run, check, xsd, content, projection, positives):
 
     net_encoded = run(NET, inputs, "--mcbor-dcc-encode")
     ts_encoded = run(LIBRARY, inputs, "--mcbor-dcc-encode")
+    rs_encoded = run(RUST, inputs, "--mcbor-dcc-encode")
+    rs_hex_batch = {key: row["hex"] for key, row in rs_encoded.items() if row.get("hex")}
 
     net_hex_batch = {}
     ts_hex_batch = {}
@@ -296,6 +299,9 @@ def exercise_documents(run, check, xsd, content, projection, positives):
         t_res = ts_encoded.get(key, {})
         n_hex = n_res.get("hex", "")
         t_hex = t_res.get("hex", "")
+        r_hex = rs_hex_batch.get(key, "")
+        check(f"mcbor-dcc/encode/{RUST}/{key}", r_hex.startswith("d9d9f7"), rs_encoded[key].get("error"))
+        golden.compare(check, f"mcbor-dcc/wire-identical/{RUST}/{key}", bytes.fromhex(n_hex), bytes.fromhex(r_hex))
         check(f"mcbor-dcc/encode/DCC.NET/{key}", bool(n_hex) and n_hex.startswith("d9d9f7"), n_res)
         check(f"mcbor-dcc/encode/DCC.TS/{key}", bool(t_hex) and t_hex.startswith("d9d9f7"), t_res)
         if n_hex and t_hex:
@@ -309,6 +315,10 @@ def exercise_documents(run, check, xsd, content, projection, positives):
     for path_label, reader, batch, encoded in (
         ("DCC.NET->DCC.TS", LIBRARY, net_hex_batch, net_encoded),
         ("DCC.TS->DCC.NET", NET, ts_hex_batch, ts_encoded),
+        ("DCC.RS->DCC.NET", NET, rs_hex_batch, rs_encoded),
+        ("DCC.RS->DCC.TS", LIBRARY, rs_hex_batch, rs_encoded),
+        ("DCC.NET->DCC.RS", RUST, net_hex_batch, net_encoded),
+        ("DCC.TS->DCC.RS", RUST, ts_hex_batch, ts_encoded),
     ):
         xml_batch = {key: encoded[key]["xml"] for key in batch}
         reparsed = run(reader, xml_batch, "--mcbor-dcc-encode")
@@ -319,10 +329,13 @@ def exercise_documents(run, check, xsd, content, projection, positives):
                 golden.compare(check, path + "/xml", xml_batch[key].encode(), row.get("xml", "").encode(), xml=True)
                 golden.compare(check, path + "/mcbor", bytes.fromhex(batch[key]), bytes.fromhex(row.get("hex", "")))
             check(f"mcbor-dcc/{path_label}/{key}/valid", res.get("valid") is True, res.get("error", res.get("errors")))
-            check(f"mcbor-dcc/{path_label}/{key}/model", res.get("model") == projection(orig),
-                  res.get("error", res.get("model")))
+            if reader != RUST:
+                check(f"mcbor-dcc/{path_label}/{key}/model", res.get("model") == projection(orig),
+                      res.get("error", res.get("model")))
             if res.get("xml"):
                 doc = ET.fromstring(res["xml"].encode())
+                if reader == RUST:
+                    check(f"mcbor-dcc/{path_label}/{key}/projection", projection(doc) == projection(orig), key)
                 verdict = xsd.validate_tree(doc)
                 check(f"mcbor-dcc/{path_label}/{key}/xsd", verdict.is_valid, verdict.errors)
                 check(f"mcbor-dcc/{path_label}/{key}/content", content(doc) == content(orig), res["xml"][:300])
@@ -331,7 +344,7 @@ def exercise_documents(run, check, xsd, content, projection, positives):
     sample_hex = net_hex_batch.get("dc-voltage") or next(iter(net_hex_batch.values()), "")
     if sample_hex:
         bad_batch = dict(_unsigned_nondeterministic_mutations(sample_hex))
-        for reader in (NET, LIBRARY):
+        for reader in (NET, LIBRARY, RUST):
             for mut_name, res in run(reader, bad_batch, "--mcbor-dcc-decode").items():
                 check(f"mcbor-dcc/strict-deterministic/{mut_name}/{reader}",
                       "error" in res and not res.get("valid"), res)
@@ -359,7 +372,7 @@ def exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh=True):
     # 1. Non-canonical signed XML guard (pretty-printed input signed raw must be rejected by mCBOR encoder)
     pretty_signed = run(LIBRARY, {"raw:p256#pretty": source}, "--sign")["raw:p256#pretty"]
     if "xml" in pretty_signed:
-        for encoder in (NET, LIBRARY):
+        for encoder in (NET, LIBRARY, RUST):
             guarded = run(encoder, {"non-canonical": pretty_signed["xml"]}, "--mcbor-dcc-encode")["non-canonical"]
             check(f"mcbor-dcc/non-canonical-guard/{encoder}", "error" in guarded and "hex" not in guarded, guarded)
 
@@ -402,6 +415,21 @@ def exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh=True):
                 continue
 
             expected_sig_count = len(profile.split("+"))
+            # Compare the exact payload, independently of COSE verification below.
+            payload = cbor2.loads(bytes.fromhex(cose_signed["hex"])).value[2]
+            # Section 5 requires uppercase UTF-8. Only the XML declaration
+            # differs in .NET. Feed the original signed input to every codec.
+            declaration = '<?xml version="1.0" encoding="utf-8"?>'
+            canonical = xml_signed["xml"]
+            if canonical.startswith(declaration):
+                canonical = '<?xml version="1.0" encoding="UTF-8"?>' + canonical[len(declaration):]
+            encoded = run(RUST, {profile: xml_signed["xml"]}, "--mcbor-dcc-encode")[profile]
+            decoded = run(RUST, {profile: payload.hex()}, "--mcbor-dcc-decode")[profile]
+            for mode, row in (("encode", encoded), ("decode", decoded)):
+                path = f"{label}/{RUST}/{mode}"
+                check(path + "/valid", row.get("valid") is True, row.get("error"))
+                golden.compare(check, path + "/bytes", payload, bytes.fromhex(row.get("hex", "")))
+                golden.compare(check, path + "/xml", canonical.encode(), row.get("xml", "").encode(), xml=True)
             for cose_reader in (NET, LIBRARY):
                 req = json.dumps(dict(hex=cose_signed["hex"], profile="p256",
                                       keys=cose_signed["keys"], policy=ALL, embedded=False))

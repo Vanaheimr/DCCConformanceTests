@@ -8,7 +8,7 @@
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
-| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, D-SI quantities, scalar binary measurements, first-order GUM](#rust-interoperability) |
+| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, mCBOR-DCC v1, D-SI quantities, first-order GUM](#rust-interoperability) |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -29,7 +29,7 @@ The [native Rust adapter](../runners/rust) joins the default CI and Nightly runs
 Use `python conformance.py --suite rust --strict` to run it separately.
 Add `--export` to save scalar and GUM inputs in `results/rust.json`, the
 quantity exchange in `results/rust-quantities.json` and the complete canonical
-certificates in `results/rust-documents.json`.
+certificates in `results/rust-documents.json` and `results/rust-mcbor.json`.
 
 ### Offline schema validation and complete documents
 
@@ -38,7 +38,7 @@ cases in CI and 475 in Nightly. The model also has to reject every invalid
 input. The separate `--suite constraints` run compares Rust with DCC.NET,
 DCC.TS and the reference across 2,704 XSD cases in 2,580 distinct documents.
 
-The model exchange uses 297 certificates in CI and 359 in Nightly. Eight paths
+The model exchange uses 308 certificates in CI and 370 in Nightly. Eight XML paths
 cover the three writers, Rust re-reading its output and bidirectional exchanges
 between Rust and each peer. Each path must reach all 839 schema transitions
 after comparison with the source and validation by the PTB reference.
@@ -49,7 +49,29 @@ filenames in Rust. Both peers must reproduce the independently modified source.
 
 The Rust reader validates the complete XML before constructing the model.
 Signature blocks remain opaque. Signed XML that would change during
-canonicalization must be retained in its original form.
+canonicalization must be retained in its original form. The .NET writer's
+lowercase `utf-8` in the XML declaration is the only permitted difference.
+The [signed exchange](../suite/crypto/mcbor_suite.py) also compares the
+Rust bytes with the exact payload inside each peer's COSE envelope.
+The .NET and TypeScript peers perform signature verification.
+
+### Complete mCBOR-DCC payloads
+
+The [binary exchange](../suite/rust_mcbor.py) adds five paths. Rust decodes
+its own output and exchanges payloads in both directions with each peer.
+All five paths require all 839 transitions, PTB XSD validation, comparison
+with the source and byte-exact re-encoding. The golden suite also runs the
+Rust adapter on the original XML, canonical XML and frozen bytes of all 111
+documents. COSE messages remain separate.
+
+The [wire variants](../vectors/mcbor-dcc-v1.json) replace the unique tag
+44252 item in the frozen voltage payload. Each replacement is one complete
+CBOR item, so no enclosing map or array length changes. Ten cases run across
+all writers. Three additional representations cover both square-metre unit
+encodings and positive scientific scale (see [findings](FINDINGS.md#binary-representations)).
+The [independent tests](../tests/test_rust_mcbor.py) check decimal tuples,
+unit identifiers, powers and deterministic CBOR. Eighteen mutations exercise
+the framing, deterministic encoding, version checks, signatures and signed zero.
 
 ### D-SI result quantities
 
@@ -67,7 +89,8 @@ to the 320 required D-SI schema transitions.
   columns are compared after independent expansion.
 - Both DCC.NET and DCC.TS read and write XML with Rust. Each also encodes
   the Rust XML as mCBOR-DCC for the other to decode. The suite checks exact
-  bytes and passes the reconstructed XML back to Rust. All eleven checked
+  bytes and passes the reconstructed XML back to Rust. Each peer also exchanges
+  binary payloads directly with Rust in both directions. All nineteen checked
   paths must independently cover all 320 D-SI transitions.
 - 46 malformed documents fail XSD and all three adapters. Another 12
   schema-valid documents have inconsistent uncertainty column lengths.
@@ -96,7 +119,7 @@ to the 320 required D-SI schema transitions.
   inputs. `--extended` adds 26 Gram matrices. Checks cover scalar and joint
   propagation, exact variances and signed cross-covariances.
 
-Whole-document mCBOR-DCC, signature verification and WebAssembly execution
+Signature verification and WebAssembly execution
 remain outside the Rust profile.
 
 ## Other readers considered

@@ -18,7 +18,7 @@ fixtures and both library bundles in sync for any later migration.
 ## Rust port
 
 The [Rust profile](implementations.md#rust-interoperability) runs against [DCC.RS](../libs/DCC.RS).
-CI and Nightly exchange scalar XML and mCBOR-DCC readings in both directions
+CI and Nightly exchange complete XML and mCBOR-DCC certificates in both directions
 with DCC.NET and DCC.TS. All three run the first-order GUM reference models.
 The [signed-zero profile](MCBOR-DCC.md#31-exact-decimals--ieee-non-finite-tokens-dsinumber)
 covers scales 0–28. Two [fixed Nightly cases](generation.md#generated-certificates-and-reduction)
@@ -30,7 +30,7 @@ also guard nested phase lists and constants in DCC.NET and DCC.TS.
 | R2 | Implemented | [Result quantities](../suite/rust_quantities.py), compact and explicit lists, complex values, constants, intervals, hybrids and nesting. [Tests](../tests/test_rust_quantities.py) require all 320 D-SI transitions in result payloads. |
 | R3 | Implemented | [Offline XSD validation](../libs/DCC.RS/src/schema.rs) against all three embedded schemas, including [constraint probes](../suite/schema/constraint_suite.py) and structural mutations. |
 | R4 | Implemented | [Owned DCC model](../libs/DCC.RS/src/model) for all four rings, ordered choices, XML extensions and opaque signatures. [Canonical exchange](../suite/rust_documents.py) covers 839 transitions and 111 frozen XML documents. |
-| R5 | Proposed | Whole-document mCBOR-DCC and the frozen golden corpus. |
+| R5 | Implemented | [Whole-document mCBOR-DCC v1](../suite/rust_mcbor.py), 111 frozen payloads, [13 wire variants](../vectors/mcbor-dcc-v1.json), rejection tests and browser exchange. |
 | R6–R7 | Proposed | XMLDSig, COSE, trust verdicts and the classical, post-quantum and hybrid signature matrices. |
 | R8 | Proposed | Native Schematron and metrological conformity decisions. |
 | R9 | Proposed | WebAssembly execution. The current [browser tests](browsers.md) use a native Rust process. |

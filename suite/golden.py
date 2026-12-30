@@ -199,7 +199,7 @@ def exercise(run, check, xsd, export, dotnet_pq):
         compare(check, f"golden/{name}/cbor2", binary[name], SELF_DESCRIBED + encode(cbor2.loads(binary[name])))
 
     documents = {k: dict(input=inputs[k], xml=canonical[k].decode(), hex=binary[k].hex()) for k in inputs}
-    for peer in (NET, LIBRARY):
+    for peer in (NET, LIBRARY, "DCC.RS"):
         for mode, option, sources in (
             ("input", "--mcbor-dcc-encode", inputs),
             ("canonical", "--mcbor-dcc-encode", {k: d["xml"] for k, d in documents.items()}),
