@@ -138,8 +138,9 @@ The [Schematron suite](schematron.md#native-validation-and-exchange) runs
 the same 98-rule profile on Rust, .NET and TypeScript. The
 [decision adapter](../runners/rust/src/decisions.rs) also exercises every
 scalar and joint DCC statement in the metrology suite. The report counts
-these inputs separately in `rustDecisionCases`. Simulated probabilities,
-process risks and WebAssembly execution remain outside the Rust profile.
+these inputs separately in `rustDecisionCases`. Simulated probabilities
+and process risks remain outside the Rust profile. [WebAssembly](browsers.md#rust-webassembly)
+adds in-browser XSD, Schematron, XML, mCBOR-DCC and signature checks.
 
 ## Other readers considered
 

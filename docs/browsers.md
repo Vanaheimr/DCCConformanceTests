@@ -23,6 +23,37 @@ variants of pure SLH-DSA and HashSLH-DSA and include every other selected profil
 The engine versions, successful exchanges and any per-engine errors are
 recorded in `results/browser.json`.
 
+## Rust WebAssembly
+
+[The Wasm runner](../runners/wasm.mjs) loads the Rust module and DCC.TS
+inside each browser. It never calls the native Rust runner. Both readers
+and writers must reproduce the source-checked XML and mCBOR-DCC bytes
+for 308 CI or 370 Nightly documents. Both validators compare every finding
+on the 608 Schematron inputs with SaxonC. Negative cases cover XML version,
+dates, malformed decimals and truncated or trailing binary data.
+
+Fresh P-256, Ed25519, ML-DSA-44 and composite ML-DSA-44/Ed25519 keys exercise
+XMLDSig and COSE in both directions. The tests distinguish embedded keys
+from independent pins and reject wrong keys, changed readings, signature
+mutations and incorrect external AAD. Private keys stay in the browser.
+
+`python build.py` invokes the [Wasm build](../libs/DCC.RS/scripts/build-wasm.mjs).
+It installs the rustup target and verifies the pinned wasm-bindgen archive on
+x64 Windows and Linux. For other platforms, install wasm-bindgen-cli 0.2.131
+or set `WASM_BINDGEN` to the absolute path of that executable.
+
+```sh
+python conformance.py --suite rust --strict --export
+node runners/wasm.mjs --rust
+python conformance.py --suite schematron --strict --export
+node runners/wasm.mjs --schematron
+```
+
+After a full export, run `node runners/wasm.mjs` without a selector.
+Each run writes `results/wasm.json`. CI also tests
+[DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` from its
+own directory so the app uses the same revision as the suite.
+
 ## Exchange with native Rust
 
 Each browser uses DCC.TS to read and rewrite result quantities from

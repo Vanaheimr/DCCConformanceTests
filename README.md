@@ -15,14 +15,17 @@ signed certificates. Both run Schematron and metrology checks.
 complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
 It signs and verifies XMLDSig and COSE with both peers. All three run
 Schematron, first-order GUM and scalar and joint DCC decision tests.
-The suite compares
-results with the original documents, PTB schema validation, frozen bytes
+The [WebAssembly tests](docs/browsers.md#rust-webassembly) and
+[DCCValidator](https://github.com/Vanaheimr/DCCValidator) run Rust and
+TypeScript side by side in Chromium, Firefox and WebKit.
+The suite compares results with original documents, PTB schema validation, frozen bytes
 and independent calculations. It also checks that invalid inputs are rejected.
 
 ## Run locally
 
 Install Git, Python 3.14, Node.js 26 with npm, the .NET 11 SDK and stable Rust
-with Cargo. From the repository root, initialize the submodules and environment.
+with Cargo and rustup. The [browser build](docs/browsers.md#rust-webassembly)
+also uses curl and tar. Initialize the submodules and environment from the repository root.
 
 ```sh
 git submodule update --init

@@ -75,6 +75,7 @@ For a full browser run, export the full default suite first.
 node runners/node_modules/playwright/cli.js install chromium firefox webkit
 python conformance.py --strict --export
 node runners/browser.mjs
+node runners/wasm.mjs
 python -m tools.browser_packages
 ```
 

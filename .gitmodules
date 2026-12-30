@@ -22,3 +22,6 @@
 [submodule "libs/DCC.RS"]
 	path = libs/DCC.RS
 	url = https://github.com/Vanaheimr/DCC.RS.git
+[submodule "libs/DCCValidator"]
+	path = libs/DCCValidator
+	url = https://github.com/Vanaheimr/DCCValidator.git

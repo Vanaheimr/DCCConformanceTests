@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  DCC_DEPENDENCIES: DCC.NET DCC.TS DCC.RS COSE.NET MetrologicalCBOR.NET dcc-js dcclib xsd-dcc
+  DCC_DEPENDENCIES: DCC.NET DCC.TS DCC.RS DCCValidator COSE.NET MetrologicalCBOR.NET dcc-js dcclib xsd-dcc
 
 jobs:
   sources:
@@ -67,7 +67,7 @@ jobs:
           }
           retry pinned git submodule update --init --checkout --jobs 3
           if [[ "$NIGHTLY" == true ]]; then
-            retry upstream git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS libs/DCC.RS libs/COSE.NET \
+            retry upstream git submodule update --remote --checkout -- libs/DCC.NET libs/DCC.TS libs/DCC.RS libs/DCCValidator libs/COSE.NET \
               libs/MetrologicalCBOR.NET libs/dcc-js libs/dcclib
           fi
           git submodule status
@@ -102,7 +102,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
       PYTHONUTF8: '1'
@@ -148,6 +148,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             libs/DCC.TS/package-lock.json
+            libs/DCCValidator/package-lock.json
             libs/dcc-js/package-lock.json
             runners/package-lock.json
             runners/npm-release/package-lock.json
@@ -182,6 +183,15 @@ jobs:
           fi
           node runners/browser.mjs
           python -m suite.schema.xsd_paths --observed > results/xsd-coverage.csv
+      - name: Cross-check DCC.RS WebAssembly and DCC.TS inside each browser
+        run: node runners/wasm.mjs
+      - name: Test DCCValidator against this Rust checkout
+        working-directory: libs/DCCValidator
+        env:
+          DCC_RS_DIR: ../DCC.RS
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm test
       - name: Test isolated browser consumers and published npm packages
         run: python -m tools.browser_packages ${{ inputs.nightly && '--latest' || '' }}
       - name: Summarize checks
@@ -193,6 +203,13 @@ jobs:
           report = json.load(open("results/report.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
+              wasm = Path("results/wasm.json")
+              if wasm.exists():
+                  print("\n### Rust WebAssembly and DCC.TS", file=out)
+                  for engine, row in json.loads(wasm.read_text()).items():
+                      print(f"- {engine} — {row['documents']} certificates, {row['schematron']} "
+                            f"diagnostic comparisons, {row['negative']} rejection cases, "
+                            f"{row['signatures']} signature profiles, {len(row['errors'])} errors.", file=out)
               print(f"\nCalibration vectors per library — {report['calibrationCases']}, GUM vectors — {report['gumCases']}, Monte Carlo vectors — {report['monteCarloCases']}, joint Monte Carlo vectors — {report['jointCases']}, GUM validation vectors — {report['validationCases']}, JCGM 106 vectors — {report['conformityCases']}, decision vectors — {report['decisionCases']}, joint decisions — {report['jointDecisionCases']}", file=out)
               rust = (report.get("rust") or {}).get("quantities")
               if rust:

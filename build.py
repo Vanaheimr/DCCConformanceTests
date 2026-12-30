@@ -32,6 +32,7 @@ def main():
     build_runner()
     subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path", "runners/rust/Cargo.toml",
                     "--target-dir", "runners/rust/target"], check=True)
+    subprocess.run(["node", "libs/DCC.RS/scripts/build-wasm.mjs", "--install"], check=True)
 
 
 if __name__ == "__main__":

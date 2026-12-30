@@ -34,7 +34,7 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R6 | Implemented | [XMLDSig](signatures.md) with exclusive canonicalization, signing, co-signing, independent key trust and the 94-profile Nightly matrix. |
 | R7 | Implemented | [COSE_Sign](MCBOR-DCC.md#6-native-mcbor-multi-signatures-cose_sign-cbor-tag-98) via COSE.RS, protected headers, AAD, SPKI and leaf certificate pins, golden bytes and browser exchange. |
 | R8 | Implemented | [Native Schematron](schematron.md#native-validation-and-exchange), scalar and joint [DCC decisions](metrology.md#joint-conformity-of-several-properties), canonical XML and mCBOR-DCC exchange with .NET, Node and browsers. |
-| R9 | Proposed | WebAssembly execution. The current [browser tests](browsers.md) use a native Rust process. |
+| R9 | Implemented | [WebAssembly execution](browsers.md#rust-webassembly) with DCC.TS in Chromium, Firefox and WebKit. [DCCValidator](../libs/DCCValidator) uses both implementations locally. |
 
 ## Metrology and validation
 
