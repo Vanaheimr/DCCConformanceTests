@@ -1,6 +1,8 @@
 # Where DCC and COSE should share cryptography
 
-**DCC.TS 0.6.0 update.** DCC.TS now uses [COSE.TS 0.21.0](libs/DCC.TS/docs/cose.md)
+[Documentation](README.md) · [Project overview](../README.md)
+
+**DCC.TS 0.6.0 update.** DCC.TS now uses [COSE.TS 0.21.0](https://github.com/Vanaheimr/DCC.TS/blob/0c3127bfddc5b6d77fc390a0da9e8f4e4aa401b6/docs/cose.md)
 for headers, envelopes and `Sig_structure`. The standalone runner still uses
 COSE.TS 0.17.0 for cross-version checks. DCC.NET and COSE.NET retain separate
 envelope implementations. The comparison and proposals below describe the
@@ -42,8 +44,8 @@ An RFC 10073 OID or XML signature URI alone does not authorize a COSE algorithm 
   with Ed25519 signatures. Only public key bytes and signatures crossed
   the process boundary. The npm implementation also accepted both matching
   RFC vector contexts and rejected the mismatched context.
-- **Continuous `COSE_Sign` (Tag `98`) envelope interoperability (`mcbor_suite.py` / `CoseNetInteropTests.cs` / `runners/cose-ts-cli.mjs`):**
-  The `--suite mcbor` conformance suite links [COSE.NET](libs/COSE.NET) into the .NET runner (`MetrologicalCBORProject` pointed at the shared `libs/MetrologicalCBOR.NET` checkout) and installs `@vanaheimr/cose` (`^0.17.0`) in `runners/package.json` only. Every CI and Nightly run exchanges full RFC 9052 `COSE_Sign` `mCBOR-DCC` envelopes bidirectionally across all four implementations (`COSE.NET`, `@vanaheimr/cose`, `DCC.NET`, and `DCC.TS`) over ECDSA (`ES256/384/512`), EdDSA (`Ed25519/Ed448`), RSA (`RS256..512`, `PS256..512`), pure ML-DSA (`-48..-50`), dual multi-signatures (`ES256 + ML-DSA-65`), and provisional `-58` (`ML-DSA-44-Ed25519`, including direct `COSE.NET <-> @vanaheimr/cose` cross-verification). Both DCC libraries implement RFC 9052 `Sig_structure` directly on `MetrologicalCBOR` without adding a runtime dependency on `COSE.NET` or `@vanaheimr/cose`.
+- **Continuous `COSE_Sign` (Tag `98`) envelope interoperability ([`mcbor_suite.py`](../suite/crypto/mcbor_suite.py) / `CoseNetInteropTests.cs` / `runners/cose-ts-cli.mjs`):**
+  The `--suite mcbor` conformance suite links [COSE.NET](../libs/COSE.NET) into the .NET runner (`MetrologicalCBORProject` pointed at the shared `libs/MetrologicalCBOR.NET` checkout) and installs `@vanaheimr/cose` (`^0.17.0`) in `runners/package.json` only. Every CI and Nightly run exchanges full RFC 9052 `COSE_Sign` `mCBOR-DCC` envelopes bidirectionally across all four implementations (`COSE.NET`, `@vanaheimr/cose`, `DCC.NET`, and `DCC.TS`) over ECDSA (`ES256/384/512`), EdDSA (`Ed25519/Ed448`), RSA (`RS256..512`, `PS256..512`), pure ML-DSA (`-48..-50`), dual multi-signatures (`ES256 + ML-DSA-65`), and provisional `-58` (`ML-DSA-44-Ed25519`, including direct `COSE.NET <-> @vanaheimr/cose` cross-verification). Both DCC libraries implement RFC 9052 `Sig_structure` directly on `MetrologicalCBOR` without adding a runtime dependency on `COSE.NET` or `@vanaheimr/cose`.
 
 COSE.NET has its own nested MetrologicalCBOR.NET pin. To reference both
 libraries in one .NET build, set the MSBuild property
@@ -56,9 +58,9 @@ of the same assembly. The normal DCC build needs no nested checkout.
 
 | Owner | Responsibility | Next change |
 | --- | --- | --- |
-| Shared .NET library | RFC 10073 parameters, key operations, provider selection, signature encoding, context, SPKI, PKCS#8 and PEM | Extract [CompositeProfile](libs/DCC.NET/DCC.Portable/CompositeProfile.cs), both parts of PortableCompositeKey and the key factory/imports from DCC.Portable. Keep Bouncy Castle optional for DCC core users. |
-| DCC.NET | XMLDSig algorithm URIs, canonicalization, references, transforms, KeyInfo, XML policies and DCC validation | Keep `VerifyEmbedded` with [DCCXmlSignature](libs/DCC.NET/DCC/Signatures/DCCXmlSignature.cs). Preserve existing factory names through a compatibility wrapper. DCC.NET handles Ed25519, Ed448 and all six RSA XML profiles directly. EdDSA keys come from DCC.Portable. |
-| COSE.NET | COSE algorithms, headers, COSE_Key and AKP conversion, Sig_structure, countersignatures, MAC and encryption | Adapt [CompositeMLDsa](libs/COSE.NET/COSE/CompositeMLDsa.cs) and [CompositeMLDsaX509](libs/COSE.NET/COSE/CompositeMLDsaX509.cs) to the shared key layer. Preserve existing streaming, deterministic signing and certificate/CSR APIs. Keep COSE mappings separate from the 18-profile registry. |
+| Shared .NET library | RFC 10073 parameters, key operations, provider selection, signature encoding, context, SPKI, PKCS#8 and PEM | Extract [CompositeProfile](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC.Portable/CompositeProfile.cs), both parts of PortableCompositeKey and the key factory/imports from DCC.Portable. Keep Bouncy Castle optional for DCC core users. |
+| DCC.NET | XMLDSig algorithm URIs, canonicalization, references, transforms, KeyInfo, XML policies and DCC validation | Keep `VerifyEmbedded` with [DCCXmlSignature](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC/Signatures/DCCXmlSignature.cs). Preserve existing factory names through a compatibility wrapper. DCC.NET handles Ed25519, Ed448 and all six RSA XML profiles directly. EdDSA keys come from DCC.Portable. |
+| COSE.NET | COSE algorithms, headers, COSE_Key and AKP conversion, Sig_structure, countersignatures, MAC and encryption | Adapt [CompositeMLDsa](https://github.com/Vanaheimr/COSE.NET/blob/875a744eef57033a7215ea0b2eb8cf119eb84225/COSE/CompositeMLDsa.cs) and [CompositeMLDsaX509](https://github.com/Vanaheimr/COSE.NET/blob/875a744eef57033a7215ea0b2eb8cf119eb84225/COSE/CompositeMLDsaX509.cs) to the shared key layer. Preserve existing streaming, deterministic signing and certificate/CSR APIs. Keep COSE mappings separate from the 18-profile registry. |
 | Shared TypeScript crypto module | Byte-level EdDSA, ML-DSA and composite operations | Start with the existing [COSE.TS composite functions](https://github.com/Vanaheimr/COSE.TS/blob/7d7e1861c978468a81ad270feda339716913c8f4/src/composite.ts). Add the -65 Ed25519 pair first, then the remaining 16 profiles and key codecs as required. |
 | DCC.TS | XML model, exact signed XML input, reference validation, canonicalization, trust decisions and signature policy | The core accepts signing and verification interfaces. The optional crypto entry point implements them without a COSE dependency. |
 | COSE.TS | COSE structures and algorithms, COSE_Key and X.509 integration | Reuse the TypeScript crypto module. Reserve a separate optional DCC/COSE integration for applications that actually exchange COSE messages. |

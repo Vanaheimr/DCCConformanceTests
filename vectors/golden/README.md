@@ -1,7 +1,7 @@
 # DCC wire fixtures, version 1
 
 Use [manifest.json](manifest.json) and the files it names with any implementation
-of DCC 3.4.0-rc.4, D-SI 2.3.0 and the [mCBOR-DCC v1 profile](../../MCBOR-DCC.md).
+of DCC 3.4.0-rc.4, D-SI 2.3.0 and the [mCBOR-DCC v1 profile](../../docs/MCBOR-DCC.md).
 All paths are relative to the manifest. Each entry in `files` gives the byte
 length and lowercase SHA-256 digest of one file. Read every file as bytes.
 XML uses UTF-8 without a BOM. Preserve whitespace, decimal scale, prefixes,
@@ -36,7 +36,7 @@ and a joint conformity decision.
 ## Uncertainty fixtures
 
 These twelve inputs are frozen examples from the
-[uncertainty corpus](../../uncertainty_suite.py). The XML and binary references
+[uncertainty corpus](../../suite/schema/uncertainty_suite.py). The XML and binary references
 were captured from the cross-checked implementations. The
 [independent tests](../../tests/test_golden.py) also inspect the decoded
 CBOR kinds, ordered rows, decimal scale and optional fields directly.
@@ -69,7 +69,7 @@ the following properties.
   representations, scalar and column dependencies, complex phase units and
   multi-component covariance matrices.
 
-See the [wire profile](../../MCBOR-DCC.md) for the historic keys and
+See the [wire profile](../../docs/MCBOR-DCC.md) for the historic keys and
 [reference tests](../../tests/test_golden.py) for the independent expectations.
 
 ## DCC fixtures

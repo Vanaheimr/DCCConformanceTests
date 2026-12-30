@@ -64,21 +64,21 @@ fn gum(input: &str) -> Result<Value> {
 
 fn execute(mode: &str, input: &str) -> Result<Value> {
     match mode {
-        "--encode" => {
+        "--encode-reading" => {
             let doc = DigitalCalibrationCertificate::parse(input)?;
             let [real] = doc.readings() else {
                 return Err("expected one reading".into());
             };
-            let bytes = real.to_mcbor()?;
-            let decoded = Real::from_mcbor(&bytes)?;
+            let bytes = real.to_dcc_mcbor()?;
+            let decoded = Real::from_dcc_mcbor(&bytes)?;
             Ok(json!({"hex": hex::encode(bytes), "id": doc.identifier(),
                       "reading": [real.value(), real.unit()], "xml": doc.with_reading(0, &decoded)?}))
         }
-        "--decode" => {
-            let real = Real::from_mcbor(&hex::decode(input)?)?;
+        "--decode-reading" => {
+            let real = Real::from_dcc_mcbor(&hex::decode(input)?)?;
             Ok(
                 json!({"reading": [real.value(), real.unit()], "xml": real.to_xml(),
-                      "hex": hex::encode(real.to_mcbor()?)}),
+                      "hex": hex::encode(real.to_dcc_mcbor()?)}),
             )
         }
         "--gum" => match gum(input) {

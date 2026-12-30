@@ -7,11 +7,11 @@ import unittest
 import cbor2
 from lxml import etree as ET
 
-import conformance
-import golden
-import path_suite
+from suite import cli as conformance
+from suite import golden
+from suite.schema import path_suite
 from vectors import SI, baseline, dcc_paths, mutations, shared
-from xsd_paths import Schema, snapshot
+from suite.schema.xsd_paths import Schema, snapshot
 
 
 def references(node):

@@ -1,12 +1,22 @@
 # mCBOR-DCC Format Specification (v1)
 
+[Documentation](README.md) · [Project overview](../README.md)
+
+- [1. Design Goals & Normative Invariants](#1-design-goals--normative-invariants)
+- [2. Top-Level Framing & Media Type](#2-top-level-framing--media-type)
+- [3. Primitive & D-SI v2.3.0 Encodings](#3-primitive--d-si-v230-encodings)
+- [4. DCC v3.4.0 / v4 Domain Map Schemas](#4-dcc-v340--v4-domain-map-schemas)
+- [5. Canonical DCC-XML Profile & XMLDSig Transport](#5-canonical-dcc-xml-profile--xmldsig-transport)
+- [6. Native mCBOR Multi-Signatures (`COSE_Sign`, CBOR Tag `98`)](#6-native-mcbor-multi-signatures-cose_sign-cbor-tag-98)
+- [7. Wire-Size & Throughput Comparison (`DCC-XML` vs `mCBOR-DCC v1`)](#7-wire-size--throughput-comparison-dcc-xml-vs-mcbor-dcc-v1)
+
 Deterministic binary **Metrological CBOR** representation of **PTB Digital Calibration Certificates** (`DCC v3.4.0` / `v3.4.0-rc.4` and forward-compatible `v4.x`, paired with `D-SI v2.3.0`), implemented symmetrically in [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET) and [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) (`@vanaheimr/dcc`).
 
 ---
 
 ## 1. Design Goals & Normative Invariants
 
-1. **Domain round trips.** Preserve the fields of the supported DCC model. Canonical XML can expand or collapse shared D-SI columns. The [conformance suite](README.md#d-si-uncertainty-round-trips) compares the original fields independently and checks byte identity on binary re-encoding for its corpus.
+1. **Domain round trips.** Preserve the fields of the supported DCC model. Canonical XML can expand or collapse shared D-SI columns. The [conformance suite](xml.md#d-si-uncertainty-round-trips) compares the original fields independently and checks byte identity on binary re-encoding for its corpus.
 2. **RFC 8949 Core Deterministic CBOR with Descriptive Text Keys:**
    - All CBOR maps use camelCase UTF-8 text keys matching the PTB XSD vocabulary.
    - Encoders MUST enforce RFC 8949 §4.2.1 deterministic encoding (length-first bytewise-lexicographic encoded key order, shortest integer/bignum/float widths, canonical quiet `NaN` `0xf97e00`, no indefinite-length items, no duplicate map keys).
@@ -50,6 +60,20 @@ Deterministic binary **Metrological CBOR** representation of **PTB Digital Calib
 - **Fractional or scientific scale (`exponent != 0`, e.g. `"800.00"` -> `[-2, 80000]`, `"5e2"` -> `[2, 5]`):** RFC 8949 **Tag `4`** decimal fraction `#6.4([exponent: int, mantissa: int / bignum])`.
 - **Special IEEE values (only where D-SI XSD permits `NaN` or `INF`, i.e. `coverageProbability`, `degreesOfFreedom`, `correlations`):** canonical deterministic CBOR Half-Float (`NaN` = `0xf97e00`, `+INF` = `0xf97c00`).
 
+**Negative zero takes precedence over the integer and fraction rules.** An
+integer mantissa cannot distinguish the two signs of zero. In signed D-SI
+decimal fields encode negative zero as a CBOR text string (major type 3).
+Use exactly `-0` for scale zero or `-0.` followed by 1–28 ASCII zeros for the
+corresponding fractional scale. For example, `-0.000` encodes as
+`66 2d 30 2e 30 30 30`. A non-negative decimal exponent yields scale zero.
+Preserve the sign in XML even though the two zeros compare numerically equal.
+
+Reject all other finite decimal text, including whitespace, extra leading
+zeros, exponent notation, positive zero and nonzero values. This rule does
+not extend the XML lexical space of unsigned fields such as `valueStandardMU`.
+Tag 4, tag 44252 and all previously representable numbers keep their encodings.
+Older readers may reject the new text form.
+
 ### 3.2 Reference & Index Attributes
 Optional XML attributes on DCC elements are inlined directly into the element's CBOR map **only when present / non-empty** (empty arrays and `null`/`undefined` fields are ALWAYS omitted):
 - `"id": tstr` (`@id`)
@@ -84,7 +108,7 @@ XmlAstChild = XmlAstNode                     ; map = child element
 The certificate root already binds `dcc`, `si` and `xml`. An XML subtree
 using an inherited binding carries the prefix on its nodes without a new
 `nsDecls` entry. Preserve explicit local declarations, including a default
-namespace. See [the embedded D-SI example](vectors/golden/dcc-custom-xml/input.xml).
+namespace. See [the embedded D-SI example](../vectors/golden/dcc-custom-xml/input.xml).
 
 ### 3.5 D-SI v2.3.0 Quantities (`DsiQuantity`)
 1. **`si:real` — Direct CBOR Tag `44252` Form (Default):**
@@ -92,7 +116,10 @@ namespace. See [the embedded D-SI example](vectors/golden/dcc-custom-xml/input.x
    - No extra D-SI metadata (`uniqueId`, `label`, `quantityKind`, `unitPid`, `significantDigit`, `dateTime`) is present, AND
    - `TryToMetrologicalValue(allowStandardUncertaintyFallback: false)` succeeds, AND
    - `DSIReal.FromMetrologicalValue(mv)` reproduces the **exact** decimal mantissa & exponent, the **exact** `unit.text` spelling, and the **exact** uncertainty (including exact decimal scale of `valueStandardMU` / `valueExpandedMU` / `coverageFactor`, exact `coverageProbability`, exact `distribution` spelling, exact `degreesOfFreedom`, and no `distrParameter1`/`distrParameter2`/`correlations`).
-2. **`si:real` — Extended Map Form (Fallback when metadata or non-bijective unit/uncertainty is present):**
+   - The reading has no negative zero. A tag-only encoder must fail if it would lose the sign.
+2. **`si:real` — Extended Map Form (Fallback for negative zero, metadata or non-bijective unit/uncertainty):**
+   For example, `{"dsi":"real","unit":"\\volt","value":"-0.00"}` preserves both the sign and scale.
+   The same decimal rule applies to nested values such as list entries and constants.
    ```cddl
    DsiRealMap = {
        "dsi"               : "real",
@@ -277,7 +304,7 @@ To guarantee `Signed Canonical XML -> mCBOR-DCC -> Canonical XML` preserves all 
    - UTF-8 without BOM, XML declaration `<?xml version="1.0" encoding="UTF-8"?>` immediately followed by `<dcc:digitalCalibrationCertificate` (no inter-element pretty-print whitespace anywhere).
    - Root attributes: `xmlns:dcc="https://ptb.de/dcc" xmlns:si="https://ptb.de/si"` (plus `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="<schemaLocation>"` **only** when `schemaLocation` is set on the certificate) followed by `schemaVersion="<version>"`.
    - `administrativeData` children in canonical PTB order: `dccSoftware`, `refTypeDefinitions`, `coreData`, `items`, `calibrationLaboratory`, `respPersons`, `customer`, `statements`.
-   - In the unsigned body, emit namespace declarations before regular attributes and use the compact empty-element spelling (`<dcc:ref refId="q1"/>`). Preserve the attribute order within each group. See the [byte fixtures](vectors/golden/README.md) for foreign namespaces and references.
+   - In the unsigned body, emit namespace declarations before regular attributes and use the compact empty-element spelling (`<dcc:ref refId="q1"/>`). Preserve the attribute order within each group. See the [byte fixtures](../vectors/golden/README.md) for foreign namespaces and references.
    - Verbatim `<Signature ...>` elements from `"xmlSignatures"` spliced immediately before `</dcc:digitalCalibrationCertificate>`.
 2. **Canonical Enforcement on Conversion (`ToMcborBytes`):**
    - When encoding a `DigitalCalibrationCertificate` parsed from signed XML, the encoder verifies that the unsigned payload's Exclusive-C14N digest matches `ToCanonicalXmlString()`'s Exclusive-C14N digest.

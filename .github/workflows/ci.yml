@@ -37,7 +37,7 @@ jobs:
         timeout-minutes: 1
         env:
           PTB_RUNNER_ENV: ${{ runner.environment }}
-        run: python3 ptb_diagnostics.py start
+        run: python3 -m tools.ptb_diagnostics start
       - name: Resolve submodules once for both platforms
         shell: bash
         timeout-minutes: 12
@@ -49,7 +49,7 @@ jobs:
         run: |
           diagnostics="$RUNNER_TEMP/ptb-diagnostics"
           if [[ -f "$diagnostics/ptb-connectivity.json" ]]; then
-            exec 2> >(tee >(python3 ptb_diagnostics.py errors) >&2)
+            exec 2> >(tee >(python3 -m tools.ptb_diagnostics errors) >&2)
           fi
           retry() {
             local phase=$1 attempt=0 delay status GIT_TRACE_CURL
@@ -78,7 +78,7 @@ jobs:
       - name: Summarize PTB Git connections
         if: always()
         continue-on-error: true
-        run: python3 ptb_diagnostics.py finish
+        run: python3 -m tools.ptb_diagnostics finish
       - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
@@ -181,9 +181,9 @@ jobs:
             node runners/node_modules/playwright/cli.js install chromium firefox webkit
           fi
           node runners/browser.mjs
-          python xsd_paths.py --observed > results/xsd-coverage.csv
+          python -m suite.schema.xsd_paths --observed > results/xsd-coverage.csv
       - name: Test isolated browser consumers and published npm packages
-        run: python browser_packages.py ${{ inputs.nightly && '--latest' || '' }}
+        run: python -m tools.browser_packages ${{ inputs.nightly && '--latest' || '' }}
       - name: Summarize checks
         if: always() && hashFiles('results/report.json') != ''
         run: |
@@ -220,10 +220,10 @@ jobs:
                   print(f"::warning::Skipped {group}")
                   print(f"- Skipped {group}", file=out)
               for finding, count in report["findings"].items():
-                  print(f"::warning::{finding} affected {count} check(s). See FINDINGS.md")
+                  print(f"::warning::{finding} affected {count} check(s). See docs/FINDINGS.md")
                   print(f"- {finding} affected {count} check(s)", file=out)
               if report["upstreamDeviations"]:
-                  print("\n**Unmodified PTB results before adaptation** (see FINDINGS.md)\n", file=out)
+                  print("\n**Unmodified PTB results before adaptation** (see docs/FINDINGS.md)\n", file=out)
                   for row in report["upstreamDeviations"]:
                       print(f"- {row['finding']} · `{row['name']}` failed", file=out)
               print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | COSE.NET interop | @vanaheimr/cose interop | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)

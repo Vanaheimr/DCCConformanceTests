@@ -4,19 +4,31 @@ from decimal import Decimal
 
 import cbor2
 
-from rust_suite import readings
+from suite.rust_suite import readings
 from vectors import READINGS, SI
 
 
 class RustReadings(unittest.TestCase):
     def test_wire_scale_and_inventory(self):
         originals, golden = readings()
-        self.assertEqual(set(golden), set(READINGS) | {"standard-mu", "expanded-mu"})
+        zeros = {f"negative-zero-{scale}" for scale in range(29)}
+        self.assertEqual(set(golden), set(READINGS) | zeros | {"standard-mu", "expanded-mu",
+                         "negative-zero-expanded", "negative-zero-standard"})
         for key, raw in golden.items():
             with self.subTest(key=key):
                 tag = cbor2.loads(bytes.fromhex(raw))
-                self.assertEqual(tag.tag, 44252)
                 real = originals[key].find(".//" + SI + "real")
+                if key.startswith("negative-zero-"):
+                    self.assertEqual(tag["dsi"], "real")
+                    self.assertEqual(tag["unit"], real.findtext(SI + "unit"))
+                    self.assertEqual(str(tag["value"]), real.findtext(SI + "value"))
+                    if key == "negative-zero-standard":
+                        self.assertEqual(str(tag["uncertainty"]["valueStandardMU"]), "0.010")
+                    else:
+                        self.assertTrue(Decimal(tag["value"]).is_signed())
+                        self.assertTrue(Decimal(tag["value"]).is_zero())
+                    continue
+                self.assertEqual(tag.tag, 44252)
                 self.assertEqual(Decimal(tag.value[0]).as_tuple(), Decimal(real.findtext(SI + "value")).as_tuple())
                 if key in READINGS:
                     self.assertEqual([real.findtext(SI + name) for name in ("value", "unit")], READINGS[key])

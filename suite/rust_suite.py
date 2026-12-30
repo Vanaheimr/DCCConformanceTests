@@ -1,4 +1,5 @@
 """Native Rust interop for single D-SI readings and first-order GUM."""
+from copy import deepcopy
 import json
 import sys
 from pathlib import Path
@@ -6,11 +7,11 @@ from pathlib import Path
 import cbor2
 from lxml import etree as ET
 
-from domain_checks import gum_matches
+from suite.metrology.domain_checks import gum_matches
 from vectors import DCC, READINGS, SI, shared
 from vectors.gum import vectors as gum_vectors
 from vectors.schematron import scalar
-from xsd_paths import snapshot
+from suite.schema.xsd_paths import snapshot
 
 RUST = "DCC.RS"
 PEERS = ("DCC.NET", "DCC.TS")
@@ -33,6 +34,24 @@ def readings():
         "expanded-mu": [100, 5, 0, {1: 2, 2: 2, 3: cbor2.CBORTag(4, [-2, 95])}],
     }.items():
         golden[key] = cbor2.dumps(cbor2.CBORTag(44252, fields), canonical=True).hex()
+    # A Tag 4 mantissa cannot carry the sign of zero. Construct the exact
+    # fallback maps independently, including both endpoints of the scale range.
+    for scale in range(29):
+        key = f"negative-zero-{scale}"
+        value = "-0" + ("." + "0" * scale if scale else "")
+        originals[key] = scalar(value)
+        golden[key] = cbor2.dumps(dict(dsi="real", unit=r"\volt", value=value), canonical=True).hex()
+    originals["negative-zero-expanded"] = scalar("-0.00", uncertainty="expanded")
+    expanded = dict(kind="expandedMU", valueExpandedMU=2, coverageFactor=2,
+                    coverageProbability=cbor2.CBORTag(4, [-2, 95]))
+    golden["negative-zero-expanded"] = cbor2.dumps(
+        dict(dsi="real", unit=r"\volt", value="-0.00", uncertainty=expanded), canonical=True).hex()
+    standard = deepcopy(originals["standard-mu"])
+    standard.find(".//" + SI + "value").text = "-0.000"
+    originals["negative-zero-standard"] = standard
+    golden["negative-zero-standard"] = cbor2.dumps(
+        dict(dsi="real", unit=r"\volt", value="-0.000",
+             uncertainty=dict(kind="standardMU", valueStandardMU=cbor2.CBORTag(4, [-3, 10]))), canonical=True).hex()
     if golden.keys() != originals.keys():
         raise ValueError("Incomplete Rust reading corpus")
     return originals, golden
@@ -65,24 +84,24 @@ def exercise(run, check, xsd, extended, export):
         check(path + "/xsd", verdict.is_valid, verdict.errors)
         check(path + "/content", snapshot(doc) == snapshot(originals[key]), result["xml"])
 
-    # Rust replaces the si:real subtree with its decoded tag 44252 measurement.
+    # Rust replaces the si:real subtree with its decoded mCBOR-DCC measurement.
     # Always compare the final document to the source, including unrelated metadata.
     for writer in (RUST, *PEERS):
-        serialized = run(writer, docs, "--encode") if writer == RUST else run(writer, docs)
+        serialized = run(writer, docs, "--encode-reading") if writer == RUST else run(writer, docs)
         for key, result in serialized.items():
             verify(f"rust/{writer}/{key}", key, result, writer)
         xml = {k: r["xml"] for k, r in serialized.items() if r.get("xml")}
-        encoded = serialized if writer == RUST else run(writer, docs, "--encode")
+        encoded = serialized if writer == RUST else run(writer, docs, "--encode-reading")
         if writer != RUST:
             for key, result in encoded.items():
                 check(f"rust/{writer}/{key}/bytes", result.get("hex") == golden[key], result)
         binary = {k: r["hex"] for k, r in encoded.items() if r.get("hex")}
         for reader in PEERS if writer == RUST else (RUST,):
             path = f"rust/{writer}->{reader}"
-            outgoing = run(reader, xml, "--encode") if reader == RUST else run(reader, xml)
+            outgoing = run(reader, xml, "--encode-reading") if reader == RUST else run(reader, xml)
             for key, result in outgoing.items():
                 verify(f"{path}/{key}/xml", key, result, reader)
-            for key, result in run(reader, binary, "--decode").items():
+            for key, result in run(reader, binary, "--decode-reading").items():
                 check(f"{path}/{key}/reading", result.get("reading") == expected[key], result)
                 check(f"{path}/{key}/reencode", result.get("hex") == golden[key], result)
                 if reader == RUST:
@@ -92,6 +111,32 @@ def exercise(run, check, xsd, extended, export):
                         check(f"{path}/{key}/fragment", snapshot(decoded) == snapshot(original), result)
                     except ET.XMLSyntaxError as exc:
                         check(f"{path}/{key}/fragment", False, result.get("error", exc))
+
+    # Only the sign changes. The uncertainty magnitude has a different XSD
+    # lexical space from the signed measurement it qualifies.
+    magnitudes = {}
+    for key, value in (("unsigned", "0.000"), ("signed", "-0.000")):
+        doc = deepcopy(originals["negative-zero-standard"])
+        doc.find(".//" + SI + "valueStandardMU").text = value
+        verdict = xsd.validate_tree(doc)
+        check(f"rust/source/{key}-magnitude/xsd", verdict.is_valid == (key == "unsigned"), verdict.errors)
+        magnitudes[key] = ET.tostring(doc, encoding="unicode")
+    for reader in PEERS:
+        for key, result in run(reader, magnitudes, "--validate").items():
+            valid = key == "unsigned"
+            check(f"rust/{reader}/{key}-magnitude/xsd", result.get("valid") is valid, result)
+            if reader == "DCC.NET":
+                check(f"rust/{reader}/{key}-magnitude/stream", result.get("streamValid") is valid, result)
+
+    # Mutate only the value of the valid negative-zero-2 map.
+    aliases = dict(plus="+0.00", nonzero="-0.01", padding="-00.0", space=" -0.0",
+                   exponent="-0e00", newline="-0.00\n", scale="-0." + "0" * 29)
+    malformed = {k: cbor2.dumps(dict(dsi="real", unit=r"\volt", value=v), canonical=True).hex()
+                 for k, v in aliases.items()}
+    for reader in (RUST, *PEERS):
+        for key, result in run(reader, malformed, "--decode-reading").items():
+            check(f"rust/{reader}/reject-zero-{key}", bool(result.get("error")) and
+                  "reading" not in result and "hex" not in result, result)
 
     models = {k: (request, target) for k, request, target in gum_vectors(extended)}
     requests = {k: json.dumps(req) for k, (req, _) in models.items()}

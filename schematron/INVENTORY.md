@@ -170,7 +170,7 @@ must also check for this warning.
 
 ## Coverage boundaries
 
-The [runner](../schematron_suite.py) requires findings for all 54 reachable
+The [runner](../suite/schema/schematron_suite.py) requires findings for all 54 reachable
 upstream IDs and 97 local IDs on the complete [vector set](../vectors/schematron.py).
 These totals count distinct failed assertions and successful reports.
 

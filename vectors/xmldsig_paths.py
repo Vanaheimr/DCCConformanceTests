@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding
 from lxml import etree as ET
 
-from signatures import DS
+from suite.crypto.signatures import DS
 
 URI = DS[1:-1]
 GOLDEN = Path(__file__).parent / "golden"

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from lxml import etree as ET
 
-from signatures import ALL, LIBRARY, NET
+from suite.crypto.signatures import ALL, LIBRARY, NET
 from vectors import SI
 from vectors.schematron import relative, scalar, si, table
 

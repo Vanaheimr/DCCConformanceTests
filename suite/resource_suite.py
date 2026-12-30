@@ -6,7 +6,7 @@ from xml.parsers import expat
 import cbor2
 from lxml import etree as ET
 
-from signatures import LIBRARY, NET
+from suite.crypto.signatures import LIBRARY, NET
 from vectors.schematron import scalar
 
 

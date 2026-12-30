@@ -5,11 +5,11 @@ from pathlib import Path
 
 from lxml import etree as ET
 
-import golden
-import uncertainty_suite
+from suite import golden
+from suite.schema import uncertainty_suite
 from vectors import dcc_paths, dsi_paths, measurements, xmldsig_paths
-from signatures import ALL, DS, LIBRARY, NET
-from xsd_paths import Schema, differences, snapshot
+from suite.crypto.signatures import ALL, DS, LIBRARY, NET
+from suite.schema.xsd_paths import Schema, differences, snapshot
 
 ENGINES = ("chromium", "firefox", "webkit")
 

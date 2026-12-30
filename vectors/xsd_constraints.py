@@ -4,8 +4,8 @@ from dataclasses import dataclass
 
 from lxml import etree as ET
 
-from signatures import DS
-from xsd_paths import XS, ROOT, name, ref
+from suite.crypto.signatures import DS
+from suite.schema.xsd_paths import XS, ROOT, name, ref
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ export { assess, issue, check, knownAnswer, hashKnownAnswer, issueMcbor, checkMc
 import {
     DCCSchema, DigitalCalibrationCertificate, formatDSIDecimal,
     encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
+    encodeDccReading, decodeDccReading, isDSINegativeZero,
     tryToVolts, tryToAmperes, tryToWatts,
 } from '../libs/DCC.TS/dist/index.js';
 
@@ -38,6 +39,20 @@ function firstReal(certificate) {
         .filter(/** @returns {value is DSIReal} */ value => value?.kind === 'real');
     if (reals.length !== 1) throw Error('Expected one scalar reading');
     return reals[0];
+}
+
+/**
+ * @param {string} xml
+ * @param {string} hex
+ */
+export function exchangeReading(xml, hex) {
+    const source = firstReal(DigitalCalibrationCertificate.parse(xml));
+    const decoded = decodeDccReading(fromHex(hex));
+    return {
+        encoded: toHex(encodeDccReading(source)),
+        reencoded: toHex(encodeDccReading(decoded)),
+        negativeZero: isDSINegativeZero(decoded.value),
+    };
 }
 
 /** @param {string} xml */

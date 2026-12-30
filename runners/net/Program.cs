@@ -140,6 +140,12 @@ foreach (var (name, input) in inputs)
                 : CoseNetInteropTests.Verify(input);
             continue;
         }
+        if (args.Contains("--decode-reading"))
+        {
+            var reading = DCCMcborCodec.DecodeReading(Convert.FromHexString(input));
+            results[name] = new { reading = Reading(reading), hex = Convert.ToHexStringLower(DCCMcborCodec.EncodeReading(reading)) };
+            continue;
+        }
         if (args.Contains("--decode"))
         {
             var reading = DSIReal.FromMetrologicalValue(MetrologicalValue.Parse(Convert.FromHexString(input)));
@@ -200,6 +206,11 @@ foreach (var (name, input) in inputs)
                              .SelectMany(result => result.Data.Items)
                              .Select(item => item.Quantity?.Value.DSIQuantityValue)
                              .OfType<DSIReal>().ToArray();
+        if (args.Contains("--encode-reading"))
+        {
+            results[name] = new { hex = Convert.ToHexStringLower(DCCMcborCodec.EncodeReading(readings.Single())) };
+            continue;
+        }
         if (args.Contains("--encode"))
         {
             if (!readings.Single().TryToMetrologicalValue(out var value))
@@ -232,7 +243,7 @@ foreach (var (name, input) in inputs)
 }
 Console.Write(JsonSerializer.Serialize(results));
 
-static string[] Reading(DSIReal real) => [real.Value.ToString(CultureInfo.InvariantCulture), real.Unit.Text];
+static string[] Reading(DSIReal real) => [DSIXmlFormatting.FormatDecimal(real.Value), real.Unit.Text];
 
 static string Camel(string value) => string.IsNullOrEmpty(value) ? value : char.ToLowerInvariant(value[0]) + value[1..];
 
@@ -240,18 +251,18 @@ static string? FormatProb(double? value) => value.HasValue ? value.Value.ToStrin
 
 static object? ProjectUncertainty(DSIUnivariateUncertainty? u) => u switch
 {
-    DSIStandardMU s => new { kind = "standardMU", value = s.ValueStandardMU.ToString(CultureInfo.InvariantCulture) },
+    DSIStandardMU s => new { kind = "standardMU", value = DSIXmlFormatting.FormatDecimal(s.ValueStandardMU) },
     DSIExpandedMU e => new {
         kind = "expandedMU",
-        value = e.ValueExpandedMU.ToString(CultureInfo.InvariantCulture),
-        k = e.CoverageFactor.ToString(CultureInfo.InvariantCulture),
+        value = DSIXmlFormatting.FormatDecimal(e.ValueExpandedMU),
+        k = DSIXmlFormatting.FormatDecimal(e.CoverageFactor),
         p = FormatProb(e.CoverageProbability)
     },
     DSICoverageIntervalMU c => new {
         kind = "coverageIntervalMU",
-        value = c.ValueStandardMU.ToString(CultureInfo.InvariantCulture),
-        min = c.IntervalMin.ToString(CultureInfo.InvariantCulture),
-        max = c.IntervalMax.ToString(CultureInfo.InvariantCulture),
+        value = DSIXmlFormatting.FormatDecimal(c.ValueStandardMU),
+        min = DSIXmlFormatting.FormatDecimal(c.IntervalMin),
+        max = DSIXmlFormatting.FormatDecimal(c.IntervalMax),
         p = FormatProb(c.CoverageProbability)
     },
     _ => null
@@ -261,7 +272,7 @@ static object? ProjectDsi(IDSIQuantity? q) => q switch
 {
     DSIReal r => new {
         kind = "real",
-        value = r.Value.ToString(CultureInfo.InvariantCulture),
+        value = DSIXmlFormatting.FormatDecimal(r.Value),
         unit = r.Unit.Text,
         label = r.Label,
         significantDigit = r.SignificantDigit,
@@ -269,23 +280,23 @@ static object? ProjectDsi(IDSIQuantity? q) => q switch
     },
     DSIRealInterval i => new {
         kind = "realInterval",
-        lower = i.LowerBound.ToString(CultureInfo.InvariantCulture),
+        lower = DSIXmlFormatting.FormatDecimal(i.LowerBound),
         lowerInclusive = i.LowerBoundInclusive,
-        upper = i.UpperBound.ToString(CultureInfo.InvariantCulture),
+        upper = DSIXmlFormatting.FormatDecimal(i.UpperBound),
         upperInclusive = i.UpperBoundInclusive,
         unit = i.Unit.Text
     },
     DSIComplex c => new {
         kind = "complex",
         form = c.Form == DSIComplexForm.Cartesian ? "cartesian" : "polar",
-        first = c.FirstComponent.ToString(CultureInfo.InvariantCulture),
-        second = c.SecondComponent.ToString(CultureInfo.InvariantCulture),
+        first = DSIXmlFormatting.FormatDecimal(c.FirstComponent),
+        second = DSIXmlFormatting.FormatDecimal(c.SecondComponent),
         unit = c.Unit.Text,
         unitPhase = c.UnitPhase?.Text
     },
     DSIConstant c => new {
         kind = "constant",
-        value = c.Value.ToString(CultureInfo.InvariantCulture),
+        value = DSIXmlFormatting.FormatDecimal(c.Value),
         unit = c.Unit.Text
     },
     DSIRealList l => new {
@@ -295,7 +306,7 @@ static object? ProjectDsi(IDSIQuantity? q) => q switch
     },
     DSIRealListXmlList x => new {
         kind = "realListXMLList",
-        values = x.Values.Select(v => v.ToString(CultureInfo.InvariantCulture)),
+        values = x.Values.Select(v => DSIXmlFormatting.FormatDecimal(v)),
         units = x.Units.Select(u => u.Text)
     },
     DSIList l => new {

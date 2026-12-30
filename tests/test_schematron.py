@@ -7,8 +7,8 @@ import unittest
 
 from lxml import etree as ET
 
-from conformance import validator
-from schematron_suite import (ALIASES, EXTRA, METROLOGY, PROFILE, PTB, SCH, Profile,
+from suite.cli import validator
+from suite.schema.schematron_suite import (ALIASES, EXTRA, METROLOGY, PROFILE, PTB, SCH, Profile,
                               UnknownCase, exercise, matches, rules)
 from vectors import SI
 from vectors.schematron import cases, complete, find, relative, scalar

@@ -2,7 +2,7 @@
 import unittest
 from decimal import Decimal as D
 
-from domain_checks import monte_carlo_matches
+from suite.metrology.domain_checks import monte_carlo_matches
 from vectors.monte_carlo import reference, summary, vectors
 
 

@@ -4,7 +4,7 @@ from functools import cache
 
 from lxml import etree as ET
 
-from signatures import DS
+from suite.crypto.signatures import DS
 from vectors import DCC, SI
 
 XS = "{http://www.w3.org/2001/XMLSchema}"

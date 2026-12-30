@@ -10,19 +10,22 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Scalar D-SI exchange, tag 44252 and first-order GUM |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |
 
-- **Documentation:** `README.md` describes every suite and its scope. `MCBOR-DCC.md` specifies the shared binary profile, `FINDINGS.md` records deviations, `CRYPTO.md` compares the crypto APIs and `ROADMAP.md` tracks completed and open work.
+- **Documentation:** `README.md` gives the quick start. [The suite guide](docs/README.md) links to the detailed checks. `docs/MCBOR-DCC.md` specifies the shared binary profile, `docs/FINDINGS.md` records deviations, `docs/CRYPTO.md` compares the crypto APIs and `docs/ROADMAP.md` tracks completed and open work.
 - **Repository Map:**
 
   | Path | Scope |
   | --- | --- |
-  | `conformance.py` | Entry point. Selects suites, collects checks and writes `results/report.json`. |
-  | `*_suite.py`, `*_checks.py`, `signatures.py`, `composite.py`, `golden.py` | One module per topic. They create the inputs, call the adapters and compare the results. |
-  | `xsd_paths.py` | Offline inventory of the DCC, D-SI and XMLDSig schema paths. |
-  | `browser_packages.py` | Isolated browser consumers for the checkout, the packed tarball and the published npm packages. |
+  | `conformance.py`, `suite/cli.py` | Entry point. Selects suites, collects checks and writes `results/report.json`. |
+  | `suite/`, `suite/schema/`, `suite/crypto/`, `suite/metrology/` | One module per topic. They create the inputs, call the adapters and compare the results. |
+  | `suite/schema/xsd_paths.py` | Offline inventory of the DCC, D-SI and XMLDSig schema paths. |
+  | `tools/browser_packages.py` | Isolated browser consumers for the checkout, the packed tarball and the published npm packages. |
   | `build.py` | Installs the dependencies and builds all implementations and adapters. |
+  | `tools/ptb_diagnostics.py` | GitHub Actions checkout diagnostics. |
+  | `runners/rust/` | Native adapter for DCC.RS. |
   | `runners/net/` | .NET adapter for DCC.NET, DCC.Portable and COSE.NET. |
   | `runners/*.mjs`, `runners/*.mts` | Node and browser adapters for DCC.TS, `@vanaheimr/cose` and dcc-js. |
   | `vectors/` | Shared inputs, expected values and the frozen corpus in `vectors/golden/`. |
@@ -36,7 +39,7 @@ Guidelines and invariants for AI coding agents working in this repository.
    - Derive expected values from the source document, a specification, an independent calculation or the PTB reference. Never copy them from the implementation under test.
    - Agreement between DCC.NET and DCC.TS is no proof. Both can lose the same field, so compare every reconstructed document with its source.
 2. **Never weaken a check to make a run pass:**
-   - Do not delete cases, relax comparisons or mark a failure as known without a reproduced cause. Describe accepted deviations in `FINDINGS.md`, limited to the exact case and error.
+   - Do not delete cases, relax comparisons or mark a failure as known without a reproduced cause. Describe accepted deviations in `docs/FINDINGS.md`, limited to the exact case and error.
    - Fix library bugs in the library's own repository. Then move the submodule here.
    - Skipped groups must stay visible in the report.
 3. **Frozen fixtures:**
@@ -52,7 +55,7 @@ Guidelines and invariants for AI coding agents working in this repository.
 
 ## 3. Build and Verification
 
-Requirements are Python 3.14, Node.js 26 with npm and the .NET 11 SDK. Run all commands from the repository root with the virtual environment active. See [Run locally](README.md#run-locally) for the first checkout.
+Requirements are Python 3.14, Node.js 26 with npm, the .NET 11 SDK and stable Rust with Cargo. Run all commands from the repository root with the virtual environment active. See [Run locally](README.md#run-locally) for the first checkout.
 
 ```bash
 python build.py
@@ -60,11 +63,11 @@ python -m unittest discover -s tests
 python conformance.py --strict --export
 node runners/node_modules/playwright/cli.js install chromium firefox webkit
 node runners/browser.mjs
-python browser_packages.py
+python -m tools.browser_packages
 ```
 
 - Repeat `python build.py` after moving a submodule. The adapters otherwise test the previous build. It also type-checks the Node and browser adapters.
-- `runners/browser.mjs` and `browser_packages.py` read the files that `conformance.py --export` wrote. Run the export first, with the same scope.
+- `runners/browser.mjs` and `tools/browser_packages.py` read the files that `conformance.py --export` wrote. Run the export first, with the same scope.
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.
 - `--strict` also fails on known deviations. `--require-pq` fails if .NET ML-DSA is unavailable. CI uses it on Linux and Nightly uses it on both platforms.
@@ -76,7 +79,7 @@ When adding a check:
 - Cover both directions, with DCC.NET and DCC.TS each writing and reading. Add the browsers if the feature runs there.
 - Give each check a unique, stable name containing writer, reader and case. Reports and coverage counts depend on these names.
 - Keep the adapters thin. Expected results and comparisons belong in Python.
-- Update the affected `README.md` section, and `ROADMAP.md` when an item is completed.
+- Update the affected guide under `docs/`. Keep the overview in `README.md` current and update `docs/ROADMAP.md` when an item is completed.
 
 ## 4. Submodule Updates
 

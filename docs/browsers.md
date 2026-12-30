@@ -1,0 +1,72 @@
+# Browser interoperability
+
+[Documentation](README.md) · [Project overview](../README.md)
+
+Both Ubuntu and Windows CI jobs run [Playwright](../runners/browser.mjs) in Chromium,
+Firefox and WebKit. Each engine verifies all 18 RFC and 15 NIST reference vectors,
+runs XSD validation and XML parse/serialize round-trips (cross-checked by
+DCC.NET), converts all 13 scalar readings to SI base units, encodes and decodes
+Metrological CBOR Tag 44252 against golden vectors, verifies byte-for-byte
+`mCBOR-DCC (v1)` wire identity against DCC.NET, exchanges `COSE_Sign` (Tag `98`)
+multi-signatures (classical, dual-hybrid, and atomic composite ML-DSA), bridges
+DCC.NET XMLDSig-signed XML through browser `COSE_Sign` `mCBOR-DCC` back to
+reconstructed XML verified by DCC.NET, reads signed XML documents from
+.NET or the Node adapter and signs fresh XML.
+The browser rejects wrong keys and changed measurements. The selected
+peers verify the browser output. Nightly exchanges all 18 RSA/ML-DSA dual
+profiles with each browser in both XMLDSig and `COSE_Sign`.
+Each browser signs and verifies all three
+HashML-DSA variants in CI and Nightly. Each browser verifies all twelve HashSLH-DSA
+XML profiles in Nightly. Browser key generation and signing sample the 128f
+variants of pure SLH-DSA and HashSLH-DSA and include every other selected profile.
+The engine versions, successful exchanges and any per-engine errors are
+recorded in `results/browser.json`.
+
+## Browser package matrix
+
+[Isolated consumers](../tools/browser_packages.py) complement the full source-based
+exchange above. Each row runs in Chromium, Firefox and WebKit twice, once
+importing only `@vanaheimr/dcc` and once adding `@vanaheimr/dcc/crypto`.
+
+| Consumer | Source | When |
+| --- | --- | --- |
+| `checkout` | Built DCC.TS checkout and its installed dependencies | CI and Nightly |
+| `packed` | Fresh `npm pack` tarball installed in an empty consumer, checked against the pack integrity | CI and Nightly |
+| `release` | [Registry lockfile](../runners/npm-release/package-lock.json) with DCC 0.6.0, COSE 0.21.0, Metrological CBOR 0.16.0 and PTB dcc-js 2.0.0-rc.4 | CI and Nightly |
+| `latest` | Fresh resolution of `@vanaheimr/dcc@latest` and its runtime dependencies | Nightly |
+
+The package installations disable lifecycle scripts. The [runner](../runners/browser-packages.mts)
+checks the esbuild input graph for dependencies outside each consumer and
+checks that the optional entry appears only in the crypto bundle. Each page
+loads an ES module in a fresh HTTPS context. External requests and Node
+globals fail the checks. The core still provides signature APIs that take
+keys supplied by callers.
+
+[Browser checks](../runners/package-checks.mts) cover the 111 frozen documents,
+D-SI decimal scale, prohibited DTDs, schema versions, 35 uncertainty cases
+and the generated certificates below. The pinned release also round-trips
+three readings through the published PTB package. Crypto pages verify all
+five frozen COSE messages, check all 12 XMLDSig verdicts, reject mutations and reproduce Ed25519 XMLDSig
+and COSE bytes. They create fresh XML and COSE signatures using WebCrypto
+P-256, ML-DSA-65, their dual combination and the atomic composite profile.
+DCC.NET verifies all eight outputs per crypto page. Generated private keys
+stay in the browser.
+
+All consumers, including the published packages, face the same requirements
+without exceptions. Any mismatch fails the run. A later preservation fix in
+DCC.TS can therefore require a new release before the `release` and `latest`
+rows pass again. See `results/browser-packages.json` for
+package versions and integrity, bundle sizes and hashes, per-group check
+counts and failures. The 18 CI configurations and 24 Nightly
+configurations are counted separately from `results/report.json`.
+
+After building and installing the Playwright engines, run the focused matrix
+from the repository root with
+
+```sh
+python conformance.py --suite golden --strict --export
+python conformance.py --suite uncertainty --strict --export
+python conformance.py --suite generated --strict --export
+python -m tools.browser_packages
+python -m tools.browser_packages --latest
+```

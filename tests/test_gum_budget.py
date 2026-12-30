@@ -3,7 +3,7 @@ from copy import deepcopy
 from decimal import Decimal, localcontext
 import unittest
 
-from domain_checks import gum_matches
+from suite.metrology.domain_checks import gum_matches
 from vectors.gum_budget import FACTORS, vectors
 
 

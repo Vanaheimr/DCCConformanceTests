@@ -8,7 +8,7 @@ from lxml import etree as ET
 
 from vectors import DCC
 from vectors.xsd_constraints import BOUNDARIES, BUILTINS, clone
-from xsd_paths import ROOT, XS, name, ref
+from suite.schema.xsd_paths import ROOT, XS, name, ref
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 from lxml import etree as ET
-import composite
+from suite.crypto import composite
 
 DS = "{http://www.w3.org/2000/09/xmldsig#}"
 DS11 = "{http://www.w3.org/2009/xmldsig11#}"

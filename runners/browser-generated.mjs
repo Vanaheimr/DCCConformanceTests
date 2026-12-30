@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
-/** @typedef {{ seed: number, cases: number, mutations: number, assessments: number }} Summary */
+/** @typedef {{ seed: number, cases: number, mutations: number, assessments: number, regressions: number }} Summary */
 /** @typedef {{ xml: string, valid: boolean, canonical?: string, hex?: string }} Document */
 /** @typedef {{ request: Parameters<SuiteApi['assess']>[0], expected: Record<string, unknown> }} Assessment */
 
@@ -14,15 +14,16 @@ import { readFileSync } from 'node:fs';
 export async function checkGenerated(page, summary, errors) {
     /** @type {{ seed: number, cases: Record<string, Document> }} */
     const source = JSON.parse(readFileSync('results/generated.json', 'utf8'));
-    /** @type {{ seed: number, mutations: Record<string, Document>, assessments: Record<string, Assessment> }} */
+    /** @type {{ seed: number, mutations: Record<string, Document>, assessments: Record<string, Assessment>, regressions: Record<string, Document> }} */
     const extra = JSON.parse(readFileSync('results/generated-checks.json', 'utf8'));
     assert.equal(source.seed, summary.seed);
     assert.equal(extra.seed, summary.seed);
     assert.equal(Object.keys(source.cases).length, summary.cases);
     assert.equal(Object.keys(extra.mutations).length, summary.mutations);
+    assert.equal(Object.keys(extra.regressions).length, summary.regressions);
     assert.equal(Object.keys(extra.assessments).length, summary.assessments);
     const prefix = 'generated/' + summary.seed + '/';
-    for (const [cases, roundTrip] of /** @type {const} */ ([[source.cases, true], [extra.mutations, false]])) {
+    for (const [cases, roundTrip] of /** @type {const} */ ([[source.cases, true], [extra.regressions, true], [extra.mutations, false]])) {
         const entries = Object.entries(cases);
         for (let i = 0; i < entries.length; i += 50) {
             const failed = await page.evaluate(({ batch, roundTrip }) => {
@@ -65,5 +66,5 @@ export async function checkGenerated(page, summary, errors) {
         }, signed.slice(i, i + 50));
         for (const failure of failed) errors.push(prefix + failure);
     }
-    return summary.cases + summary.mutations + summary.assessments;
+    return summary.cases + summary.regressions + summary.mutations + summary.assessments;
 }

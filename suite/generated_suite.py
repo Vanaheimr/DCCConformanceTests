@@ -7,18 +7,20 @@ from random import Random
 
 from lxml import etree as ET
 
-import generated_signatures
-from signatures import LIBRARY, NET
-from uncertainty_suite import projection
+from suite import generated_signatures
+from suite.crypto.signatures import LIBRARY, NET
+from suite.schema.uncertainty_suite import projection
 from vectors import SI, generated
 from vectors.generated_mutations import mutations
 from vectors.schematron import find, scalar, si, table
-from xsd_paths import snapshot
+from suite.schema.xsd_paths import snapshot
 
 
 FAMILIES = ("scalar", "expanded-scalar", "legacy-scalar", "plain-list", "standard",
             "expanded", "interval", "legacy", "legacy-interval", "invalid")
 DEFAULT_SEED = 340
+# Fixed source identities for the two independent signed-zero regressions.
+ZERO_CASES = {(58, 419): ("valuePhaseXMLList", "-0.00"), (59, 426): ("value", "-0.000")}
 LIMIT = 1000
 MODELS = (NET, LIBRARY)
 
@@ -230,7 +232,19 @@ def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("r
     docs = {str(i): generate(seed, i) for i in ids}
     families = {str(i): (FAMILIES if i < 100 else generated.FAMILIES)[i % 10] for i in ids}
     valid = {k: family != "invalid" for k, family in families.items()}
-    outcomes, encoded = compare(run, xsd, docs, valid)
+    regressions = {}
+    if case is None:
+        for (fixed_seed, index), (field, token) in ZERO_CASES.items():
+            source = generate(fixed_seed, index)
+            if not any(token in (n.text or "").split() for n in source.iter(SI + field)):
+                raise ValueError(f"Lost signed zero in {fixed_seed}/{index}")
+            regressions[f"regression/{fixed_seed}/{index}"] = source
+    outcomes, encoded = compare(run, xsd, docs | regressions, valid | dict.fromkeys(regressions, True))
+    regression_checks = 0
+    for key in regressions:
+        for path, ok in outcomes.pop(key).items():
+            regression_checks += 1
+            check(f"generated/{key}/{path}", ok, f"Signed zero lost in {key}")
     edits = {}
     for i in ids:
         if i >= 100:
@@ -245,7 +259,7 @@ def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("r
     summary = dict(seed=seed, cases=len(docs), families=dict(Counter(families.values())),
                    mutations=len(edits), operators=dict(Counter(e.operator for e in edits.values())),
                    signedCases=len(sample), assessments=len(signed),
-                   checks=sum(map(len, outcomes.values())), reductions=[])
+                   regressions=len(regressions), checks=sum(map(len, outcomes.values())) + regression_checks, reductions=[])
     for key, checks in outcomes.items():
         index = key.split("/")[0]
         edit = edits.get(key)
@@ -294,6 +308,8 @@ def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("r
                    for k, doc in docs.items()}
         variants = {k: dict(xml=xml(e.doc), valid=e.valid, path=e.path, state=e.state) for k, e in edits.items()}
         (results / "generated.json").write_text(json.dumps(dict(seed=seed, cases=browser)), encoding="utf8")
+        fixed = {k: dict(xml=xml(doc), valid=True, canonical=encoded.get(k, {}).get("xml"),
+                         hex=encoded.get(k, {}).get("hex")) for k, doc in regressions.items()}
         (results / "generated-checks.json").write_text(
-            json.dumps(dict(seed=seed, mutations=variants, assessments=signed)), encoding="utf8")
+            json.dumps(dict(seed=seed, mutations=variants, assessments=signed, regressions=fixed)), encoding="utf8")
     return summary

@@ -3,7 +3,7 @@ from copy import deepcopy
 from itertools import combinations, product
 
 from vectors.xsd_constraints import case, clone
-from xsd_paths import XS, ref
+from suite.schema.xsd_paths import XS, ref
 
 PARTICLES = {XS + kind for kind in ("element", "any", "group", "sequence", "all", "choice")}
 

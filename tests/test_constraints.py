@@ -5,13 +5,13 @@ import unittest
 
 from lxml import etree as ET
 
-import conformance
-import constraint_suite
-import path_suite
+from suite import cli as conformance
+from suite.schema import constraint_suite
+from suite.schema import path_suite
 from vectors import DCC, SI
 from vectors.xsd_constraints import Examples, facets
 from vectors.xsd_structure import structures
-from xsd_paths import XS, Schema
+from suite.schema.xsd_paths import XS, Schema
 
 
 class ConstraintTests(unittest.TestCase):

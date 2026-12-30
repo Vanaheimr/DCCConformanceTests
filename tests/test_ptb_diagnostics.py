@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import ptb_diagnostics as diag
+from tools import ptb_diagnostics as diag
 
 
 TIMEOUT = "Failed to connect to gitlab1.ptb.de port 443 after 133808 ms: Could not connect to server"
@@ -57,8 +57,8 @@ class CheckoutDiagnosticsTests(unittest.TestCase):
                  errors[2].replace("gitlab1.ptb.de", "example.com"), "Authorization: secret"]
         self.assertEqual(list(diag.git_errors(lines)), errors)
 
-    @patch("ptb_diagnostics.socket.getaddrinfo", side_effect=socket.gaierror(-2, "unresolved"))
-    @patch("ptb_diagnostics.subprocess.check_output")
+    @patch("tools.ptb_diagnostics.socket.getaddrinfo", side_effect=socket.gaierror(-2, "unresolved"))
+    @patch("tools.ptb_diagnostics.subprocess.check_output")
     def test_egress_lookup_is_hosted_only_and_best_effort(self, curl, _dns):
         with patch.dict("os.environ", {}, clear=True):
             self.assertEqual(diag.context()["resolver_error"], -2)

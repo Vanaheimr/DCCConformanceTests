@@ -6,12 +6,12 @@ from copy import deepcopy
 
 from lxml import etree as ET
 
-import conformance
-import golden
-import path_suite
+from suite import cli as conformance
+from suite import golden
+from suite.schema import path_suite
 from vectors import DCC, SI
 from vectors import dsi_paths
-from xsd_paths import Schema, coverage, differences, observed_paths, paths, snapshot
+from suite.schema.xsd_paths import Schema, coverage, differences, observed_paths, paths, snapshot
 
 
 def fixture(key, file="input"):
@@ -119,7 +119,7 @@ class PathTests(unittest.TestCase):
                 failures.append(name)
 
         with patch.object(path_suite, "sources", return_value=[("probe", ET.tostring(original, encoding="unicode"))]), \
-                patch("path_suite.Path.write_text") as save:
+                patch("suite.schema.path_suite.Path.write_text") as save:
             path_suite.exercise(runner, check, conformance.validator(), False, {}, conformance.PTB, conformance.NET)
         report = json.loads(save.call_args.args[0])
         self.assertIn("paths/minimum-coverage", failures)

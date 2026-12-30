@@ -3,7 +3,7 @@ import unittest
 
 import cbor2
 
-from verification_suite import scenarios, without_embedded_key
+from suite.crypto.verification_suite import scenarios, without_embedded_key
 
 
 class VerificationVectors(unittest.TestCase):

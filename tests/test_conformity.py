@@ -2,7 +2,7 @@
 import unittest
 from decimal import Decimal as D
 
-from conformity_checks import agrees
+from suite.metrology.conformity_checks import agrees
 from vectors.conformity import reference, vectors
 
 

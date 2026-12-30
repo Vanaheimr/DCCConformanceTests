@@ -33,13 +33,14 @@ const readings = JSON.parse(read('vectors/readings.json'));
 const mcborGolden = JSON.parse(read('vectors/mcbor.json'));
 /** @type {Record<string, string>} */
 const quantityFragments = JSON.parse(read('vectors/quantities.json'));
-/** @type {{ generated?: Parameters<typeof checkGenerated>[1], xsdConstraints?: { cases?: number, documents?: number }, xsdPaths?: { documents?: number, mutations?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
+/** @type {{ rust?: { readings: number }, generated?: Parameters<typeof checkGenerated>[1], xsdConstraints?: { cases?: number, documents?: number }, xsdPaths?: { documents?: number, mutations?: number }, uncertaintyCases?: number, resourceCases?: number, verificationCases?: number, golden?: {documents: number, cose: number}, schematron?: {cases?: import('./browser-schematron.mjs').Cases}, calibrationCases?: number, gumCases?: number, monteCarloCases?: number, jointCases?: number, validationCases?: number, conformityCases?: number, decisionCases?: number, jointDecisionCases?: number, signaturePaths: Record<string, unknown>, mcborSignaturePaths?: Record<string, { passed: number, expected: number }>, signaturePeers: Record<string, string[]>, compositeProviders: Record<string, string[] | undefined>, hashMlProviders?: Record<string, string[] | undefined> }} */
 const report = JSON.parse(read('results/report.json'));
 const schematronOnly = process.argv.includes('--schematron');
 const uncertaintyOnly = process.argv.includes('--uncertainty');
 const resourcesOnly = process.argv.includes('--resources');
 const verificationOnly = process.argv.includes('--verification');
 const pathsOnly = process.argv.includes('--paths');
+const readingsOnly = process.argv.includes('--readings');
 const generatedOnly = process.argv.includes('--generated');
 const constraintsOnly = process.argv.includes('--constraints');
 const goldenOnly = process.argv.includes('--golden');
@@ -53,6 +54,7 @@ else if (uncertaintyOnly) assert.ok(report.uncertaintyCases, 'Export the uncerta
 else if (resourcesOnly) assert.ok(report.resourceCases, 'Export the resource suite first');
 else if (verificationOnly) assert.ok(report.verificationCases, 'Export the verification suite first');
 else if (pathsOnly) assert.ok(report.xsdPaths?.documents, 'Export the paths suite first');
+else if (readingsOnly) assert.ok(report.rust?.readings, 'Export the rust suite first');
 else if (generatedOnly) assert.ok(report.generated?.cases, 'Export the generated suite first');
 else if (constraintsOnly) assert.ok(report.xsdConstraints?.documents, 'Export the constraints suite first');
 else if (goldenOnly) assert.ok(report.golden?.documents && report.golden.cose, 'Export the golden suite first');
@@ -247,6 +249,29 @@ async function exercise(engine) {
         await page.goto('http://localhost/');
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const dll = 'runners/net/bin/Release/net11.0/Runner.dll';
+        let readingCount = 0;
+        if (report.rust && (readingsOnly || process.argv.length === 2)) {
+            /** @type {{xml: Record<string, string>, hex: Record<string, string>}} */
+            const data = JSON.parse(read('results/rust.json'));
+            const ids = Object.keys(data.xml);
+            assert.equal(ids.length, report.rust.readings);
+            assert.deepEqual(ids.sort(), Object.keys(data.hex).sort());
+            for (const id of ids) {
+                try {
+                    const result = await page.evaluate(([xml, hex]) =>
+                        /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite.exchangeReading(xml, hex),
+                        [data.xml[id], data.hex[id]]);
+                    assert.equal(result.encoded, data.hex[id]);
+                    assert.equal(result.reencoded, data.hex[id]);
+                    assert.equal(result.negativeZero, id.startsWith('negative-zero-'));
+                    readingCount++;
+                } catch (error) {
+                    errors.push(`reading/${id} failed: ${String(error)}`);
+                }
+            }
+            console.log(engine.name(), 'Standalone mCBOR-DCC readings:', readingCount);
+            if (readingsOnly) return { ...emptyResult(browser.version(), errors), mcbor: readingCount };
+        }
         let generated = 0;
         if (report.generated && (generatedOnly || process.argv.length === 2)) {
             generated = await checkGenerated(page, report.generated, errors);
@@ -857,7 +882,7 @@ async function exercise(engine) {
             schematron,
             units: unitsPassed,
             calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed, jointDecisions: jointDecisionsPassed,
-            mcbor: mcborPassed,
+            mcbor: mcborPassed + readingCount,
             mcborDcc: mcborDccPassed,
             errors,
         };

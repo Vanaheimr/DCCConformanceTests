@@ -2,7 +2,7 @@
 import unittest
 from decimal import Decimal as D
 
-from numeric_checks import matches
+from suite.metrology.numeric_checks import matches
 from vectors.joint import reference, vectors
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from lxml import etree as ET
 
-from numeric_checks import matches
+from suite.metrology.numeric_checks import matches
 from vectors import SI
 from vectors.validation import reference, vectors
 

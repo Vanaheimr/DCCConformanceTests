@@ -8,10 +8,10 @@ from itertools import chain
 import cbor2
 from lxml import etree as ET
 
-import composite
-import mcbor_suite
-import signatures
-from conformance import content, dcc_js_input, projection, valid_base64, validator
+from suite.crypto import composite
+from suite.crypto import mcbor_suite
+from suite.crypto import signatures
+from suite.cli import content, dcc_js_input, projection, valid_base64, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
 
 

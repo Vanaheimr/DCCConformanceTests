@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, utils
 from lxml import etree as ET
 
-from signatures import ALL, DS, HYBRID, LIBRARY, NET, PORTABLE, PQ
+from suite.crypto.signatures import ALL, DS, HYBRID, LIBRARY, NET, PORTABLE, PQ
 
 ROOT = Path("vectors/golden")
 SELF_DESCRIBED = bytes.fromhex("d9d9f7")

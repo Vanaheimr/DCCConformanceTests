@@ -1,0 +1,286 @@
+# XML signatures
+
+[Documentation](README.md) · [Project overview](../README.md)
+
+- [Private key exchange between DCC.NET and DCC.TS](#private-key-exchange-between-dccnet-and-dccts)
+- [HashML-DSA](#hashml-dsa)
+- [SLH-DSA providers](#slh-dsa-providers)
+- [HashSLH-DSA](#hashslh-dsa)
+- [Atomic Composite ML-DSA](#atomic-composite-ml-dsa)
+
+[Signature tests](../suite/crypto/signatures.py) exchange signed certificates in both directions.
+[DCC.NET](../runners/net/SignatureTests.cs) uses its XMLDSig API for ECDSA,
+Ed25519, Ed448, all six RSA profiles, ML-DSA, HashML-DSA, SLH-DSA and
+HashSLH-DSA. `DCC.Portable` supplies EdDSA keys. DCC.NET signs and verifies
+both components of dual signatures, including EdDSA with ML-DSA.
+[DCC.TS](../runners/dcc-signatures.mjs) exercises the public XMLDSig API and
+the optional `@vanaheimr/dcc/crypto` entry point. The separate
+[DCC.TS+Node adapter](../runners/signatures.mts) uses the DCC.TS certificate
+model and validator, xml-crypto for exclusive canonicalization and
+[Node crypto](https://nodejs.org/api/crypto.html) for signing and verification.
+
+| Profile | Signature | Reference digest |
+| --- | --- | --- |
+| Classical | ECDSA P-256, SHA-256, IEEE P1363 | SHA-256 |
+| Classical | ECDSA P-384, SHA-384, IEEE P1363 | SHA-384 |
+| Classical | ECDSA P-521, SHA-512, IEEE P1363 | SHA-512 |
+| Classical | Ed25519 | SHA-256 |
+| Classical | Ed448 | SHA-512 |
+| Post-quantum | ML-DSA-44 | SHA-256 |
+| Post-quantum | ML-DSA-65 or ML-DSA-87 | SHA-512 |
+| Post-quantum | HashML-DSA-44, -65 and -87 with SHA-512 in CI and Nightly | SHA-512 |
+| Classical | RSA-3072 with PKCS#1 v1.5 or PSS | SHA-256 in CI, also SHA-384 and SHA-512 in Nightly |
+| Post-quantum | SLH-DSA SHA2-128f in CI, all twelve SHA2 and SHAKE variants in Nightly | SHA-512 |
+| Post-quantum | HashSLH-DSA SHA2-128f with SHA-256 in CI, all twelve RFC 9909 profiles in Nightly | SHA-512 |
+
+CI runs fifteen single profiles, dual P-256 with ML-DSA-65 in both signing
+orders (`p256+ml-dsa-65` and `ml-dsa-65+p256`), four raw XML signing variants
+(`prefix-default`, `prefix-aliases`, XML comments in values, and pretty-printed
+XML) and four [atomic composites](#atomic-composite-ml-dsa).
+DCC.NET, DCC.TS and DCC.TS+Node each sign and verify every selected RSA
+profile, giving nine intact XML paths per profile. DCC.NET reads both
+`RSAKeyValue` and `DEREncodedKeyValue`. For embedded-key checks across all
+three readers, the suite also encodes the .NET public key as SPKI in
+`DEREncodedKeyValue`. The original signed XML is used for trusted-key checks.
+
+Nightly runs **35 dual-hybrid profiles** in XMLDSig and mCBOR-DCC.
+Each of the eleven classical profiles signs alongside ML-DSA-44, -65 and -87.
+Two additional profiles start with ML-DSA (`ml-dsa-65+p256` and `ml-dsa-87+ed448`).
+
+| Classical signature | Hash or curve | Pairs with ML-DSA |
+| --- | --- | ---: |
+| ECDSA | P-256, P-384, P-521 | 9 |
+| EdDSA | Ed25519, Ed448 | 6 |
+| RSA-3072 PKCS#1 v1.5 | SHA-256, SHA-384, SHA-512 | 9 |
+| RSA-3072 PSS | SHA-256, SHA-384, SHA-512 | 9 |
+
+For each pair the three XML writers produce one document each, plus six
+documents signed by ordered pairs of different writers. Three readers check
+all nine outputs for 27 paths per pair. For `COSE_Sign`, DCC.NET and DCC.TS
+each verify four outputs, including both directions of cross-signing.
+The 18 RSA pairs therefore add 486 intact XML paths and 144 intact COSE
+paths. Both suites also replace each trusted key independently and require
+verification to fail when only one key matches.
+
+Replay a single RSA pair with `python conformance.py --suite signatures --profile rsa-sha256+ml-dsa-44`
+or `python conformance.py --suite mcbor --profile sha512-rsa-MGF1+ml-dsa-87`.
+
+The EdDSA methods use the pure [RFC 9231 identifiers](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.12).
+EdDSA signs canonical `SignedInfo` directly. The reference digest applies
+to the XML payload. [RSA-PSS](https://www.rfc-editor.org/rfc/rfc9231.html#section-2.3.10)
+uses the fixed MGF1 identifiers with the same hash and a digest-length salt.
+The suite checks the signature and digest URIs and decoded signature sizes,
+including 384 bytes for RSA-3072.
+
+The dual hybrid fixture uses
+XPath Filter 2.0 with `subtract /*/ds:Signature`. The Node adapter checks the
+fixture's exact `SignedInfo` structure. These tests cover the selected
+interop profile and imply no PTB endorsement of the algorithms.
+
+Each verifier receives independent public-key inputs and checks the original
+XML without reformatting it. Cases cover wrong keys, changed measurement
+values and decimal scale, corrupted signature bytes, missing hybrid components,
+XML Signature Wrapping (`<ds:Object>` payload wrapping and duplicate
+`<ds:Signature>` injection), embedded `<dsig11:DEREncodedKeyValue>` verification
+and tampered `<KeyInfo>`, and policies requiring post-quantum or hybrid
+protection. Keys are ephemeral.
+`--export` writes signed documents and public SPKI values under
+`results/signatures/`. The suite does not establish X.509 chain trust.
+
+## Private key exchange between DCC.NET and DCC.TS
+
+The signature suite exchanges fresh, encrypted PKCS#8 PEM keys in **both
+directions** between DCC.TS running in Node.js and each selected DCC.NET
+provider. The importer signs a DCC and the exporter verifies the XML against
+the original public key. Both sides must produce identical public SPKI.
+The runners compare plaintext PKCS#8 DER through HMAC-SHA256 tags with an
+independent, random comparison key per exported key. The only permitted
+encoding difference applies to the private RSA exponent on Windows.
+
+| Family | CI profiles | Nightly profiles | Private key payload |
+| --- | ---: | ---: | --- |
+| ECDSA | 3 | 3 | ECPrivateKey for P-256, P-384 or P-521 |
+| EdDSA | 2 | 2 | Ed25519 or Ed448 seed in an OCTET STRING |
+| RSA-3072 | 2 | 6 | PKCS#1 RSAPrivateKey, PKCS#1 v1.5 or PSS signatures |
+| ML-DSA | 3 | 3 | 32-byte seed tagged `[0]` for ML-DSA-44, -65 or -87 |
+| SLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
+| HashSLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
+| HashML-DSA | 3 | 3 | 32-byte seed tagged `[0]` |
+| Composite ML-DSA | 4 | 18 | 32-byte ML-DSA seed followed by the traditional private key |
+
+With platform ML-DSA available, CI checks 38 directed exchanges for 19
+profiles. Nightly covers 59 profiles, including both .NET providers where
+available. See `privateKeyPaths` for the expected and completed exchanges
+per profile. Replay one with `python conformance.py --profile ml-dsa-65`
+or `python conformance.py --extended --profile sha384-rsa-MGF1`.
+
+The exporter requires `RequireAllPresentValid` for classical signatures,
+`RequirePostQuantum` for pure and prehashed PQ signatures and `RequireHybrid`
+for atomic composites. The suite also requires both importers to reject
+wrong passwords for classical and pure ML-DSA keys, and mismatched curves
+or parameter sets for ECDSA, EdDSA and pure ML-DSA. RSA keys can be used
+with different hashes and paddings. Dual signatures reuse the standalone
+key formats.
+
+- ECDSA, EdDSA, all six RSA profiles and pure ML-DSA use the DCC.NET XML API. For ECDSA,
+  the runner encrypts the DER from `ExportPkcs8PrivateKey()` with
+  `Pkcs8PrivateKeyInfo.Encrypt`. The direct Windows CNG encrypted export
+  adds a KeyUsage attribute and repeats the curve inside ECPrivateKey.
+  The pinned DCC.TS importer rejects that encoding.
+- For Ed25519 and Ed448, the runner uses `DCCPortableEdDsa` for RFC 8410
+  key material and `Pkcs8PrivateKeyInfo` for encrypted PEM transport.
+
+On Windows, [CNG can export a different representation of the RSA private exponent](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob#remarks).
+For standalone and composite RSA keys imported from DCC.TS, the runner
+checks the original PKCS#8 input tag, the algorithm identifier, every
+other PKCS#1 field and the ML-DSA seed when present. The entire RSA encoding
+must match an independent export by the Windows RSA provider. The report
+records these cases as `rsa-exponent-normalized`. Public key equality and
+successful signature verification remain mandatory.
+
+The harness passes encrypted keys, random Unicode passwords and comparison
+data through local process pipes. Reports and `--export` artifacts omit them.
+The test uses PBES2 with AES-256-CBC and PBKDF2-HMAC-SHA256. Its low iteration
+count (1,000) is for ephemeral test keys only.
+
+## HashML-DSA
+
+The three prehash profiles use the [NIST CSOR identifiers](https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration)
+for signatures and public keys. The DCC.NET/DCC.TS XML binding represents
+the OID as a `urn:oid:` SignatureMethod. HashML-DSA signs canonical SignedInfo
+with SHA-512 and an empty context. The XML reference digest is computed separately.
+
+| Profile | OID suffix under `2.16.840.1.101.3.4.3` | Raw public key (bytes) | Signature (bytes) |
+| --- | ---: | ---: | ---: |
+| `hash-ml-dsa-44-with-sha512` | 32 | 1312 | 2420 |
+| `hash-ml-dsa-65-with-sha512` | 33 | 1952 | 3309 |
+| `hash-ml-dsa-87-with-sha512` | 34 | 2592 | 4627 |
+
+CI exchanges all three profiles between DCC.TS and DCC.NET (12 paths).
+Nightly runs both `dotnet` and `portable` where available (27 paths).
+The portable provider uses Bouncy Castle. The independent `node:crypto`
+adapter does not implement HashML-DSA. See `hashMlProviders` in the report.
+
+Each reader checks [three public test vectors](../vectors/hash-ml-dsa.json)
+from [NIST ACVP sigGen](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204)
+with and without the required context. XML mutations include a pure ML-DSA
+key identifier and a different HashML-DSA parameter set. Public keys are exchanged
+as standalone DER SubjectPublicKeyInfo with absent parameters. PKIX use is
+excluded by [RFC 9881 §8.3](https://www.rfc-editor.org/rfc/rfc9881.html#section-8.3).
+Replay a single profile with
+`python conformance.py --extended --profile hash-ml-dsa-65-with-sha512`.
+
+## SLH-DSA providers
+
+CI checks SHA2-128f with the platform provider when available and
+[DCC.NET-Portable](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC.Portable/DCCSlhDsaKey.cs) otherwise.
+Nightly runs Bouncy Castle for all twelve pure SLH-DSA profiles and adds
+the .NET platform provider wherever supported. Each writer exchanges the
+original XML and SPKI with every reader, including DCC.TS and DCC.TS+Node.
+Tests cover trusted keys, embedded keys, changed measurements, incorrect
+keys, corrupted signatures and the post-quantum and hybrid policies.
+
+| Nightly .NET providers | Writers × readers per profile | Paths across 12 profiles |
+| --- | ---: | ---: |
+| `portable` | 3 × 3 | 108 |
+| `dotnet` and `portable` | 4 × 4 | 192 |
+
+The report records the selected providers under `slhProviders`. Replay a
+single profile with `python conformance.py --extended --profile slh-dsa-shake-256s`.
+
+## HashSLH-DSA
+
+The XML profile uses the [RFC 9909](https://www.rfc-editor.org/rfc/rfc9909.html)
+algorithm identifier as a `urn:oid:` SignatureMethod. This is a DCC.NET/DCC.TS
+interoperability convention. The SPKI carries the same OID with absent parameters.
+The SHA-512 XML reference digest is separate from the prehash of canonical
+`SignedInfo`. XML signing uses an empty FIPS 205 context.
+
+| Parameter sets (s and f) | Prehash | OID suffix under `2.16.840.1.101.3.4.3` |
+| --- | --- | --- |
+| SHA2-128 | SHA-256 | 35–36 |
+| SHA2-192 and SHA2-256 | SHA-512 | 37–40 |
+| SHAKE-128 | SHAKE128, 32 bytes | 41–42 |
+| SHAKE-192 and SHAKE-256 | SHAKE256, 64 bytes | 43–46 |
+
+CI and Nightly verify [twelve public NIST vectors](../vectors/hash-slh-dsa.json)
+with the supplied context and reject each signature when the context is omitted.
+The file retains the source revision, group and case IDs from
+[ACVP sigGen](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/SLH-DSA-sigGen-FIPS205).
+Binary fields are Base64. No private keys are included.
+
+Nightly exchanges XML between DCC.TS and DCC.NET Portable (48 intact paths)
+and includes the .NET platform provider where available (108 intact paths).
+The report lists these providers under `hashSlhProviders`.
+The independent `node:crypto` adapter only participates in pure SLH-DSA.
+Mutations include a pure SLH-DSA OID in the embedded key and a changed
+SignatureMethod. Replay one profile with
+`python conformance.py --extended --profile hash-slh-dsa-shake-128f-with-shake128`.
+
+## Atomic Composite ML-DSA
+
+The [composite suite](../suite/crypto/composite.py) checks one XMLDSig `Signature`, one
+`SignatureValue` and one DER SubjectPublicKeyInfo containing both public
+keys. Each signer uses the DCC.NET algorithm URI and SHA-512 XML reference
+digest. The composite message encoding, pre-hash and component algorithms
+follow [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html).
+The XML binding is specific to this interoperability profile.
+
+| ML-DSA | CI XML profiles | Additional Nightly XML profiles |
+| --- | --- | --- |
+| 44 | ECDSA P-256 | RSA-2048 PSS and PKCS#1 v1.5, Ed25519 |
+| 65 | ECDSA P-256 and P-384 | RSA-3072 and RSA-4096 with both paddings, Brainpool P256r1, Ed25519 |
+| 87 | ECDSA P-384 | ECDSA P-521, Brainpool P384r1, Ed448, RSA-3072 and RSA-4096 PSS |
+
+CI pairs DCC.TS and [DCC.TS+Node](../runners/composite.mts) with one available .NET
+provider per profile for 36 paths. Nightly (`--extended`) runs every available writer
+against every available reader, including self-verification. Each reader
+checks hybrid and post-quantum policies, changed measurements, wrong keys
+and corrupt or missing signature components.
+
+| Nightly participants per profile | Intact XML paths |
+| --- | ---: |
+| DCC.TS, DCC.TS+Node and DCC.NET-Portable (no platform ML-DSA) | 9 |
+| Those three plus DCC.NET-Adapter | 16 |
+| All four plus DCC.NET with built-in CompositeMLDsa | 25 |
+
+The report lists the selected .NET providers in `compositeProviders` as an
+array per XML profile.
+
+- `dotnet` uses [DCC.NET](../runners/net/CompositeFixtures.cs) with the built-in
+  `CompositeMLDsa` API and checks trusted and embedded keys. CI prefers this
+  provider whenever `CompositeMLDsa.IsAlgorithmSupported` is true.
+- `portable` uses [DCC.NET-Portable](https://github.com/Vanaheimr/DCC.NET/tree/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC.Portable) with Bouncy Castle
+  ML-DSA through the same DCC.NET XML signing and verification API. Nightly
+  requires this provider on all 18 profiles, including embedded key checks.
+- `adapter` uses the [independent test implementation](../runners/net/PortableComposite.cs)
+  with .NET ML-DSA and RSA and Bouncy Castle for EC, EdDSA and SHAKE.
+  Nightly runs it on all 18 profiles, including those supported by `dotnet`.
+
+Provider selection precedes signing. Failures never trigger a fallback.
+With .NET ML-DSA available, Nightly expects 288 paths plus nine per profile
+supported by `dotnet`. Four supported profiles give 324 paths and 13 give 405.
+
+Before signing, each DCC.NET composite writer exports and imports its
+ephemeral private key in RFC 10073 raw format, then returns it to the
+original provider through encrypted PKCS#8. The intermediate provider is
+the other DCC.NET implementation where available. Each
+`private-key-roundtrip` check compares the algorithm and public SPKI.
+Readers verify the resulting XML against the original public key.
+DCC.TS also signs with an encrypted PKCS#8 reimport after comparing SPKIs.
+
+The separate [private key exchange](#private-key-exchange-between-dccnet-and-dccts)
+tests transfer encrypted keys between DCC.TS and DCC.NET in both directions.
+The exporter requires `RequireHybrid` when verifying the signed XML.
+CI checks eight exchanges for the four core profiles. Nightly checks 36
+with `portable` plus two per supported `dotnet` profile, giving 44 with
+four platform profiles and 62 with thirteen. The independent adapters
+only participate in public-key and signature tests. Run all 18 profiles
+with `python conformance.py --suite composite --extended`.
+
+Both CI and Nightly also verify **all 18** [public reference cases](../vectors/rfc10073.json)
+from [RFC 10073 Appendix E](https://www.rfc-editor.org/rfc/rfc10073.html#appendix-E)
+with empty, supplied and mismatched contexts. The data contains only the
+message, context, public keys and signatures. The [registry](../runners/composite.json)
+maps each XML algorithm suffix to the final arc of its OID under
+`1.3.6.1.5.5.7.6` and the case-sensitive label following `COMPSIG-`.

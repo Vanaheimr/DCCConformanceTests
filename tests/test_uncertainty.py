@@ -5,7 +5,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from build import build_runner
-from uncertainty_suite import fixtures, invalid_lengths, projection
+from suite.schema.uncertainty_suite import fixtures, invalid_lengths, projection
 from vectors import SI
 
 

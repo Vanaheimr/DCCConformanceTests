@@ -8,13 +8,13 @@ import unittest
 import cbor2
 from lxml import etree as ET
 
-from conformance import NET, PTB, validator
-from generated_signatures import selected, variants
-from generated_suite import DEFAULT_SEED, FAMILIES, compare, exercise, generate, indices, minimize, smaller, xml
-from signatures import LIBRARY
+from suite.cli import NET, PTB, validator
+from suite.generated_signatures import selected, variants
+from suite.generated_suite import DEFAULT_SEED, FAMILIES, compare, exercise, generate, indices, minimize, smaller, xml
+from suite.crypto.signatures import LIBRARY
 from vectors import DCC, SI, generated
 from vectors.generated_mutations import mutations
-from xsd_paths import Schema, snapshot
+from suite.schema.xsd_paths import Schema, snapshot
 
 
 class GeneratedCertificates(unittest.TestCase):
@@ -22,6 +22,12 @@ class GeneratedCertificates(unittest.TestCase):
     def setUpClass(cls):
         cls.xsd = validator()
         cls.schema = Schema(PTB, NET)
+
+    def test_signed_zero_regressions_keep_the_original_paths(self):
+        phases = generate(58, 419).find(".//" + SI + "complexListXMLList/" + SI + "valuePhaseXMLList")
+        self.assertEqual(phases.text.split()[-1], "-0.00")
+        constant = generate(59, 426).find(".//" + SI + "hybrid/" + SI + "constant[2]/" + SI + "value")
+        self.assertEqual(constant.text, "-0.000")
 
     def test_seed_and_index_replay(self):
         for index in range(len(FAMILIES)):

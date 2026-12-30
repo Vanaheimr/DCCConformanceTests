@@ -9,7 +9,7 @@ import { calibration } from './calibration.mts';
 import {
     DCCSchema, DCCSchematron, DigitalCalibrationCertificate, DSIError, formatDSIDecimal, formatDSIProbability,
     parseXml, serializeXml,
-    encodeDSIRealToMcbor, decodeDSIRealFromMcbor,
+    encodeDSIRealToMcbor, decodeDSIRealFromMcbor, encodeDccReading, decodeDccReading,
     tryToVolts, tryToAmperes, tryToWatts,
 } from '../libs/DCC.TS/dist/index.js';
 import { DCCDocument } from '../libs/dcc-js/lib/index.js';
@@ -203,6 +203,10 @@ function processInput(input) {
             xmlSigCount: cert.signatures?.length ?? 0,
         };
     }
+    if (process.argv.includes('--decode-reading')) {
+        const real = decodeDccReading(Buffer.from(input, 'hex'));
+        return { reading: reading(real), hex: Buffer.from(encodeDccReading(real)).toString('hex') };
+    }
     if (process.argv.includes('--decode')) {
         const real = decodeDSIRealFromMcbor(Buffer.from(input, 'hex'));
         return { reading: reading(real), hex: Buffer.from(encodeDSIRealToMcbor(real)).toString('hex') };
@@ -219,6 +223,10 @@ function processInput(input) {
         .flatMap(result => result.data.items)
         .map(item => item.kind === 'quantity' && item.quantity.value.kind === 'dsi' ? item.quantity.value.quantity : undefined)
         .filter(/** @returns {value is DSIReal} */ value => value?.kind === 'real');
+    if (process.argv.includes('--encode-reading')) {
+        if (readings.length !== 1) throw new Error('Expected one scalar reading');
+        return { hex: Buffer.from(encodeDccReading(readings[0])).toString('hex') };
+    }
     if (process.argv.includes('--encode')) {
         if (readings.length !== 1) throw new Error('Expected one scalar reading');
         return { hex: Buffer.from(encodeDSIRealToMcbor(readings[0])).toString('hex') };

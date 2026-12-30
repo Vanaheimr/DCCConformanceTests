@@ -8,9 +8,9 @@ from pathlib import Path
 import cbor2
 from lxml import etree as ET
 
-import composite
-import golden
-import signatures
+from suite.crypto import composite
+from suite import golden
+from suite.crypto import signatures
 
 NET = signatures.NET
 PORTABLE = signatures.PORTABLE

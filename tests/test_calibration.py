@@ -2,7 +2,7 @@
 import unittest
 from decimal import Decimal
 
-from domain_checks import matches
+from suite.metrology.domain_checks import matches
 from vectors.calibration import vectors
 
 

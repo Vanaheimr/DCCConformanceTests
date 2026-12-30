@@ -9,11 +9,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from lxml import etree as ET
 
-import conformance
-import golden
-from signatures import DS
+from suite import cli as conformance
+from suite import golden
+from suite.crypto.signatures import DS
 from vectors import xmldsig_paths
-from xsd_paths import Schema, snapshot
+from suite.schema.xsd_paths import Schema, snapshot
 
 
 class XmlSignaturePathsTests(unittest.TestCase):

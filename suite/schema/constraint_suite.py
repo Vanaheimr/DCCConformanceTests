@@ -6,11 +6,11 @@ from pathlib import Path
 
 from lxml import etree as ET
 
-import path_suite
-from signatures import LIBRARY, NET
+from suite.schema import path_suite
+from suite.crypto.signatures import LIBRARY, NET
 from vectors.xsd_constraints import Examples, facets, restrictions
 from vectors.xsd_structure import structures
-from xsd_paths import XS, Schema
+from suite.schema.xsd_paths import XS, Schema
 
 
 def inventory(samples, cases):

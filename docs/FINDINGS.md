@@ -1,5 +1,7 @@
 # DCC 3.4.0-rc.4 interoperability findings
 
+[Documentation](README.md) · [Project overview](../README.md)
+
 Two upstream issues affect three checks with PTB schema `d14a3dc`,
 DCC.NET `5197976`, DCC.TS `06ec5af`, dcc-js `3794475` and dcclib
 `14cb81a`. The suite runs the original inputs first. It records the
@@ -7,7 +9,7 @@ unmodified failures in `results/report.json` under `upstreamDeviations`
 and checks the adapted paths separately. A future upstream fix removes
 the corresponding entry automatically. Neither PTB checkout is modified.
 
-After [building](README.md#run-locally), compare the adapted and raw runs.
+After [building](running.md#run-locally), compare the adapted and raw runs.
 The second command currently fails with three known deviations.
 
 ```sh
@@ -24,7 +26,7 @@ python conformance.py --case prefix-default --raw-ptb --strict --export
 
 The inputs bind DCC and D-SI to `cert` and `unit`, or DCC to the default
 namespace. [XML namespace identity](https://www.w3.org/TR/xml-names/#ns-qualnames)
-is independent of prefix spelling. [DCCDocument.fromXml](libs/dcc-js/src/DCCDocument.ts)
+is independent of prefix spelling. [DCCDocument.fromXml](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js/-/blob/37944754af2de93f8e802bd140fdcaebf362b0f0/src/DCCDocument.ts)
 strips only literal `dcc:` and `si:`. With aliases it loses certificate data.
 In both cases the writer emits an undeclared `dcc` prefix (parser error 201).
 
@@ -57,22 +59,22 @@ fails the run.
 - **NET-03 — correlation spelling and time zone boundaries**. The DCC.NET
   document and stream validators at `1998446` accepted `nan` in a D-SI
   correlation list and a dateTime offset of `+14:01`. The reference XSD
-  and DCC.TS rejected both. [DCCSchema](libs/DCC.NET/DCC/Schemas/DCCSchema.cs)
+  and DCC.TS rejected both. [DCCSchema](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC/Schemas/DCCSchema.cs)
   now restricts the numeric arm of the correlation union and the time zone
   syntax of date, dateTime and dateTime list items during offline compilation.
   The embedded schema files stay unchanged. Replay the
-  [constraint suite](README.md#xsd-facets-and-combinations) or run the
-  [document and stream tests](libs/DCC.NET/DCCTests/DCCSchemaTests.cs).
+  [constraint suite](schema.md#xsd-facets-and-combinations) or run the
+  [document and stream tests](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCCTests/DCCSchemaTests.cs).
 - **NET-01 — duplicate XML IDs** (resolved in DCC.NET `0e8743a`):
   `DCCSchema.CreateValidatingReaderSettings` in
-  [DCCSchema.cs](libs/DCC.NET/DCC/Schemas/DCCSchema.cs) now sets
+  [DCCSchema.cs](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC/Schemas/DCCSchema.cs) now sets
   `XmlSchemaValidationFlags.ProcessIdentityConstraints` alongside
   `ReportValidationWarnings`, so `Validate(Stream)` and `ValidateAsync(Stream)`
   reject duplicate `xs:ID` values (`mut-duplicate-20-item`) identically to
   `Validate(XDocument)`, DCC.TS and dcclib.
 - **NET-02 — repeated city lost on serialization** (resolved in DCC.NET `0e8743a`):
   `DCCLocation` in
-  [DCCContactsAndHash.cs](libs/DCC.NET/DCC/Model/Common/DCCContactsAndHash.cs)
+  [DCCContactsAndHash.cs](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC/Model/Common/DCCContactsAndHash.cs)
   now preserves all repeated `xs:choice` elements and their order via
   `DCCLocation.Fields`, so `mut-duplicate-32-city` and `mut-duplicate-42-city`
   round-trip losslessly across DCC.NET, DCC.TS and dcc-js.

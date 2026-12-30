@@ -4,10 +4,10 @@ from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
 
-import conformance
+from suite import cli as conformance
 from vectors import DCC, SI
 from vectors.measurements import fixtures, invalid_cases
-from xsd_paths import Schema, differences, snapshot
+from suite.schema.xsd_paths import Schema, differences, snapshot
 
 
 class MeasurementTests(unittest.TestCase):

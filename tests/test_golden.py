@@ -10,9 +10,9 @@ import cbor2
 from cryptography.hazmat.primitives import serialization
 from lxml import etree as ET
 
-import golden
-from xsd_paths import snapshot
-from conformance import projection
+from suite import golden
+from suite.schema.xsd_paths import snapshot
+from suite.cli import projection
 
 
 def voltage_model():

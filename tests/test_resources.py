@@ -4,8 +4,8 @@ import unittest
 
 import cbor2
 
-from resource_suite import cbor_cost, scenarios, xml_cost
-from signatures import LIBRARY, NET
+from suite.resource_suite import cbor_cost, scenarios, xml_cost
+from suite.crypto.signatures import LIBRARY, NET
 
 
 class ResourceCases(unittest.TestCase):

@@ -4,10 +4,10 @@ import json
 import cbor2
 from lxml import etree as ET
 
-from signatures import DS, LIBRARY, NET
-from verification_suite import ALL
+from suite.crypto.signatures import DS, LIBRARY, NET
+from suite.crypto.verification_suite import ALL
 from vectors.schematron import find
-from xsd_paths import snapshot
+from suite.schema.xsd_paths import snapshot
 
 
 def selected(index):
