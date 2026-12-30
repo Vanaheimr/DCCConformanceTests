@@ -3,9 +3,13 @@ import base64
 import hashlib
 import json
 import shutil
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import cbor2
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from lxml import etree as ET
 
 from suite.crypto import composite
@@ -108,7 +112,7 @@ def mcbor_profiles(extended, dotnet_pq, providers, dotnet_slh=True, profile_filt
             peers[profile] = (LIBRARY,)
         else:
             peers[profile] = (NET, LIBRARY)
-    return peers
+    return {profile: (*group, signatures.RUST) for profile, group in peers.items()}
 
 
 def _cbor_skip(buf, pos):
@@ -393,7 +397,7 @@ def exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh=True):
                 check("mcbor-dcc/xml-bridge/corrupted-inner-xmldsig/cose-outer",
                       cose_ok.get("valid") is True and cose_ok.get("xmlSigCount") == 1, cose_ok)
                 if cose_ok.get("xml"):
-                    for xml_reader in (NET, LIBRARY):
+                    for xml_reader in (NET, LIBRARY, RUST):
                         inner_res = run(xml_reader, {"v": json.dumps(dict(
                             xml=cose_ok["xml"], profile="p256", keys=p256_xml["keys"], policy=ALL, embedded=False
                         ))}, "--verify")["v"]
@@ -430,24 +434,24 @@ def exercise_xmldsig_bridge(run, check, dotnet_pq, dotnet_slh=True):
                 check(path + "/valid", row.get("valid") is True, row.get("error"))
                 golden.compare(check, path + "/bytes", payload, bytes.fromhex(row.get("hex", "")))
                 golden.compare(check, path + "/xml", canonical.encode(), row.get("xml", "").encode(), xml=True)
-            for cose_reader in (NET, LIBRARY):
+            for cose_reader in (NET, LIBRARY, RUST):
                 req = json.dumps(dict(hex=cose_signed["hex"], profile="p256",
-                                      keys=cose_signed["keys"], policy=ALL, embedded=False))
+                                      keys=cose_signed["keys"], policy=ALL, embedded=False, recover=True))
                 cose_ver = run(cose_reader, {"v": req}, "--mcbor-verify")["v"]
                 check(f"{label}/cose-verify/{cose_reader}",
                       cose_ver.get("valid") is True and cose_ver.get("xmlSigCount") == expected_sig_count, cose_ver)
                 reconstructed = cose_ver.get("xml")
                 if not reconstructed:
                     continue
-                for xml_reader in pair:
+                for xml_reader in (*pair, RUST):
                     intact_req = json.dumps(dict(xml=reconstructed, profile=profile,
                                                  keys=xml_signed["keys"], policy=policy, embedded=False))
                     tampered_req = json.dumps(dict(xml=reconstructed.replace(">800.00<", ">800.01<"), profile=profile,
                                                    keys=xml_signed["keys"], policy=policy, embedded=False))
                     ver_res = run(xml_reader, {"intact": intact_req, "tampered": tampered_req}, "--verify")
-                    check(f"{label}/reconstructed->{xml_reader}/intact",
+                    check(f"{label}/reconstructed-by-{cose_reader}->{xml_reader}/intact",
                           ver_res["intact"].get("valid") is True, ver_res["intact"])
-                    check(f"{label}/reconstructed->{xml_reader}/tampered",
+                    check(f"{label}/reconstructed-by-{cose_reader}->{xml_reader}/tampered",
                           ver_res["tampered"].get("valid") is False, ver_res["tampered"])
 
 
@@ -459,9 +463,9 @@ def exercise_cose_net_interop(run, check, dotnet_pq, extended=False):
         if extended or p not in ("rsa-sha384", "rsa-sha512", "sha384-rsa-MGF1", "sha512-rsa-MGF1")
     )
 
-    # 1. COSE.NET signs -> DCC.TS and DCC.NET (or DCC.NET-Portable for -58 composite) verify
+    # 1. COSE.NET signs and the DCC libraries verify, including the provisional -58 composite.
     cose_issued = run(NET, {p: source for p in active}, "--cose-net-sign")
-    dcc_verify_batches = {NET: {}, PORTABLE: {}, LIBRARY: {}}
+    dcc_verify_batches = {NET: {}, PORTABLE: {}, LIBRARY: {}, RUST: {}}
     dcc_expected = {}
     counts = {}
 
@@ -484,7 +488,7 @@ def exercise_cose_net_interop(run, check, dotnet_pq, extended=False):
         counts.setdefault(profile, {"passed": 0, "expected": 0})
         raw = bytes.fromhex(signed["hex"])
         tampered_hex = _flip_payload_reading(raw).hex()
-        for reader in readers:
+        for reader in (*readers, RUST):
             counts[profile]["expected"] += 1
             k_ok = f"cose-net-interop/COSE.NET->{reader}/{profile}/intact"
             k_bad = f"cose-net-interop/COSE.NET->{reader}/{profile}/tampered-payload"
@@ -505,11 +509,11 @@ def exercise_cose_net_interop(run, check, dotnet_pq, extended=False):
                 prof = test_name.split("/")[2]
                 counts[prof]["passed"] += 1
 
-    # 2. DCC.NET and DCC.TS sign -> COSE.NET verifies (all integer-alg RFC COSE profiles; composites use text alg in DCC)
+    # 2. COSE.NET verifies the DCC profiles with integer algorithm labels.
     reverse_profiles = tuple(p for p in active if p not in composite.REGISTRY)
     cose_verify_batch = {}
     cose_expected = {}
-    for writer in (NET, LIBRARY):
+    for writer in (NET, LIBRARY, RUST):
         w_inputs = {
             p: source for p in reverse_profiles
             if not (writer == NET and "ml-dsa-" in p and not dotnet_pq)
@@ -572,7 +576,7 @@ def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
 
     # 1. @vanaheimr/cose signs -> DCC.TS, DCC.NET (or DCC.NET-Portable for -58), and COSE.NET verify
     cose_issued = run(COSE_TS, {p: source for p in active}, "--cose-ts-sign")
-    dcc_verify_batches = {NET: {}, PORTABLE: {}, LIBRARY: {}}
+    dcc_verify_batches = {NET: {}, PORTABLE: {}, LIBRARY: {}, RUST: {}}
     cose_net_verify_batch = {}
     expected = {}
     counts = {}
@@ -596,7 +600,7 @@ def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
         counts.setdefault(profile, {"passed": 0, "expected": 0})
         raw = bytes.fromhex(signed["hex"])
         tampered_hex = _flip_payload_reading(raw).hex()
-        for reader in readers:
+        for reader in (*readers, RUST):
             counts[profile]["expected"] += 1
             k_ok = f"cose-ts-interop/COSE.TS->{reader}/{profile}/intact"
             k_bad = f"cose-ts-interop/COSE.TS->{reader}/{profile}/tampered-payload"
@@ -631,12 +635,13 @@ def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
         if ok and test_name.endswith("/intact"):
             counts[test_name.split("/")[2]]["passed"] += 1
 
-    # 2. DCC.NET, DCC.TS, and COSE.NET sign -> @vanaheimr/cose verifies
+    # 2. The DCC libraries and COSE.NET sign for @vanaheimr/cose.
     reverse_dcc = tuple(p for p in active if p not in composite.REGISTRY)
     cose_ts_verify_batch = {}
     for writer, sign_flag, prof_list in (
         (NET, "--mcbor-sign", tuple(p for p in reverse_dcc if not ("ml-dsa-" in p and not dotnet_pq))),
         (LIBRARY, "--mcbor-sign", reverse_dcc),
+        (RUST, "--mcbor-sign", reverse_dcc),
         (NET, "--cose-net-sign", active),
     ):
         writer_label = COSE_NET if sign_flag == "--cose-net-sign" else writer
@@ -689,7 +694,7 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
     writers = (NET, LIBRARY)
     issued = {w: run(w, {s: source for s in specs}, "--mcbor-x509-sign") for w in writers}
 
-    verify_batches = {NET: {}, LIBRARY: {}}
+    verify_batches = {NET: {}, LIBRARY: {}, signatures.RUST: {}}
     expected = {}
     expected_subject = {}
     counts = {s: {"passed": 0, "expected": 0} for s in specs}
@@ -713,7 +718,7 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
             headers_ok, changed_chain = _certificate_headers(signed, mode)
             check(f"mcbor-x5chain/{writer}/{spec}/protected-chain", headers_ok, spec)
 
-            for reader in writers:
+            for reader in verify_batches:
                 counts[spec]["expected"] += 2
                 base_name = f"mcbor-x5chain/{writer}->{reader}/{spec}"
 
@@ -823,7 +828,7 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
             h_spki = base64.b64decode(h_signed["keys"][0])
             injected_unprot = b"\xa2\x18\x21" + _cbor_bstr(sample_cert_der) + b"dspki" + _cbor_bstr(h_spki)
             injected_hex = _replace_sig0_unprotected(h_raw, injected_unprot).hex()
-            for h_reader in (net_hash_peer, LIBRARY):
+            for h_reader in (net_hash_peer, LIBRARY, signatures.RUST):
                 reqs = {
                     "trusted": json.dumps(dict(
                         hex=injected_hex, profile=hash_ml_prof, keys=h_signed["keys"], policy=PQ, embedded=False
@@ -851,12 +856,52 @@ X5T_SPECS = (
 )
 
 
+def rust_certificate_bindings(run, check, source):
+    """Issue a fresh test certificate for the public Ed25519 reproducibility key."""
+    fixture = next(c for c in golden.load_manifest()["cose"] if c["profile"] == "ed25519")
+    spki = base64.b64decode(fixture["signatures"][0]["spki"], validate=True)
+    issuer = ed25519.Ed25519PrivateKey.generate()
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "DCC.RS test leaf")]))
+            .issuer_name(x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Run-local test issuer")]))
+            .serial_number(x509.random_serial_number()).public_key(serialization.load_der_public_key(spki))
+            .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(hours=1))
+            .sign(issuer, None))
+    der = cert.public_bytes(serialization.Encoding.DER)
+    leaf = base64.b64encode(der).decode("ascii")
+    request = dict(xml=source, pkcs8=golden.fixture_pkcs8(fixture["testSeedLabel"]), leaf=leaf)
+    issued = run(RUST, {"test": json.dumps(request)}, "--golden-sign")["test"]
+    cases = {}
+    for mode in ("x5chain", "x5t"):
+        if mode not in issued:
+            check(f"mcbor-{mode}/{RUST}/sign", False, issued)
+            continue
+        raw = bytes.fromhex(issued[mode])
+        protected, extra, _ = cbor2.loads(raw).value[3][0]
+        binding = {33: der} if mode == "x5chain" else {34: [-16, hashlib.sha256(der).digest()]}
+        hints = {"spki": spki} if mode == "x5chain" else {"spki": spki, 33: der}
+        check(f"mcbor-{mode}/{RUST}/headers", cbor2.loads(protected) == {1: -8, **binding}
+              and dict(extra) == hints, mode)
+        for variant, wire in (("original", raw), ("changed", raw.replace(der, der[:-1] + bytes([der[-1] ^ 1])))):
+            for embedded in (True, False):
+                name = f"{mode}/{variant}/" + ("embedded" if embedded else "trusted")
+                cases[name] = json.dumps(dict(hex=wire.hex(), profile="ed25519", policy=ALL,
+                                              embedded=embedded, certs=[] if embedded else [leaf]))
+    for reader in (NET, LIBRARY, RUST):
+        for name, result in run(reader, cases, "--mcbor-x509-verify").items():
+            valid = "/original/" in name
+            check(f"mcbor-cert/{RUST}->{reader}/{name}", result.get("valid") is valid and
+                  result.get("authenticated") is (valid and name.endswith("/trusted")), result)
+
+
 def exercise_x5t_interop(run, check):
     """Both libraries also sign a leaf thumbprint with the chain outside the protected map."""
     source = Path("vectors/certificate.xml").read_text("utf8")
+    rust_certificate_bindings(run, check, source)
     writers = (NET, LIBRARY)
     issued = {w: run(w, {s: source for s in X5T_SPECS}, "--mcbor-x509-sign") for w in writers}
-    batches = {reader: {} for reader in writers}
+    batches = {reader: {} for reader in (*writers, signatures.RUST)}
     expected = {}
     for writer in writers:
         for spec in X5T_SPECS:
@@ -885,7 +930,7 @@ def exercise_x5t_interop(run, check):
                         "missing": (_replace_sig0_unprotected(raw, golden.encode({})), False),
                         "altered-leaf": (_replace_sig0_unprotected(raw, golden.encode({33: altered})), False),
                         "swapped": (_replace_sig0_unprotected(raw, golden.encode({33: other})), False)}
-            for reader in writers:
+            for reader in batches:
                 for name, (wire, valid) in variants.items():
                     for key in ("embedded", "trusted"):
                         test_name = f"mcbor-x5t/{writer}->{reader}/{spec}/{name}/{key}"
@@ -982,6 +1027,7 @@ def exercise_signatures(run, check, export, extended=False, profile_filter=None)
     for reader, batch in requests.items():
         for test, res in run(reader, batch, "--mcbor-verify").items():
             check(f"{test}/{reader}", res.get("valid") is expected[test], res)
+            signatures.check_rust_trust(check, test, reader, res, expected[test])
 
     return dotnet_pq, dotnet_slh, peers
 

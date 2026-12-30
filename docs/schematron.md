@@ -57,35 +57,41 @@ when the verdict is indeterminate and produces `COV-PSD-UNKNOWN`.
 
 ## Native validation and exchange
 
+[DCC.RS](../libs/DCC.RS/src/schematron),
 [DCC.NET](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC/Schemas/DCCSchematron.cs) and
 [DCC.TS](https://github.com/Vanaheimr/DCC.TS/blob/0c3127bfddc5b6d77fc390a0da9e8f4e4aa401b6/src/schemas/schematron.ts) implement the fixed Vanaheimr
-profile offline. The suite compares both libraries' embedded sources with
+profile offline. The suite compares all three libraries' embedded sources with
 the reviewed `.sch` file. SaxonC independently evaluates that file. For
 every case the native result must agree on validity and every occurrence
 of each rule ID, role, namespace-qualified XPath and message. Diagnostic
 order is immaterial. XSD validity and the semantic verdict stay separate.
 
-| Input | .NET and Node | Chromium, Firefox and WebKit, each |
+| Input | .NET, Rust and Node | Chromium, Firefox and WebKit, each |
 | --- | ---: | ---: |
-| 608 XML documents | 2,432 | 1,824 |
-| 139 typed certificate exchanges | 556 | 417 |
-| 7 invalid interval models in .NET | 7 | — |
-| TypeScript parser rejection on both original and .NET output | 14 | 14 |
-| **Total checks** | **3,009** | **2,255** |
+| 608 XML documents | 5,472 | 3,040 |
+| 139 typed certificate exchanges | 1,251 | 695 |
+| 7 invalid interval models in .NET and Rust | 28 | — |
+| TypeScript parser rejection on original, .NET and Rust output | 21 | 21 |
+| **Total checks** | **6,772** | **3,756** |
 
-Both libraries validate each original and each other's serialized XML.
+Each library validates the original XML and both peers' output.
 For raw XML, canonical comparison also checks that the exchange preserves
-content, including whitespace inside lists. The typed cases cover measurement
+content, including whitespace inside lists. Rust forwards the exact source
+after native Schematron evaluation. This path permits unresolved IDREFs so
+the profile can report `REF-UNKNOWN` independently of the XSD validator.
+The typed cases cover measurement
 context at shared, result, nested list and quantity level. They call
 `ValidateSchematron()` and `validateSchematron()` on parsed certificates.
+Rust evaluates the canonical serialization of its typed model. Its
+`Document::validate_schematron()` method checks the original source.
 SaxonC rechecks their serialized models because a model can normalize XML.
-Each browser validates the originals and the .NET exports, then sends its
-own serialization back to .NET.
+Each browser validates the originals and both native exports, then sends
+its own serialization back to .NET and Rust.
 
 Seven additional typed inputs have reversed bounds or exclude an equal
-endpoint. DCC.NET can represent them and reports the error via Schematron.
+endpoint. DCC.NET and DCC.RS represent them and report the error via Schematron.
 DCC.TS rejects them with `ERR_DSI_QUANTITY_INVALID` before serialization.
-The suite checks these rejections separately. Both directions of the raw
+The suite checks these rejections separately. All six directions of the raw
 XML exchange still run for all seven.
 
 After building the adapters and installing the Playwright engines, run
@@ -98,7 +104,7 @@ node runners/browser.mjs --schematron
 ```
 
 Each export replaces `results/schematron/` with the selected XML inputs
-and .NET exchanges. The browser runner writes `results/browser.json`.
+and .NET and Rust exchanges. The browser runner writes `results/browser.json`.
 In `results/report.json`, `schematron.cases` contains expected findings and
 actual SVRL diagnostics with locations and messages. The `interop` field
 reports passed and expected comparisons by exchange path. The `counts` and

@@ -1,5 +1,6 @@
 """Native Rust interop for D-SI result quantities, scalar mCBOR-DCC and first-order GUM."""
 from copy import deepcopy
+from itertools import permutations
 import json
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ import cbor2
 from lxml import etree as ET
 
 from suite import rust_documents, rust_quantities
+from suite.crypto.signatures import ALL, DS
 from suite.metrology.domain_checks import gum_matches, metrology
 from vectors import DCC, READINGS, SI, shared
 from vectors.gum import vectors as gum_vectors
@@ -58,7 +60,41 @@ def readings():
     return originals, golden
 
 
+def signed_exchange(run, check):
+    """Make each of the three peers an XML signer, COSE signer and final verifier."""
+    source = Path("vectors/certificate.xml").read_text("utf8")
+    original = snapshot(ET.fromstring(source.encode()))
+    for writer, wrapper, reader in permutations((RUST, *PEERS)):
+        path = f"rust/bridge/{writer}->{wrapper}->{reader}"
+        inner = run(writer, {"ed25519": source}, "--sign")["ed25519"]
+        if not inner.get("xml"):
+            check(path + "/sign", False, inner)
+            continue
+        outer = run(wrapper, {"p256": inner["xml"]}, "--mcbor-sign")["p256"]
+        if not outer.get("hex"):
+            check(path + "/wrap", False, outer)
+            continue
+        request = dict(profile="p256", hex=outer["hex"], keys=outer["keys"], policy=ALL,
+                       embedded=False, recover=True)
+        decoded = run(reader, {"dcc": json.dumps(request)}, "--mcbor-verify")["dcc"]
+        check(path + "/cose", decoded.get("valid") is True and decoded.get("xmlSigCount") == 1
+              and bool(decoded.get("xml")), decoded.get("error"))
+        if not decoded.get("xml"):
+            continue
+        xml = decoded["xml"]
+        root = ET.fromstring(xml.encode())
+        for block in root.findall(DS + "Signature"):
+            root.remove(block)
+        check(path + "/source", snapshot(root) == original)
+        request = dict(profile="ed25519", keys=inner["keys"], policy=ALL, embedded=False)
+        cases = {"intact": xml, "altered": xml.replace(">800.00<", ">800.01<")}
+        batch = {name: json.dumps(dict(request, xml=data)) for name, data in cases.items()}
+        for name, result in run(reader, batch, "--verify").items():
+            check(f"{path}/xml/{name}", result.get("valid") is (name == "intact"), result)
+
+
 def exercise(run, check, xsd, extended, export, seed, schema):
+    signed_exchange(run, check)
     originals, golden = readings()
     docs = {key: ET.tostring(doc, encoding="unicode") for key, doc in originals.items()}
     expected = {}

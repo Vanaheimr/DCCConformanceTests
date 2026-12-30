@@ -8,7 +8,7 @@
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
-| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, mCBOR-DCC v1, D-SI quantities, first-order GUM](#rust-interoperability) |
+| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, XMLDSig, mCBOR-DCC v1, COSE, D-SI quantities, first-order GUM](#rust-interoperability) |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -53,7 +53,22 @@ canonicalization must be retained in its original form. The .NET writer's
 lowercase `utf-8` in the XML declaration is the only permitted difference.
 The [signed exchange](../suite/crypto/mcbor_suite.py) also compares the
 Rust bytes with the exact payload inside each peer's COSE envelope.
-The .NET and TypeScript peers perform signature verification.
+All three peers verify signatures explicitly through separate APIs.
+
+### Rust signature exchange
+
+The [Rust signature adapter](../runners/rust/src/signatures.rs) participates
+in `--suite signatures`, `--suite composite`, `--suite golden` and
+`--suite mcbor`. Run with `--extended` for all 59 single signatures and
+35 dual profiles. The browser exchanges signed documents with native Rust.
+The suites check trusted SPKI separately from embedded keys, verify exact
+Ed25519 fixture bytes and run the external NIST and RFC 10073 vectors.
+COSE certificate tests cover protected chains, protected leaf thumbprints,
+matching SPKI and exact leaf pins. Certificate path validation and Rust
+private key exchange are outside this matrix. The `--suite rust` run also
+rotates XML signing, COSE wrapping and final verification across all six
+permutations of the three implementations, checking the source and an
+altered measurement after reconstruction.
 
 ### Complete mCBOR-DCC payloads
 
@@ -119,8 +134,12 @@ to the 320 required D-SI schema transitions.
   inputs. `--extended` adds 26 Gram matrices. Checks cover scalar and joint
   propagation, exact variances and signed cross-covariances.
 
-Signature verification and WebAssembly execution
-remain outside the Rust profile.
+The [Schematron suite](schematron.md#native-validation-and-exchange) runs
+the same 98-rule profile on Rust, .NET and TypeScript. The
+[decision adapter](../runners/rust/src/decisions.rs) also exercises every
+scalar and joint DCC statement in the metrology suite. The report counts
+these inputs separately in `rustDecisionCases`. Simulated probabilities,
+process risks and WebAssembly execution remain outside the Rust profile.
 
 ## Other readers considered
 

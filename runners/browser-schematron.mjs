@@ -1,4 +1,5 @@
-// Compare the actual browser bundle and the .NET reader with independent SaxonC diagnostics.
+// Compare the browser bundle, .NET and Rust readers with independent SaxonC diagnostics.
+import { runner } from './browser-rust.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -28,16 +29,19 @@ export async function checkSchematron(page, dll, cases, errors, model = false) {
     /** @type {Record<string, string>} */
     const fromNet = JSON.parse(readFileSync('results/schematron/dotnet-' + mode + '.json', 'utf8'));
     assert.deepEqual(Object.keys(fromNet).sort(), [...keys].sort(), 'Stale .NET Schematron export');
+    /** @type {Record<string, string>} */
+    const fromRust = JSON.parse(readFileSync('results/schematron/rust-' + mode + '.json', 'utf8'));
+    assert.deepEqual(Object.keys(fromRust).sort(), [...keys].sort(), 'Stale Rust Schematron export');
     const inputs = keys.map(key => ({
         key, xml: readFileSync('results/schematron/' + key + '.xml', 'utf8'), fromNet: fromNet[key],
-        rejects: model && cases[key].tsRejectsInterval,
+        fromRust: fromRust[key], rejects: model && cases[key].tsRejectsInterval,
     }));
     const rows = await page.evaluate(({ batch, model }) => {
         const { DCCSchematron, DigitalCalibrationCertificate, DSIError, parseXml, serializeXml } =
             /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
-        return batch.map(({ key, xml, fromNet, rejects }) => {
+        return batch.map(({ key, xml, fromNet, fromRust, rejects }) => {
             if (rejects) {
-                for (const source of [xml, fromNet]) {
+                for (const source of [xml, fromNet, fromRust]) {
                     try {
                         DigitalCalibrationCertificate.parse(source);
                     } catch (error) {
@@ -54,6 +58,7 @@ export async function checkSchematron(page, dll, cases, errors, model = false) {
                 return {
                     key, direct: certificate.validateSchematron(),
                     replay: DigitalCalibrationCertificate.parse(fromNet).validateSchematron(),
+                    rust: DigitalCalibrationCertificate.parse(fromRust).validateSchematron(),
                     serialized: certificate.toXmlString(),
                 };
             }
@@ -61,6 +66,7 @@ export async function checkSchematron(page, dll, cases, errors, model = false) {
             return {
                 key, direct: DCCSchematron.validate(xml),
                 replay: DCCSchematron.validate(parseXml(fromNet, { preserveWhitespace: true })),
+                rust: DCCSchematron.validate(parseXml(fromRust, { preserveWhitespace: true })),
                 serialized: serializeXml(document, { pretty: false, includeDeclaration: false }),
             };
         });
@@ -70,17 +76,23 @@ export async function checkSchematron(page, dll, cases, errors, model = false) {
     const fromBrowser = Object.keys(documents).length === 0 ? {} : JSON.parse(execFileSync('dotnet', [dll, '--schematron', ...(model ? ['--model'] : [])], {
         input: JSON.stringify(documents), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
     }));
+    /** @type {Record<string, Verdict>} */
+    const inRust = Object.keys(documents).length === 0 ? {} : JSON.parse(execFileSync(runner,
+        ['--schematron', ...(model ? ['--model'] : [])], {
+            input: JSON.stringify(documents), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+        }));
     assert.equal(rows.length, keys.length);
     let passed = 0;
-    for (const { key, direct, replay } of rows) {
+    for (const { key, direct, replay, rust } of rows) {
         if (model && cases[key].tsRejectsInterval) {
-            passed += 2;
+            passed += 3;
             continue;
         }
-        assert.ok(direct && replay);
+        assert.ok(direct && replay && rust);
         const expected = cases[key]['dcc-3.4.0'].findings;
         const isValid = !expected.some(f => f.role === 'error');
-        const paths = { browser: direct, 'DCC.NET->browser': replay, 'browser->DCC.NET': fromBrowser[key] };
+        const paths = { browser: direct, 'DCC.NET->browser': replay, 'browser->DCC.NET': fromBrowser[key],
+            'DCC.RS->browser': rust, 'browser->DCC.RS': inRust[key] };
         for (const [path, verdict] of Object.entries(paths)) {
             try {
                 assert.equal(verdict.isValid, isValid);

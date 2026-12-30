@@ -8,3 +8,4 @@ publish = false
 vanaheimr-dcc = { path = "../../libs/DCC.RS" }
 serde_json = "1"
 hex = "0.4"
+base64 = "0.22"

@@ -31,8 +31,9 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R3 | Implemented | [Offline XSD validation](../libs/DCC.RS/src/schema.rs) against all three embedded schemas, including [constraint probes](../suite/schema/constraint_suite.py) and structural mutations. |
 | R4 | Implemented | [Owned DCC model](../libs/DCC.RS/src/model) for all four rings, ordered choices, XML extensions and opaque signatures. [Canonical exchange](../suite/rust_documents.py) covers 839 transitions and 111 frozen XML documents. |
 | R5 | Implemented | [Whole-document mCBOR-DCC v1](../suite/rust_mcbor.py), 111 frozen payloads, [13 wire variants](../vectors/mcbor-dcc-v1.json), rejection tests and browser exchange. |
-| R6–R7 | Proposed | XMLDSig, COSE, trust verdicts and the classical, post-quantum and hybrid signature matrices. |
-| R8 | Proposed | Native Schematron and metrological conformity decisions. |
+| R6 | Implemented | [XMLDSig](signatures.md) with exclusive canonicalization, signing, co-signing, independent key trust and the 94-profile Nightly matrix. |
+| R7 | Implemented | [COSE_Sign](MCBOR-DCC.md#6-native-mcbor-multi-signatures-cose_sign-cbor-tag-98) via COSE.RS, protected headers, AAD, SPKI and leaf certificate pins, golden bytes and browser exchange. |
+| R8 | Implemented | [Native Schematron](schematron.md#native-validation-and-exchange), scalar and joint [DCC decisions](metrology.md#joint-conformity-of-several-properties), canonical XML and mCBOR-DCC exchange with .NET, Node and browsers. |
 | R9 | Proposed | WebAssembly execution. The current [browser tests](browsers.md) use a native Rust process. |
 
 ## Metrology and validation

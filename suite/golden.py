@@ -213,7 +213,7 @@ def exercise(run, check, xsd, export, dotnet_pq):
 
     requests = {}
     fixtures = {}
-    batches = {NET: {}, PORTABLE: {}, LIBRARY: {}}
+    batches = {NET: {}, PORTABLE: {}, LIBRARY: {}, "DCC.RS": {}}
     for row in manifest["cose"]:
         profile = row["profile"]
         doc = row["document"]
@@ -223,6 +223,7 @@ def exercise(run, check, xsd, export, dotnet_pq):
         request = dict(profile=profile, keys=[s["spki"] for s in row["signatures"]], policy=policy, hex=raw.hex())
         requests[profile] = dict(request=request, document=doc)
         batches[LIBRARY][profile] = request
+        batches["DCC.RS"][profile] = dict(request, recover=True)
         if profile.startswith("mldsa"):
             batches[PORTABLE][profile] = request
         elif dotnet_pq or "ml-dsa-" not in profile:
@@ -272,7 +273,7 @@ def exercise(run, check, xsd, export, dotnet_pq):
         xml_requests[name] = json.dumps(dict(xml=inputs[name], keys=[ed["signatures"][0]["spki"]],
                                              profile="ed25519", policy=ALL, embedded=False))
     reproduce = dict(xml=inputs[ed["document"]], pkcs8=fixture_pkcs8(ed["testSeedLabel"]))
-    for peer in (NET, LIBRARY):
+    for peer in (NET, LIBRARY, "DCC.RS"):
         path = f"golden/{peer}/ed25519"
         result = run(peer, {"test": json.dumps(reproduce)}, "--golden-sign")["test"]
         compare(check, path + "/cose", (ROOT / ed["message"]).read_bytes(), bytes.fromhex(result.get("hex", "")))

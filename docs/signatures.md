@@ -18,6 +18,9 @@ the optional `@vanaheimr/dcc/crypto` entry point. The separate
 [DCC.TS+Node adapter](../runners/signatures.mts) uses the DCC.TS certificate
 model and validator, xml-crypto for exclusive canonicalization and
 [Node crypto](https://nodejs.org/api/crypto.html) for signing and verification.
+[DCC.RS](../runners/rust/src/signatures.rs) uses its own XMLDSig API and
+[COSE.RS](https://github.com/Vanaheimr/COSE.RS) for signed mCBOR-DCC.
+The Rust checks assert integrity and key trust separately.
 
 | Profile | Signature | Reference digest |
 | --- | --- | --- |
@@ -37,10 +40,10 @@ CI runs fifteen single profiles, dual P-256 with ML-DSA-65 in both signing
 orders (`p256+ml-dsa-65` and `ml-dsa-65+p256`), four raw XML signing variants
 (`prefix-default`, `prefix-aliases`, XML comments in values, and pretty-printed
 XML) and four [atomic composites](#atomic-composite-ml-dsa).
-DCC.NET, DCC.TS and DCC.TS+Node each sign and verify every selected RSA
-profile, giving nine intact XML paths per profile. DCC.NET reads both
+DCC.NET, DCC.TS, DCC.RS and DCC.TS+Node each sign and verify every selected RSA
+profile, giving 16 intact XML paths per profile. DCC.NET reads both
 `RSAKeyValue` and `DEREncodedKeyValue`. For embedded-key checks across all
-three readers, the suite also encodes the .NET public key as SPKI in
+four readers, the suite also encodes the .NET public key as SPKI in
 `DEREncodedKeyValue`. The original signed XML is used for trusted-key checks.
 
 Nightly runs **35 dual-hybrid profiles** in XMLDSig and mCBOR-DCC.
@@ -54,11 +57,11 @@ Two additional profiles start with ML-DSA (`ml-dsa-65+p256` and `ml-dsa-87+ed448
 | RSA-3072 PKCS#1 v1.5 | SHA-256, SHA-384, SHA-512 | 9 |
 | RSA-3072 PSS | SHA-256, SHA-384, SHA-512 | 9 |
 
-For each pair the three XML writers produce one document each, plus six
-documents signed by ordered pairs of different writers. Three readers check
-all nine outputs for 27 paths per pair. For `COSE_Sign`, DCC.NET and DCC.TS
-each verify four outputs, including both directions of cross-signing.
-The 18 RSA pairs therefore add 486 intact XML paths and 144 intact COSE
+With .NET ML-DSA available, four XML writers produce one document each, plus
+12 documents signed by ordered pairs of different writers. Four readers check
+all 16 outputs for 64 paths per pair. For `COSE_Sign`, DCC.NET, DCC.TS and
+DCC.RS each verify nine outputs, including all six orders of cross-signing.
+The 18 RSA pairs therefore add 1,152 intact XML paths and 486 intact COSE
 paths. Both suites also replace each trusted key independently and require
 verification to fail when only one key matches.
 
@@ -156,8 +159,8 @@ with SHA-512 and an empty context. The XML reference digest is computed separate
 | `hash-ml-dsa-65-with-sha512` | 33 | 1952 | 3309 |
 | `hash-ml-dsa-87-with-sha512` | 34 | 2592 | 4627 |
 
-CI exchanges all three profiles between DCC.TS and DCC.NET (12 paths).
-Nightly runs both `dotnet` and `portable` where available (27 paths).
+CI exchanges all three profiles between DCC.RS, DCC.TS and DCC.NET (27 paths).
+Nightly runs both `dotnet` and `portable` where available (48 paths).
 The portable provider uses Bouncy Castle. The independent `node:crypto`
 adapter does not implement HashML-DSA. See `hashMlProviders` in the report.
 
@@ -176,14 +179,14 @@ CI checks SHA2-128f with the platform provider when available and
 [DCC.NET-Portable](https://github.com/Vanaheimr/DCC.NET/blob/fbc2aecc809f9bcc824819d5f2ed35c2dee4ac40/DCC.Portable/DCCSlhDsaKey.cs) otherwise.
 Nightly runs Bouncy Castle for all twelve pure SLH-DSA profiles and adds
 the .NET platform provider wherever supported. Each writer exchanges the
-original XML and SPKI with every reader, including DCC.TS and DCC.TS+Node.
+original XML and SPKI with every reader, including DCC.RS, DCC.TS and DCC.TS+Node.
 Tests cover trusted keys, embedded keys, changed measurements, incorrect
 keys, corrupted signatures and the post-quantum and hybrid policies.
 
 | Nightly .NET providers | Writers × readers per profile | Paths across 12 profiles |
 | --- | ---: | ---: |
-| `portable` | 3 × 3 | 108 |
-| `dotnet` and `portable` | 4 × 4 | 192 |
+| `portable` | 4 × 4 | 192 |
+| `dotnet` and `portable` | 5 × 5 | 300 |
 
 The report records the selected providers under `slhProviders`. Replay a
 single profile with `python conformance.py --extended --profile slh-dsa-shake-256s`.
@@ -209,8 +212,8 @@ The file retains the source revision, group and case IDs from
 [ACVP sigGen](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/SLH-DSA-sigGen-FIPS205).
 Binary fields are Base64. No private keys are included.
 
-Nightly exchanges XML between DCC.TS and DCC.NET Portable (48 intact paths)
-and includes the .NET platform provider where available (108 intact paths).
+Nightly exchanges XML between DCC.RS, DCC.TS and DCC.NET Portable (108 intact paths)
+and includes the .NET platform provider where available (192 intact paths).
 The report lists these providers under `hashSlhProviders`.
 The independent `node:crypto` adapter only participates in pure SLH-DSA.
 Mutations include a pure SLH-DSA OID in the embedded key and a changed
@@ -232,17 +235,17 @@ The XML binding is specific to this interoperability profile.
 | 65 | ECDSA P-256 and P-384 | RSA-3072 and RSA-4096 with both paddings, Brainpool P256r1, Ed25519 |
 | 87 | ECDSA P-384 | ECDSA P-521, Brainpool P384r1, Ed448, RSA-3072 and RSA-4096 PSS |
 
-CI pairs DCC.TS and [DCC.TS+Node](../runners/composite.mts) with one available .NET
-provider per profile for 36 paths. Nightly (`--extended`) runs every available writer
+CI pairs DCC.RS, DCC.TS and [DCC.TS+Node](../runners/composite.mts) with one available .NET
+provider per profile for 64 paths. Nightly (`--extended`) runs every available writer
 against every available reader, including self-verification. Each reader
 checks hybrid and post-quantum policies, changed measurements, wrong keys
 and corrupt or missing signature components.
 
 | Nightly participants per profile | Intact XML paths |
 | --- | ---: |
-| DCC.TS, DCC.TS+Node and DCC.NET-Portable (no platform ML-DSA) | 9 |
-| Those three plus DCC.NET-Adapter | 16 |
-| All four plus DCC.NET with built-in CompositeMLDsa | 25 |
+| DCC.RS, DCC.TS, DCC.TS+Node and DCC.NET-Portable (no platform ML-DSA) | 16 |
+| Those four plus DCC.NET-Adapter | 25 |
+| All five plus DCC.NET with built-in CompositeMLDsa | 36 |
 
 The report lists the selected .NET providers in `compositeProviders` as an
 array per XML profile.
@@ -258,8 +261,8 @@ array per XML profile.
   Nightly runs it on all 18 profiles, including those supported by `dotnet`.
 
 Provider selection precedes signing. Failures never trigger a fallback.
-With .NET ML-DSA available, Nightly expects 288 paths plus nine per profile
-supported by `dotnet`. Four supported profiles give 324 paths and 13 give 405.
+With .NET ML-DSA available, Nightly expects 450 paths plus eleven per profile
+supported by `dotnet`. Four supported profiles give 494 paths and 13 give 593.
 
 Before signing, each DCC.NET composite writer exports and imports its
 ephemeral private key in RFC 10073 raw format, then returns it to the

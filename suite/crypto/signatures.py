@@ -13,7 +13,8 @@ DS11 = "{http://www.w3.org/2009/xmldsig11#}"
 DCC = "{https://ptb.de/dcc}"
 NET, TS = "DCC.NET", "DCC.TS+Node"
 LIBRARY = "DCC.TS"
-SIGNERS = (NET, TS, LIBRARY)
+RUST = "DCC.RS"
+SIGNERS = (NET, TS, LIBRARY, RUST)
 PORTABLE = "DCC.NET-Portable"
 ADAPTER = "DCC.NET-Adapter"
 PROVIDERS = {"dotnet": NET, "portable": PORTABLE, "adapter": ADAPTER}
@@ -75,20 +76,20 @@ def standalone(extended):
 
 def participants(profile, dotnet_pq, providers, dotnet_slh=True, extended=False):
     if profile in composite.REGISTRY:
-        return (TS, LIBRARY, *(PROVIDERS[name] for name in providers[profile]))
+        return (TS, LIBRARY, RUST, *(PROVIDERS[name] for name in providers[profile]))
     if profile in RSA:
         return SIGNERS
     if profile in PREHASH:
         # The independent node:crypto adapter implements only the pure modes.
         supported = dotnet_pq if profile in HASH_ML else dotnet_slh
         if not supported:
-            return (PORTABLE, LIBRARY)
-        return (NET, LIBRARY, PORTABLE) if extended else (NET, LIBRARY)
+            return (PORTABLE, LIBRARY, RUST)
+        return (NET, LIBRARY, RUST, PORTABLE) if extended else (NET, LIBRARY, RUST)
     if profile in SLH:
         if not dotnet_slh:
-            return (PORTABLE, TS, LIBRARY)
+            return (PORTABLE, TS, LIBRARY, RUST)
         return (*SIGNERS, PORTABLE) if extended else SIGNERS
-    return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY)
+    return SIGNERS if dotnet_pq or profile in CLASSICAL else (TS, LIBRARY, RUST)
 
 
 def all_profiles(atomic_only=False):
@@ -381,6 +382,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
                 check(f"signatures/{profile}/portable", "portable" in providers[profile], providers[profile])
         composite.reference_checks(run, check, TS, vectors, kat_profiles)
         composite.reference_checks(run, check, LIBRARY, vectors, kat_profiles)
+        composite.reference_checks(run, check, RUST, vectors, kat_profiles)
         for name, reader in PROVIDERS.items():
             available = [p for p in kat_profiles if name in selected[p]]
             composite.reference_checks(run, check, reader, vectors, available)
@@ -396,7 +398,7 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
         if selected_profiles:
             hash_references(run, check, peers[selected_profiles[0]], selected_profiles if profile_filter else family, vector_file)
     issued = {}
-    for writer in (TS, LIBRARY, *PROVIDERS.values()):
+    for writer in (TS, LIBRARY, RUST, *PROVIDERS.values()):
         inputs = {p: source for p in peers if writer in peers[p]}
         for pair in dual:
             if writer in peers[pair]:
@@ -533,5 +535,19 @@ def exercise(run, check, xsd, content, export, require_pq, extended=False, atomi
     for reader, batch in requests.items():
         for test, result in run(reader, batch, "--verify").items():
             check(f"{test}/{reader}", result.get("valid") is expected[test], result)
+            check_rust_trust(check, test, reader, result, expected[test])
     skipped = ["DCC.NET ML-DSA and hybrid"] if unsupported and not atomic_only else []
     return skipped, providers, peers
+
+
+def check_rust_trust(check, test, reader, result, valid):
+    """A matching embedded key proves integrity only, regardless of the policy."""
+    if reader != RUST:
+        return
+    if valid:
+        pinned = not test.endswith("/embedded-intact")
+        check(f"{test}/{reader}/trust", result.get("authenticated") is pinned and
+              result.get("integrity") is True and result.get("schemaValid") is True, result)
+    elif test.endswith(("/post-quantum", "/require-hybrid", "/stripped-hybrid-component")):
+        check(f"{test}/{reader}/policy-only", result.get("authenticated") is True and
+              result.get("integrity") is True and result.get("policy") is False, result)

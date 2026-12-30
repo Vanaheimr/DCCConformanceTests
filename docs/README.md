@@ -22,7 +22,7 @@ Omit `--suite` for all topics. Add `--extended` for the larger Nightly matrix.
 | [`verification`](verification.md#independent-document-verdicts) | Signature validity, trust and document acceptance |
 | [`resources`](verification.md#resource-limits) | Resource limits on parsing, verification and calculations |
 | [`metrology`](metrology.md) | Calibration curves, uncertainty budgets, Monte Carlo propagation and conformity decisions |
-| [`rust`](implementations.md#rust-interoperability) | Scalar D-SI exchange and GUM comparisons with DCC.RS |
+| [`rust`](implementations.md#rust-interoperability) | D-SI and whole-document XML and mCBOR exchange, nested XMLDSig and COSE, first-order GUM |
 
 ## Work with the results
 

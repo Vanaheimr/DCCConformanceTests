@@ -13,7 +13,9 @@ with **D-SI 2.3.0**.
 signed certificates. Both run Schematron and metrology checks.
 [DCC.RS](https://github.com/Vanaheimr/DCC.RS) validates XSD offline and exchanges
 complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
-It also runs the first-order GUM tests. The suite compares
+It signs and verifies XMLDSig and COSE with both peers. All three run
+Schematron, first-order GUM and scalar and joint DCC decision tests.
+The suite compares
 results with the original documents, PTB schema validation, frozen bytes
 and independent calculations. It also checks that invalid inputs are rejected.
 

@@ -456,10 +456,11 @@ def main():
         except schematron_suite.UnknownCase as exc:
             parser.error(str(exc))
     calibration_cases = gum_cases = mc_cases = joint_cases = validation_cases = conformity_cases = 0
-    decision_cases = joint_decision_cases = 0
+    decision_cases = joint_decision_cases = rust_decision_cases = 0
     if args.suite in ("all", "metrology"):
         domain_checks.metrology(run, check, positives)
-        decision_cases, joint_decision_cases = decision_checks.exercise(run, check, xsd, extended, args.export)
+        decision_cases, joint_decision_cases, rust_decision_cases = decision_checks.exercise(
+            run, check, xsd, extended, args.export)
         conformity_cases = conformity_checks.exercise(run, check, xsd, extended, args.export)
         validation_cases = validation_checks.exercise(run, check, xsd, extended, args.export)
         joint_cases = joint_checks.exercise(run, check, xsd, extended, args.export)
@@ -589,6 +590,7 @@ def main():
                   calibrationCases=calibration_cases, gumCases=gum_cases, monteCarloCases=mc_cases,
                   jointCases=joint_cases, validationCases=validation_cases, conformityCases=conformity_cases,
                   decisionCases=decision_cases, jointDecisionCases=joint_decision_cases, schematron=schematron,
+                  rustDecisionCases=rust_decision_cases,
                   rawPtb=args.raw_ptb, upstreamDeviations=upstream, golden=golden_summary, xsdPaths=path_summary,
                   xsdConstraints=constraints, verificationCases=verification_cases, rust=rust,
                   resourceCases=resource_cases, uncertaintyCases=uncertainty_cases, generated=generated,

@@ -30,11 +30,11 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(len(signatures.standalone(True)), 41)
         self.assertEqual(len(paths), 94)
         for profile in signatures.SLH:
-            self.assertEqual(paths[profile]["expected"], 16)
+            self.assertEqual(paths[profile]["expected"], 25)
         for profile in signatures.RSA:
-            self.assertEqual(paths[profile]["expected"], 9)
+            self.assertEqual(paths[profile]["expected"], 16)
         for profile in classics | pq | set(pairs):
-            self.assertEqual(paths[profile], {"passed": 0, "expected": 27 if "+" in profile else 9})
+            self.assertEqual(paths[profile], {"passed": 0, "expected": 64 if "+" in profile else 16})
         peers = signatures.matrix(True, True, dict.fromkeys(composite.REGISTRY, ["adapter"]))
         for profile in (*classics, *pq, *pairs, *signatures.RSA):
             self.assertEqual(peers[profile], signatures.SIGNERS)
@@ -45,8 +45,8 @@ class SuiteTests(unittest.TestCase):
         pairs = {f"{name}+ml-dsa-{level}" for name in rsa for level in (44, 65, 87)}
         self.assertEqual(len(pairs), 18)
         for matrix, coverage, readers, expected in (
-            (signatures.matrix, signatures.coverage, signatures.SIGNERS, 27),
-            (mcbor_suite.mcbor_profiles, mcbor_suite.coverage, (signatures.NET, signatures.LIBRARY), 8),
+            (signatures.matrix, signatures.coverage, signatures.SIGNERS, 64),
+            (mcbor_suite.mcbor_profiles, mcbor_suite.coverage, (signatures.NET, signatures.LIBRARY, signatures.RUST), 27),
         ):
             compact = matrix(False, True, providers)
             extended = matrix(True, True, providers)
@@ -98,12 +98,12 @@ class SuiteTests(unittest.TestCase):
         paths = signatures.coverage([], signatures.matrix(True, False, dict.fromkeys(composite.REGISTRY, ["portable"]), dotnet_slh=False))
         for profile, counts in paths.items():
             paired = profile in (*signatures.CLASSICAL, *signatures.SLH, *composite.REGISTRY, *signatures.RSA)
-            self.assertEqual(counts["expected"], 9 if paired else (8 if "+" in profile else 4))
+            self.assertEqual(counts["expected"], 16 if paired else (27 if "+" in profile else 9))
 
     def test_slh_provider_matrix(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])
         self.assertEqual(len(set(signatures.SLH)), 12)
-        for supported, total in ((False, 108), (True, 192)):
+        for supported, total in ((False, 192), (True, 300)):
             peers = signatures.matrix(True, True, providers, dotnet_slh=supported)
             for profile in signatures.SLH:
                 self.assertIn(signatures.PORTABLE, peers[profile])
@@ -113,7 +113,7 @@ class SuiteTests(unittest.TestCase):
             ci = signatures.matrix(False, True, providers, dotnet_slh=supported)
             self.assertEqual(set(ci) & set(signatures.SLH), {"slh-dsa-sha2-128f"})
             expected = signatures.NET if supported else signatures.PORTABLE
-            self.assertEqual(ci["slh-dsa-sha2-128f"], (expected, signatures.TS, signatures.LIBRARY))
+            self.assertEqual(ci["slh-dsa-sha2-128f"], (expected, signatures.TS, signatures.LIBRARY, signatures.RUST))
 
     def test_hash_ml_matrix(self):
         providers = dict.fromkeys(composite.REGISTRY, ["portable"])
@@ -125,11 +125,11 @@ class SuiteTests(unittest.TestCase):
             nightly = signatures.matrix(True, supported, providers)
             for profile in vectors:
                 preferred = signatures.NET if supported else signatures.PORTABLE
-                self.assertEqual(ci[profile], (preferred, signatures.LIBRARY))
-                self.assertEqual(nightly[profile], (signatures.NET, signatures.LIBRARY, signatures.PORTABLE)
+                self.assertEqual(ci[profile], (preferred, signatures.LIBRARY, signatures.RUST))
+                self.assertEqual(nightly[profile], (signatures.NET, signatures.LIBRARY, signatures.RUST, signatures.PORTABLE)
                                  if supported else ci[profile])
             counts = signatures.coverage([], nightly)
-            self.assertEqual(sum(counts[p]["expected"] for p in vectors), 27 if supported else 12)
+            self.assertEqual(sum(counts[p]["expected"] for p in vectors), 48 if supported else 27)
 
     def test_prehash_spki_lengths(self):
         # Short-form DER for SLH-DSA and long-form DER for ML-DSA.
@@ -143,7 +143,7 @@ class SuiteTests(unittest.TestCase):
         vectors = json.loads((ROOT / "hash-slh-dsa.json").read_text("utf8"))["tests"]
         self.assertEqual(set(vectors), set(signatures.HASH_SLH))
         self.assertEqual(set(signatures.HASH_SLH.values()), set(range(35, 47)))
-        for supported, total in ((False, 48), (True, 108)):
+        for supported, total in ((False, 108), (True, 192)):
             peers = signatures.matrix(True, True, providers, dotnet_slh=supported)
             counts = signatures.coverage([], peers)
             self.assertEqual(sum(counts[p]["expected"] for p in vectors), total)
@@ -304,17 +304,17 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual({name[:7] for name in composite.CORE}, {"mldsa44", "mldsa65", "mldsa87"})
         self.assertEqual(len(composite.REGISTRY), 18)
         self.assertEqual({oid for oid, _ in composite.REGISTRY.values()}, set(range(37, 55)))
-        for supported, total in ((4, 324), (13, 405), (18, 450)):
+        for supported, total in ((4, 494), (13, 593), (18, 648)):
             profiles = sorted(composite.REGISTRY, key=lambda p: p not in composite.CORE)
             capabilities = {p: dict(dotnet=i < supported, portable=True, adapter=True) for i, p in enumerate(profiles)}
             for extended in (False, True):
                 providers = signatures.select_providers(capabilities, extended)
                 paths = signatures.coverage([], signatures.matrix(extended, True, providers, atomic_only=True))
                 self.assertEqual(set(paths), set(composite.profiles(extended)))
-                self.assertEqual(sum(row["expected"] for row in paths.values()), total if extended else 36)
+                self.assertEqual(sum(row["expected"] for row in paths.values()), total if extended else 64)
                 for profile, counts in paths.items():
                     self.assertNotIn("+", profile)
-                    expected = (25 if capabilities[profile]["dotnet"] else 16) if extended else 9
+                    expected = (36 if capabilities[profile]["dotnet"] else 25) if extended else 16
                     self.assertEqual(counts, {"passed": 0, "expected": expected})
                     self.assertEqual("adapter" in providers[profile], extended)
                     self.assertEqual("portable" in providers[profile], extended)
@@ -322,15 +322,15 @@ class SuiteTests(unittest.TestCase):
     def test_composite_paths_require_distinct_providers(self):
         profile = composite.CORE[0]
         providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "portable", "adapter"])
-        peers = ("DCC.NET", "DCC.NET-Portable", "DCC.NET-Adapter", "DCC.TS+Node", "DCC.TS")
+        peers = ("DCC.NET", "DCC.NET-Portable", "DCC.NET-Adapter", "DCC.TS+Node", "DCC.TS", "DCC.RS")
         checks = [dict(name=f"signatures/{writer}/{profile}/intact/{reader}", passed=True)
                   for writer in peers for reader in peers]
         def counts():
             return signatures.coverage(checks, signatures.matrix(True, True, providers, atomic_only=True))[profile]
-        self.assertEqual(counts(), {"passed": 25, "expected": 25})
+        self.assertEqual(counts(), {"passed": 36, "expected": 36})
         checks[1]["passed"] = False
         checks.append(checks[0])
-        self.assertEqual(counts(), {"passed": 24, "expected": 25})
+        self.assertEqual(counts(), {"passed": 35, "expected": 36})
 
     def test_composite_reference_vectors_are_public(self):
         vectors = composite.reference_inputs()
@@ -464,31 +464,31 @@ class SuiteTests(unittest.TestCase):
         self.assertIn("p256+ml-dsa-65", ci_peers)
         self.assertIn("ml-dsa-65+p256", ci_peers)
         self.assertIn("mldsa65-ecdsa-p256-sha512", ci_peers)
-        self.assertEqual(ci_peers["ed25519"], (signatures.NET, signatures.LIBRARY))
-        self.assertEqual(ci_peers["hash-ml-dsa-65-with-sha512"], (signatures.NET, signatures.LIBRARY))
-        self.assertEqual(ci_peers["mldsa65-ecdsa-p256-sha512"], (signatures.PORTABLE, signatures.LIBRARY))
+        self.assertEqual(ci_peers["ed25519"], (signatures.NET, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(ci_peers["hash-ml-dsa-65-with-sha512"], (signatures.NET, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(ci_peers["mldsa65-ecdsa-p256-sha512"], (signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
         ci_cov = mcbor_suite.coverage([], ci_peers)
-        self.assertEqual(ci_cov["p256"], {"passed": 0, "expected": 4})
-        self.assertEqual(ci_cov["p256+ml-dsa-65"], {"passed": 0, "expected": 8})
-        # 84 base + 3 HashML-DSA * 4 + 1 HashSLH-DSA * 4 = 100 paths in CI
-        self.assertEqual(sum(r["expected"] for r in ci_cov.values()), 100)
+        self.assertEqual(ci_cov["p256"], {"passed": 0, "expected": 9})
+        self.assertEqual(ci_cov["p256+ml-dsa-65"], {"passed": 0, "expected": 27})
+        # 19 single signatures x 9 and three co-signing profiles x 27.
+        self.assertEqual(sum(r["expected"] for r in ci_cov.values()), 252)
 
         no_pq_peers = mcbor_suite.mcbor_profiles(False, False, ci_providers, dotnet_slh=False)
-        self.assertEqual(no_pq_peers["ml-dsa-65"], (signatures.LIBRARY,))
-        self.assertEqual(no_pq_peers["p256+ml-dsa-65"], (signatures.LIBRARY,))
-        self.assertEqual(no_pq_peers["hash-ml-dsa-65-with-sha512"], (signatures.PORTABLE, signatures.LIBRARY))
-        self.assertEqual(no_pq_peers["slh-dsa-sha2-128f"], (signatures.PORTABLE, signatures.LIBRARY))
-        self.assertEqual(no_pq_peers["hash-slh-dsa-sha2-128f-with-sha256"], (signatures.PORTABLE, signatures.LIBRARY))
-        self.assertEqual(no_pq_peers["p256"], (signatures.NET, signatures.LIBRARY))
+        self.assertEqual(no_pq_peers["ml-dsa-65"], (signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(no_pq_peers["p256+ml-dsa-65"], (signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(no_pq_peers["hash-ml-dsa-65-with-sha512"], (signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(no_pq_peers["slh-dsa-sha2-128f"], (signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(no_pq_peers["hash-slh-dsa-sha2-128f-with-sha256"], (signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(no_pq_peers["p256"], (signatures.NET, signatures.LIBRARY, signatures.RUST))
 
         ext_providers = dict.fromkeys(composite.REGISTRY, ["dotnet", "portable"])
         ext_peers = mcbor_suite.mcbor_profiles(True, True, ext_providers, dotnet_slh=True)
         # All 94 profiles: 5 classical + 6 RSA + 3 ML-DSA + 3 HashML-DSA + 12 SLH-DSA + 12 HashSLH-DSA + 35 duals + 18 composites
         self.assertEqual(len(ext_peers), 5 + 6 + 3 + 3 + 12 + 12 + 35 + 18)
         self.assertEqual(set(ext_peers), set(signatures.all_profiles()))
-        self.assertEqual(ext_peers[composite.CORE[0]], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
-        self.assertEqual(ext_peers["hash-ml-dsa-65-with-sha512"], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
-        self.assertEqual(ext_peers["slh-dsa-sha2-128f"], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY))
+        self.assertEqual(ext_peers[composite.CORE[0]], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(ext_peers["hash-ml-dsa-65-with-sha512"], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
+        self.assertEqual(ext_peers["slh-dsa-sha2-128f"], (signatures.NET, signatures.PORTABLE, signatures.LIBRARY, signatures.RUST))
         single = mcbor_suite.mcbor_profiles(False, True, ci_providers, profile_filter="hash-slh-dsa-shake-256f-with-shake256")
         self.assertEqual(list(single), ["hash-slh-dsa-shake-256f-with-shake256"])
         with self.assertRaises(ValueError):
@@ -512,8 +512,8 @@ class SuiteTests(unittest.TestCase):
         replaced = mcbor_suite._replace_sig0_unprotected(sample_cose, bytes.fromhex("a11821453003010100"))
         self.assertEqual(mcbor_suite._cbor_skip(replaced, 0), len(replaced))
 
-        # Verify @vanaheimr/cose oracle matrix (70 paths in CI, 94 in extended)
-        for extended, expected_total in ((False, 70), (True, 94)):
+        # Each integer profile has eight routes. The provisional composite has five.
+        for extended, expected_total in ((False, 93), (True, 125)):
             checks = []
 
             def record_cose(name, passed, detail=""):
@@ -528,10 +528,10 @@ class SuiteTests(unittest.TestCase):
             self.assertTrue(all(p for _, p, _ in checks), checks)
             self.assertEqual(sum(r["expected"] for r in counts.values()), expected_total)
             self.assertEqual(sum(r["passed"] for r in counts.values()), expected_total)
-            self.assertEqual(counts["mldsa44-ed25519-sha512"], {"passed": 4, "expected": 4})
+            self.assertEqual(counts["mldsa44-ed25519-sha512"], {"passed": 5, "expected": 5})
 
-        # Verify X.509 x5chain matrix (80 paths in CI, 112 in extended, plus RFC 9881 §8.3 HashML-DSA rejections)
-        for extended, expected_total in ((False, 80), (True, 112)):
+        # Two certificate writers, three readers and two key sources per case.
+        for extended, expected_total in ((False, 120), (True, 168)):
             x5_checks = []
 
             def record_x5(name, passed, detail=""):
@@ -567,7 +567,7 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(sum(r["expected"] for r in x5_counts.values()), expected_total)
             self.assertEqual(sum(r["passed"] for r in x5_counts.values()), expected_total)
             rfc9881_checks = [n for n, p, _ in x5_checks if "rfc9881-hash-ml-dsa" in n and p]
-            self.assertEqual(len(rfc9881_checks), 8)
+            self.assertEqual(len(rfc9881_checks), 12)
 
     def test_mutations_are_distinct_and_cover_both_verdicts(self):
         xsd = validator()

@@ -18,7 +18,7 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   Exchanges 1..N binary signatures across classical (ECDSA, RSA PKCS#1 v1.5 & PSS,
   native Ed25519/Ed448), pure and prehashed ML-DSA (`HashML-DSA`), pure and
   prehashed SLH-DSA (`HashSLH-DSA`), all 35 parallel dual-hybrids (including
-  cross-process co-signing `DCC.NET -> DCC.TS` and `DCC.TS -> DCC.NET`), and
+  cross-process co-signing in every order between DCC.NET, DCC.TS and DCC.RS), and
   all 18 RFC 10073 Atomic Composite ML-DSA profiles. Security mutations verify
   rejection of wrong keys, tampered embedded SPKI, 1-ULP Tag `44252` payload edits,
   altered Tag `44252` decimal scale (`800.00` vs `800.000`), stripped hybrid
@@ -27,7 +27,7 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   keys, trailing bytes, and indefinite-length CBOR arrays.
 - **`COSE_Sign` interoperability with [COSE.NET](../libs/COSE.NET) (`CoseNetInteropTests.cs`) and [@vanaheimr/cose](../runners/cose-ts-cli.mjs):**
   Exchanges RFC 9052 `COSE_Sign` envelopes in all directions between `COSE.NET`
-  (`COSESign`), `@vanaheimr/cose` (`CoseSign`), `DCC.NET`, and `DCC.TS` across
+  (`COSESign`), `@vanaheimr/cose` (`CoseSign`), DCC.RS via COSE.RS, DCC.NET and DCC.TS across
   ECDSA (`-7/-35/-36`), EdDSA (`-8`), RSA (`-257..-259`, `-37..-39`), pure
   ML-DSA (`-48..-50`), dual multi-signatures (`ES256 + ML-DSA-65`), and
   provisional `-58` (`ML-DSA-44-Ed25519`, including direct `COSE.NET <-> @vanaheimr/cose`
@@ -38,7 +38,9 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   combined `x5chain + "spki"` — across `DCC.NET`, `DCC.TS` in Node, and Chromium,
   Firefox, and WebKit browsers (`DCCMcborSignature.Verify(bytes, trustedCert)` /
   `DCCKey.fromTrustedCertificate` as well as embedded `x5chain` verification and
-  X.509 subject extraction). An independent CBOR check compares the ordered
+  X.509 subject extraction). Rust verifies the same leaf pins and embedded
+  certificates. An ephemeral issuer certifies the public Ed25519 fixture key
+  for Rust signing tests with both bindings. An independent CBOR check compares the ordered
   DER bytes with the certificates supplied to the writer. Tests also
   exchange protected `x5t` thumbprints (label `34`) with an inline chain in both
   directions, reject an altered leaf that keeps its public key and distinguish
@@ -51,7 +53,7 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   signed in the Canonical DCC-XML Profile transport their verbatim `<Signature>`
   elements in `"xmlSignatures"` without duplicating XML payload bytes, can be
   additionally `COSE_Sign`-signed in binary transport, and reconstruct back into
-  Standard XML whose original W3C XMLDSig signatures validate in both DCC.NET
+  Standard XML whose original W3C XMLDSig signatures validate in DCC.RS, DCC.NET
   and DCC.TS (while corrupted inner XMLDSig blocks are still rejected even under
   a valid outer `COSE_Sign`). Non-canonical pretty-printed signed XML is rejected
   by default unless `stripNonCanonicalXmlSignatures` is explicitly requested.

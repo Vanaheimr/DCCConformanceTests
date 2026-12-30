@@ -1,5 +1,7 @@
 //! Batch adapter for the supported DCC.RS profiles. Comparisons live in Python.
 use serde_json::{json, Value};
+mod decisions;
+mod signatures;
 use std::collections::BTreeMap;
 use std::io;
 use vanaheimr_dcc::{
@@ -110,6 +112,22 @@ fn collect(q: &Quantity, points: &mut Vec<Value>) -> Result<()> {
 
 fn execute(mode: &str, input: &str) -> Result<Value> {
     match mode {
+        "--decision" => decisions::execute(&serde_json::from_str(input)?),
+        "--schematron-profile" => Ok(json!(vanaheimr_dcc::schematron::PROFILE)),
+        "--schematron" => {
+            let xml = if std::env::args().nth(2).as_deref() == Some("--model") {
+                vanaheimr_dcc::Document::parse(input)?.to_canonical_xml()?
+            } else {
+                // Raw Schematron must see unresolved IDREFs and original list
+                // whitespace. Only the model path requires XSD validation.
+                input.to_owned()
+            };
+            let report = vanaheimr_dcc::schematron::validate(&xml)?;
+            let findings:Vec<_> = report.findings.iter().map(|f|
+                json!({"id":f.id,"role":f.role.as_str(),"location":f.location,"message":f.message})
+            ).collect();
+            Ok(json!({"isValid":report.is_valid(),"findings":findings,"xml":xml}))
+        }
         "--mcbor-dcc-encode" => {
             let doc = vanaheimr_dcc::Document::parse(input)?;
             Ok(
@@ -217,13 +235,36 @@ fn execute(mode: &str, input: &str) -> Result<Value> {
 }
 
 fn main() -> Result<()> {
+    // Expanded FIPS keys and signature arrays need more than the default Windows stack.
+    let task = std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| batch().map_err(|e| e.to_string()))?;
+    task.join().map_err(|_| "adapter thread failed")??;
+    Ok(())
+}
+
+fn batch() -> Result<()> {
     let mode = std::env::args().nth(1).ok_or("missing mode")?;
     let cases: BTreeMap<String, String> = serde_json::from_reader(io::stdin().lock())?;
     let mut output = BTreeMap::new();
+    let mut keys = BTreeMap::new();
     for (name, input) in cases {
         output.insert(
-            name,
-            execute(&mode, &input).unwrap_or_else(|e| json!({"error": e.to_string()})),
+            name.clone(),
+            match mode.as_str() {
+                "--kat" => signatures::kat(&name, &input),
+                "--golden-sign" => signatures::golden(&input),
+                "--sign" | "--mcbor-sign" => {
+                    signatures::issue(&name, &input, mode == "--sign", &mut keys)
+                }
+                "--verify" | "--mcbor-verify" | "--mcbor-x509-verify" => {
+                    signatures::verify(&input, mode == "--verify").or_else(|e| {
+                        Ok(json!({"valid":false,"authenticated":false,"errors":[e.to_string()]}))
+                    })
+                }
+                _ => execute(&mode, &input),
+            }
+            .unwrap_or_else(|e| json!({"error": e.to_string()})),
         );
     }
     serde_json::to_writer(io::stdout().lock(), &output)?;

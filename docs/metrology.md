@@ -176,10 +176,10 @@ The [decision vectors](../vectors/decisions.py) exercise
 [ILAC-G8:09/2019 §4.2](https://sys.global-aci.org/uploads/documents/ILAC_G8_09_2019.pdf#page=9)
 and [JCGM 106 §8](https://www.bipm.org/documents/20126/2071204/JCGM_106_2012_E.pdf).
 CI runs 35 cases per library and Nightly runs 53. Both exchange complete
-certificates between .NET, Node and Chromium, Firefox and WebKit. Each
+certificates between .NET, Rust, Node and Chromium, Firefox and WebKit. Each
 direction covers 17 certificates in CI and 34 in Nightly, each as canonical
-XML and mCBOR-DCC. Writers must agree byte for byte. Each browser runs 103
-decision checks in CI and 189 in Nightly.
+XML and mCBOR-DCC. Writers must agree byte for byte. Each browser runs 171
+decision checks in CI and 325 in Nightly.
 
 The Python reference uses signed distances to each tolerance limit. The
 binary rule accepts the endpoints. With a positive non-binary guard the
@@ -220,15 +220,19 @@ The profile does not infer a specification from a coverage region.
   the ellipsoid equations with rational elimination, including the
   support constraint for singular shapes.
 
-CI checks 51 cases per library and Nightly checks 62, including 16 invalid
+CI checks 51 cases in .NET and TypeScript and Nightly checks 62, including 16 invalid
 inputs and five schema-valid mutations of readings, references, convention
 or statuses. Six certificates in CI and nine in Nightly travel each way
 as XML and mCBOR-DCC. Each carries individual decisions plus one aggregate
 `dcc:conformity` with ordered references. Each reader recomputes the
 decisions using the separately agreed rule. The local `DCC-Joint/1`
 description records both regions and coordinate units. It is specific to
-this profile. Chromium, Firefox and WebKit each run 75 joint checks in
-CI and 98 in Nightly, including exchanges with .NET in both directions.
+this profile. Rust participates in all 11 CI and 14 Nightly DCC cases,
+including the mutations. It checks ellipsoid membership through the
+positive semidefiniteness of the augmented shape matrix, including singular
+support. The separate probability simulations remain in .NET and TypeScript.
+Chromium, Firefox and WebKit each run 99 joint checks in CI and 134 in
+Nightly, including exchanges with .NET and Rust in both directions.
 
 ## Calibration curves and permissible errors
 

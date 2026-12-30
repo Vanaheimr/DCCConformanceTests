@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium, firefox, webkit } from 'playwright';
-import { exchangeDocuments, exchangeQuantities } from './browser-rust.mjs';
+import { exchangeDocuments, exchangeQuantities, runner as rustRunner } from './browser-rust.mjs';
 import { checkGenerated } from './browser-generated.mjs';
 import { checkGolden } from './browser-golden.mjs';
 import { checkSchematron } from './browser-schematron.mjs';
@@ -13,7 +13,7 @@ import { checkSchematron } from './browser-schematron.mjs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignatureAlgorithm} DCCSignatureAlgorithm */
 /** @typedef {import('../libs/DCC.TS/dist/index.js').DCCSignaturePolicy} DCCSignaturePolicy */
-/** @typedef {{ version: string, rustQuantities?: number, rustDocuments?: number, generated?: number, uncertainty: number, verification: number, resources: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
+/** @typedef {{ version: string, rustQuantities?: number, rustDocuments?: number, rustXml?: number, rustCose?: number, generated?: number, uncertainty: number, verification: number, resources: number, golden: number, rfcVectors: number, hashVectors: number, hashXmlVerified: string[], hashMlXmlVerified: string[], node: string[], dotnet: string[], xml: number, schematron: number, units: number, calibration: number, gum: number, monteCarlo: number, joint: number, validation: number, conformity: number, decisions: number, jointDecisions: number, mcbor: number, mcborDcc: number, errors: string[] }} EngineResult */
 
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -109,6 +109,8 @@ if (report.decisionCases) {
         for (const wire of ['xml', 'hex']) {
             assert.ok(decisionCases[key.replace('/DCC.TS/', '/DCC.NET->DCC.TS/' + wire + '/')]);
             assert.ok(decisionCases[key.replace('/DCC.TS/', '/browser->DCC.NET/' + wire + '/')]);
+            assert.ok(decisionCases[key.replace('/DCC.TS/', '/DCC.RS->DCC.TS/' + wire + '/')]);
+            assert.ok(decisionCases[key.replace('/DCC.TS/', '/browser->DCC.RS/' + wire + '/')]);
         }
     }
 }
@@ -406,7 +408,7 @@ async function exercise(engine) {
         if (semanticCases) {
             schematron = await checkSchematron(page, dll, semanticCases, errors);
             schematron += await checkSchematron(page, dll, semanticCases, errors, true);
-            const count = Object.values(semanticCases).reduce((n, c) => n + 3 + (c.model ? (c.tsRejectsInterval ? 2 : 3) : 0), 0);
+            const count = Object.values(semanticCases).reduce((n, c) => n + 5 + (c.model ? (c.tsRejectsInterval ? 3 : 5) : 0), 0);
             console.log(engine.name(), 'Schematron:', schematron, '/', count);
         }
         if (schematronOnly) return { ...emptyResult(browser.version(), errors), schematron };
@@ -421,6 +423,8 @@ async function exercise(engine) {
         let jointDecisionsPassed = 0;
         /** @type {Record<string, string>} */
         const decisionExports = {};
+        /** @type {Record<string, string>} */
+        const rustDecisionExports = {};
         let conformityPassed = 0;
         /** @type {Record<string, string>} */
         const conformityExports = {};
@@ -433,7 +437,7 @@ async function exercise(engine) {
         /** @type {Record<string, string>} */
         const matrices = {};
         for (const [name, row] of Object.entries({ ...calibrationCases, ...gumCases, ...mcCases, ...jointCases, ...validationCases, ...conformityCases, ...decisionCases })) {
-            if (name.startsWith('decision/browser->DCC.NET/')) continue;
+            if (name.startsWith('decision/browser->')) continue;
             try {
                 const category = name.split('/')[0];
                 const result = await page.evaluate(
@@ -495,6 +499,7 @@ async function exercise(engine) {
                         for (const wire of /** @type {const} */ (['xml', 'hex'])) {
                             const key = name.replace('/DCC.TS/', '/browser->DCC.NET/' + wire + '/');
                             decisionExports[key] = JSON.stringify({ ...rule, [wire]: result[wire] });
+                            rustDecisionExports[key.replace('->DCC.NET/', '->DCC.RS/')] = decisionExports[key];
                         }
                     }
                     if (JSON.parse(row.input).joint) jointDecisionsPassed++;
@@ -513,10 +518,12 @@ async function exercise(engine) {
         for (const [mode, docs, cases] of /** @type {const} */ ([
             ['--gum', matrices, gumCases], ['--mc', samples, mcCases], ['--joint', regions, jointCases],
             ['--decision', decisionExports, decisionCases],
+            ['--decision', rustDecisionExports, decisionCases],
             ['--validation', intervalPairs, validationCases], ['--conformity', conformityExports, conformityCases],
         ])) {
             if (!Object.keys(docs).length) continue;
-            const received = JSON.parse(execFileSync('dotnet', [dll, mode], {
+            const rust = docs === rustDecisionExports;
+            const received = JSON.parse(execFileSync(rust ? rustRunner : 'dotnet', rust ? [mode] : [dll, mode], {
                 input: JSON.stringify(docs), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
             }));
             for (const name of Object.keys(docs)) {
@@ -648,6 +655,8 @@ async function exercise(engine) {
         const dotnet = {};
         /** @type {Record<string, string>} */
         const portable = {};
+        /** @type {Record<string, string>} */
+        const rust = {};
         for (const profile of profiles) {
             try {
                 const providers = report.compositeProviders[profile];
@@ -664,13 +673,18 @@ async function exercise(engine) {
                     xml: read(stem + '.xml'),
                     keys: /** @type {string[]} */ (JSON.parse(read(stem + '.spki.json'))),
                 };
+                const rustStem = 'results/signatures/DCC.RS-' + profile;
+                const fromRust = { ...incoming, xml: read(rustStem + '.xml'),
+                    keys: /** @type {string[]} */ (JSON.parse(read(rustStem + '.spki.json'))) };
                 const signed = await page.evaluate(
-                    /** @param {{ incoming: { profile: string, policy: DCCSignaturePolicy, xml: string, keys: string[] }, source: string }} args */
-                    async ({ incoming, source }) => {
+                    /** @param {{ incoming: typeof fromRust, rustXml: typeof fromRust, source: string }} args */
+                    async ({ incoming, rustXml, source }) => {
                         const suite = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
                         const { profile, policy } = incoming;
                         const received = await suite.check(incoming);
                         if (!received.valid) throw Error(profile + ': ' + received.errors);
+                        const checked = await suite.check(rustXml);
+                        if (!checked.valid) throw Error(profile + ' from Rust: ' + checked.errors);
                         if (profile.startsWith('hash-slh-dsa-') && !profile.includes('-128f-')) {
                             const changed = incoming.xml.replace('>800.00<', '>800.01<');
                             if ((await suite.check({ ...incoming, xml: changed })).valid)
@@ -685,12 +699,13 @@ async function exercise(engine) {
                             throw Error('Accepted invalid document for ' + profile);
                         return own;
                     },
-                    { incoming, source },
+                    { incoming, rustXml: fromRust, source },
                 );
                 if (profile.startsWith('hash-slh-dsa-')) hashXmlVerified.push(profile);
                 if (profile.startsWith('hash-ml-dsa-')) hashMlXmlVerified.push(profile);
                 if (!signed) continue;
                 const serialized = JSON.stringify(signed);
+                rust[profile] = serialized;
                 if (report.signaturePeers[profile].includes('DCC.TS+Node')) node[profile] = serialized;
                 if (netPeer === 'DCC.NET-Portable') portable[profile] = serialized;
                 else if (netPeer === 'DCC.NET') dotnet[profile] = serialized;
@@ -701,9 +716,12 @@ async function exercise(engine) {
         const verifiedNode = runBatch(process.execPath, ['runners/signatures.mts', '--verify'], node, 'DCC.TS+Node', errors);
         const verifiedNet = runBatch('dotnet', [dll, '--verify'], dotnet, 'DCC.NET', errors);
         const verifiedPortable = runBatch('dotnet', [dll, '--portable', '--verify'], portable, 'DCC.NET-Portable', errors);
+        const verifiedRust = runBatch(rustRunner, ['--verify'], rust, 'DCC.RS XMLDSig', errors);
+        console.log(engine.name(), 'XML signatures verified by Rust:', verifiedRust.length);
 
         // 5. Lossless mCBOR-DCC (v1) wire identity, COSE_Sign (Tag 98) exchange, and XMLDSig bridge
         let mcborDccPassed = 0;
+        let rustCose = 0;
         try {
             /** @type {Record<string, { hex?: string, error?: string }>} */
             const netEnc = JSON.parse(execFileSync('dotnet', [dll, '--mcbor-dcc-encode'], {
@@ -744,11 +762,11 @@ async function exercise(engine) {
                     portableFlag: !report.compositeProviders['mldsa65-ecdsa-p256-sha512']?.includes('dotnet'),
                 },
             ];
-            if ((report.mcborSignaturePaths?.['p256+ml-dsa-65']?.expected ?? 0) > 1) {
+            if (report.mcborSignaturePaths?.['p256+ml-dsa-65'] && report.signaturePeers['p256+ml-dsa-65']?.includes('DCC.NET')) {
                 coseProfiles.push({ profile: 'p256+ml-dsa-65', policy: 'RequireHybrid', peer: 'DCC.NET', portableFlag: false });
             }
-            for (const [profile, paths] of Object.entries(report.mcborSignaturePaths ?? {})) {
-                if (paths.expected > 1 && /^(?:rsa-sha\d+|sha\d+-rsa-MGF1)\+ml-dsa-/.test(profile)) {
+            for (const profile of Object.keys(report.mcborSignaturePaths ?? {})) {
+                if (report.signaturePeers[profile]?.includes('DCC.NET') && /^(?:rsa-sha\d+|sha\d+-rsa-MGF1)\+ml-dsa-/.test(profile)) {
                     coseProfiles.push({ profile, policy: 'RequireHybrid', peer: 'DCC.NET', portableFlag: false });
                 }
             }
@@ -761,12 +779,18 @@ async function exercise(engine) {
                 const stem = `results/mcbor/${item.peer}-${item.profile}`;
                 const incomingHex = readFileSync(`${stem}.mcbor`).toString('hex');
                 const incomingKeys = /** @type {string[]} */ (JSON.parse(read(`${stem}.spki.json`)));
+                const rustStem = 'results/mcbor/DCC.RS-' + item.profile;
+                const fromRust = { profile: item.profile, policy: item.policy, embedded: false,
+                    hex: readFileSync(rustStem + '.mcbor').toString('hex'),
+                    keys: /** @type {string[]} */ (JSON.parse(read(rustStem + '.spki.json'))) };
                 const issuedCose = await page.evaluate(
-                    /** @param {{ profile: string, policy: DCCSignaturePolicy, hex: string, keys: string[], source: string }} args */
-                    async ({ profile, policy, hex, keys, source }) => {
+                    /** @param {{ profile: string, policy: DCCSignaturePolicy, hex: string, keys: string[], source: string, rustCose: typeof fromRust }} args */
+                    async ({ profile, policy, hex, keys, source, rustCose }) => {
                         const s = /** @type {{ suite: SuiteApi }} */ (/** @type {unknown} */ (globalThis)).suite;
                         const ver = await s.checkMcbor({ hex, profile, keys, policy, embedded: false });
                         if (!ver.valid) throw Error(`${profile} incoming COSE rejected: ${ver.errors}`);
+                        const checked = await s.checkMcbor(rustCose);
+                        if (!checked.valid) throw Error(profile + ' COSE from Rust: ' + checked.errors);
                         const tamperedHex = hex.replace('1a00013880', '1a00013881');
                         if (tamperedHex === hex) throw Error('Expected Tag 44252 800.00 V mantissa in COSE payload');
                         if ((await s.checkMcbor({ hex: tamperedHex, profile, keys, policy, embedded: false })).valid) {
@@ -777,13 +801,14 @@ async function exercise(engine) {
                         if (!selfVer.valid) throw Error(`Self-check COSE failed for ${profile}: ${selfVer.errors}`);
                         return JSON.stringify({ hex: own.hex, profile, keys: own.keys, policy, embedded: false });
                     },
-                    { profile: item.profile, policy: item.policy, hex: incomingHex, keys: incomingKeys, source },
+                    { profile: item.profile, policy: item.policy, hex: incomingHex, keys: incomingKeys, source, rustCose: fromRust },
                 );
                 if (item.portableFlag) coseForPortable[item.profile] = issuedCose;
                 else coseForNet[item.profile] = issuedCose;
             }
             mcborDccPassed += runBatch('dotnet', [dll, '--mcbor-verify'], coseForNet, 'DCC.NET COSE', errors).length;
             mcborDccPassed += runBatch('dotnet', [dll, '--portable', '--mcbor-verify'], coseForPortable, 'DCC.NET-Portable COSE', errors).length;
+            rustCose += runBatch(rustRunner, ['--mcbor-verify'], { ...coseForNet, ...coseForPortable }, 'DCC.RS COSE', errors).length;
 
             // Signed Canonical XML (.NET) -> Browser COSE_Sign mCBOR -> .NET COSE verify + reconstruct XML -> .NET XMLDSig verify
             const netXmlSigned = read('results/signatures/DCC.NET-p256.xml');
@@ -862,15 +887,16 @@ async function exercise(engine) {
                         },
                         { incomingHex: netChain.hex, incomingCert: netChain.certs[0], wrongCert: netOther.certs[0], source, spec, label },
                     );
-                    const x509NetVerified = runBatch('dotnet', [dll, '--mcbor-x509-verify'], {
+                    const x509Requests = {
                         [`${label}-trusted`]: JSON.stringify({
                             hex: browserX509.hex, profile: 'p256', certs: [browserX509.leafCert], policy: 'RequireAllPresentValid', embedded: false,
                         }),
                         [`${label}-embedded`]: JSON.stringify({
                             hex: browserX509.hex, profile: 'p256', certs: [], policy: 'RequireAllPresentValid', embedded: true,
                         }),
-                    }, `DCC.NET ${label}`, errors);
-                    mcborDccPassed += x509NetVerified.length;
+                    };
+                    mcborDccPassed += runBatch('dotnet', [dll, '--mcbor-x509-verify'], x509Requests, `DCC.NET ${label}`, errors).length;
+                    rustCose += runBatch(rustRunner, ['--mcbor-x509-verify'], x509Requests, `DCC.RS ${label}`, errors).length;
                 }
             }
         } catch (error) {
@@ -883,6 +909,7 @@ async function exercise(engine) {
             hashVectors,
             hashXmlVerified,
             hashMlXmlVerified,
+            rustXml: verifiedRust.length, rustCose,
             node: verifiedNode,
             dotnet: [...verifiedNet, ...verifiedPortable],
             xml: xmlPassed,
@@ -890,7 +917,7 @@ async function exercise(engine) {
             units: unitsPassed,
             calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed, jointDecisions: jointDecisionsPassed,
             mcbor: mcborPassed + readingCount,
-            mcborDcc: mcborDccPassed,
+            mcborDcc: mcborDccPassed + rustCose,
             errors,
         };
     } finally {

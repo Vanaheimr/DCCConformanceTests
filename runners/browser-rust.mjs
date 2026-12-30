@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
 /** @typedef {Record<string, string>} Documents */
 
-const runner = 'runners/rust/target/release/dcc-rust-runner' + (process.platform === 'win32' ? '.exe' : '');
+export const runner = 'runners/rust/target/release/dcc-rust-runner' + (process.platform === 'win32' ? '.exe' : '');
 
 /**
  * @param {import('playwright').Page} page

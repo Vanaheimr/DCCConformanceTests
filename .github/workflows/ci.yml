@@ -215,7 +215,9 @@ jobs:
                       for engine, row in json.loads(browser.read_text()).items():
                           print(f"- {engine} exchanged {row.get('rustQuantities', 0)} / "
                                 f"{rust['documents']} D-SI documents and {row.get('rustDocuments', 0)} / "
-                                f"{model['documents']} complete certificates with Rust.", file=out)
+                                f"{model['documents']} complete certificates with Rust. "
+                                f"Rust verified {row.get('rustXml', 0)} XMLDSig and "
+                                f"{row.get('rustCose', 0)} COSE browser cases.", file=out)
               constraints = report["xsdConstraints"]
               print(f"\n**XSD constraints** — {constraints['facets']} facets, {constraints['choices']} choices, "
                     f"{constraints['cases']} cases, {constraints['valid']} valid and "

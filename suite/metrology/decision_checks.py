@@ -60,9 +60,16 @@ def exercise(run, check, xsd, extended, export):
             verdict = xsd.validate_tree(ET.fromstring(request["xml"].encode()))
             check(f"decision/input/{key}", verdict.is_valid, verdict.errors)
     requests = {k: json.dumps(v) for k, v in inputs.items()}
-    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+    peers = ("DCC.NET", "DCC.TS", "DCC.RS")
+    # The Rust profile covers all DCC statements. Non-document simulations
+    # and risk estimates remain a separate .NET/TypeScript comparison.
+    documents = {key: request for key, request in requests.items() if "xml" in inputs[key]}
+    for writer in peers:
         incoming = {}
-        for key, response in run(writer, requests, "--decision").items():
+        batch = documents if writer == "DCC.RS" else requests
+        replies = run(writer, batch, "--decision")
+        for key in batch:
+            response = replies.get(key, {})
             path = f"decision/{writer}/{key}"
             target = expected[key]
             if export and writer == "DCC.TS":
@@ -75,23 +82,29 @@ def exercise(run, check, xsd, extended, export):
             if not xml or not binary:
                 continue
             if key in previous:
-                check(f"decision/canonical/{key}", previous[key] == (xml, binary), "Canonical XML or mCBOR differs")
+                label = "canonical" if writer == "DCC.TS" else f"canonical/{writer}"
+                check(f"decision/{label}/{key}", previous[key] == (xml, binary), "Canonical XML or mCBOR differs")
             else:
                 previous[key] = xml, binary
             rule = {k: v for k, v in inputs[key].items() if k not in ("capture", "xml")}
             for wire, payload in (("xml", xml), ("hex", binary)):
                 incoming[f"{wire}/{key}"] = json.dumps(rule | {wire: payload})
 
-        for name, response in run(reader, incoming, "--decision").items():
-            wire, key = name.split("/")
-            path = f"decision/{writer}->{reader}/{name}"
-            check(path, response == expected[key], (expected[key], response))
-            if export and reader == "DCC.TS":
-                browser[path] = dict(input=incoming[name], expected=expected[key])
-            if export and writer == "DCC.TS":
-                browser[f"decision/browser->DCC.NET/{name}"] = dict(input="", expected=expected[key])
+        for reader in peers:
+            if reader == writer:
+                continue
+            replies = run(reader, incoming, "--decision")
+            for name in incoming:
+                response = replies.get(name, {})
+                _, key = name.split("/")
+                path = f"decision/{writer}->{reader}/{name}"
+                check(path, response == expected[key], (expected[key], response))
+                if export and reader == "DCC.TS":
+                    browser[path] = dict(input=incoming[name], expected=expected[key])
+                if export and writer == "DCC.TS":
+                    browser[f"decision/browser->{reader}/{name}"] = dict(input="", expected=expected[key])
 
     if export:
         Path("results/decisions.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
     joint = sum("joint" in r for r in inputs.values())
-    return len(requests) - joint, joint
+    return len(requests) - joint, joint, len(documents)

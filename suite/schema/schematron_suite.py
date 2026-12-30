@@ -118,7 +118,8 @@ def interop(run, check, inputs, results, folder, profile, model=False):
         return {}
     paths = {}
     mode = "model" if model else "xml"
-    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+    peers = ("DCC.NET", "DCC.TS", "DCC.RS")
+    for writer in peers:
         if not model:
             bundled = run(writer, {"profile": ""}, "--schematron-profile")["profile"]
             check(f"schematron/{writer}/profile",
@@ -126,14 +127,19 @@ def interop(run, check, inputs, results, folder, profile, model=False):
                   "The library must embed the exact reviewed .sch source")
         original = run(writer, inputs, "--schematron", "--model" if model else "--exchange")
         exchanged = {key: row["xml"] for key, row in original.items() if row.get("xml")}
-        replay = run(reader, exchanged, "--schematron", *(["--model"] if model else [])) if exchanged else {}
-        if folder and writer == "DCC.NET":
-            (folder / f"dotnet-{mode}.json").write_text(json.dumps(exchanged), encoding="utf8")
-        for path, observations in ((writer, original), (f"{writer}->{reader}", replay)):
+        paths_to_check = {writer: original}
+        for reader in peers:
+            if reader != writer:
+                paths_to_check[f"{writer}->{reader}"] = (
+                    run(reader, exchanged, "--schematron", *(["--model"] if model else [])) if exchanged else {})
+        if folder and writer in ("DCC.NET", "DCC.RS"):
+            peer = "dotnet" if writer == "DCC.NET" else "rust"
+            (folder / f"{peer}-{mode}.json").write_text(json.dumps(exchanged), encoding="utf8")
+        for path, observations in paths_to_check.items():
             passed = expected_count = refused = refusal_count = 0
             for key, xml in inputs.items():
                 rejects = model and results[key]["tsRejectsInterval"]
-                if rejects and path == "DCC.TS->DCC.NET":
+                if rejects and path.startswith("DCC.TS->"):
                     continue  # No TS model can be serialized. The XML exchange is still mandatory.
                 verdict = observations.get(key, {})
                 if rejects and path.endswith("DCC.TS"):

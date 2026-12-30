@@ -11,7 +11,8 @@ Metrological CBOR Tag 44252 against golden vectors, verifies byte-for-byte
 multi-signatures (classical, dual-hybrid, and atomic composite ML-DSA), bridges
 DCC.NET XMLDSig-signed XML through browser `COSE_Sign` `mCBOR-DCC` back to
 reconstructed XML verified by DCC.NET, reads signed XML documents from
-.NET or the Node adapter and signs fresh XML.
+.NET or the Node adapter and signs fresh XML. Each engine also reads Rust
+XMLDSig and COSE output and passes fresh signatures to the native Rust verifier.
 The browser rejects wrong keys and changed measurements. The selected
 peers verify the browser output. Nightly exchanges all 18 RSA/ML-DSA dual
 profiles with each browser in both XMLDSig and `COSE_Sign`.
@@ -37,6 +38,13 @@ Native Rust reads both browser outputs. Each exchange must reproduce the
 source-checked canonical XML and the exact binary payload, including any
 opaque signature blocks. The report records these 308 CI or 370 Nightly
 exchanges per engine in `rustDocuments`.
+
+The [Schematron checks](schematron.md#native-validation-and-exchange)
+compare browser and native diagnostics with SaxonC in both directions.
+The metrology checks exchange scalar and joint decisions as canonical
+XML and mCBOR-DCC with both Rust and .NET. Run the corresponding suite
+with `--strict --export`, then use `node runners/browser.mjs --schematron`
+or `node runners/browser.mjs --metrology`.
 
 ```sh
 python conformance.py --suite rust --strict --export
