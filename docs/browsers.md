@@ -69,7 +69,10 @@ node runners/wasm.mjs --schematron
 ```
 
 After a full export, run `node runners/wasm.mjs` without a selector.
-Each run writes `results/wasm.json`. CI also tests
+The metrology run compares Rust/Wasm with the Python references and live
+DCC.TS for GUM validation and JCGM 106. It also transfers D-SI documents
+both ways with browser TypeScript and native .NET. Each run writes
+`results/wasm.json`. CI also tests
 [DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` from its
 own directory so the app uses the same revision as the suite.
 

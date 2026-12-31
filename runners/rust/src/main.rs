@@ -225,17 +225,19 @@ fn execute(mode: &str, input: &str) -> Result<Value> {
                       "hex": hex::encode(real.to_dcc_mcbor()?)}),
             )
         }
-        "--mc" | "--joint" => match simulation::execute(input, mode == "--joint") {
-            Err(e)
-                if matches!(
-                    e.downcast_ref::<Error>(),
-                    Some(Error::Invalid(_) | Error::Limit(_))
-                ) =>
-            {
-                Ok(json!({"rejected": true}))
+        "--mc" | "--joint" | "--validation" | "--conformity" => {
+            match simulation::dispatch(input, mode) {
+                Err(e)
+                    if matches!(
+                        e.downcast_ref::<Error>(),
+                        Some(Error::Invalid(_) | Error::Limit(_))
+                    ) =>
+                {
+                    Ok(json!({"rejected": true}))
+                }
+                other => other,
             }
-            other => other,
-        },
+        }
         "--gum" => match gum(input) {
             Err(e) if matches!(e.downcast_ref::<Error>(), Some(Error::Invalid(_))) => {
                 Ok(json!({"rejected": true}))

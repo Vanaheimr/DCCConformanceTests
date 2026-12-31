@@ -22,6 +22,28 @@ def agrees(actual, expected, kind):
         for k, v in expected.items())
 
 
+def reading_matches(root, request):
+    kind = request["kind"]
+    if kind == "samples":
+        valid = (root.tag == SI + "realListXMLList" and root.findtext(SI + "unitXMLList") == request["unit"]
+                 and matches(root.findtext(SI + "valueXMLList", "").split(), request["samples"]))
+    else:
+        choice = "coverageIntervalMU" if kind == "interval" else kind + "MU"
+        mu = root.find(".//" + SI + choice)
+        valid = (root.tag == SI + "real" and root.findtext(SI + "unit") == request["unit"]
+                 and matches(root.findtext(SI + "value"), request["measured"])
+                 and mu is not None)
+        if valid and kind == "interval":
+            valid = all(matches(mu.findtext(SI + tag), request[field]) for tag, field in (
+                ("valueStandardMU", "u"), ("intervalMin", "minimum"), ("intervalMax", "maximum"), ("coverageProbability", "p")))
+        elif valid:
+            valid = (mu.findtext(SI + "distribution") == "normal" and
+                     matches(mu.findtext(SI + ("valueExpandedMU" if kind == "expanded" else "valueStandardMU")),
+                             request["u"]) and
+                     (kind != "expanded" or matches(mu.findtext(SI + "coverageFactor"), request["k"])))
+    return valid
+
+
 def exercise(run, check, xsd, extended, export):
     inputs, expected, browser, previous = {}, {}, {}, {}
     for key, request, invalid in vectors(extended):
@@ -30,7 +52,8 @@ def exercise(run, check, xsd, extended, export):
         inputs[key] = request
         expected[key] = dict(rejected=True) if invalid else reference(request)
     requests = {k: json.dumps(v) for k, v in inputs.items()}
-    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+    peers = ("DCC.NET", "DCC.TS", "DCC.RS")
+    for writer in peers:
         incoming = {}
         for key, result in run(writer, requests, "--conformity").items():
             path = f"conformity/{writer}/{key}"
@@ -50,38 +73,28 @@ def exercise(run, check, xsd, extended, export):
                 pair = {k: v for k, v in request.items() if k in ("kind", "tolerance", "acceptance", "guard", "unit")}
                 if kind == "samples":
                     pair["measured"] = request["measured"]
-                    valid = (root.tag == SI + "realListXMLList" and root.findtext(SI + "unitXMLList") == request["unit"]
-                             and matches(root.findtext(SI + "valueXMLList", "").split(), request["samples"]))
-                else:
-                    choice = "coverageIntervalMU" if kind == "interval" else kind + "MU"
-                    mu = root.find(".//" + SI + choice)
-                    valid = (root.tag == SI + "real" and root.findtext(SI + "unit") == request["unit"]
-                             and matches(root.findtext(SI + "value"), request["measured"])
-                             and mu is not None)
-                    if valid and kind == "interval":
-                        valid = all(matches(mu.findtext(SI + tag), request[field]) for tag, field in (
-                            ("intervalMin", "minimum"), ("intervalMax", "maximum"), ("coverageProbability", "p")))
-                    elif valid:
-                        valid = (mu.findtext(SI + "distribution") == "normal" and
-                                 matches(mu.findtext(SI + ("valueExpandedMU" if kind == "expanded" else "valueStandardMU")),
-                                         request["u"]) and
-                                 (kind != "expanded" or matches(mu.findtext(SI + "coverageFactor"), request["k"])))
+                valid = reading_matches(root, request)
                 check(path + "/export", verdict.is_valid and valid, verdict.errors or xml)
                 incoming[key] = json.dumps(dict(pair, xml=xml))
             check(path, agrees(result, expected[key], kind), (expected[key], result))
             if key in previous:
-                check(f"conformity/interop/{key}", matches(result, previous[key]), (previous[key], result))
+                peer = "" if writer == "DCC.TS" else f"DCC.NET->{writer}/"
+                check(f"conformity/interop/{peer}{key}", matches(result, previous[key]), (previous[key], result))
             else:
                 previous[key] = result
 
-        for key, result in run(reader, incoming, "--conformity").items():
-            path = f"conformity/{writer}->{reader}/{key}"
-            check(path, matches(result, expected[key]), (expected[key], result))
-            if export and reader == "DCC.TS":
-                browser[path] = dict(input=incoming[key], expected=result)
-            if export and writer == "DCC.TS":
-                browser[f"conformity/browser->DCC.NET/{key}"] = dict(input=requests[key], expected=result)
+        for reader in peers:
+            if writer == reader:
+                continue
+            for key, result in run(reader, incoming, "--conformity").items():
+                path = f"conformity/{writer}->{reader}/{key}"
+                check(path, matches(result, expected[key]), (expected[key], result))
+                if export and reader == "DCC.TS":
+                    browser[path] = dict(input=incoming[key], expected=result)
+                if export and writer == "DCC.TS":
+                    browser[f"conformity/browser->{reader}/{key}"] = dict(input=requests[key], expected=result)
 
     if export:
         Path("results/conformity.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
+        Path("results/wasm-conformity.json").write_text(json.dumps(expected), encoding="utf8")
     return len(requests)

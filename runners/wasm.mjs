@@ -17,7 +17,10 @@ const metrology = full || process.argv[2] === '--metrology';
 assert.ok(documents || semantic || metrology, 'Choose --rust, --schematron, --metrology or the full export');
 const simulations = [];
 if (metrology) {
-    for (const [group, file, count] of [['mc', 'monte-carlo', report.monteCarloCases], ['joint', 'joint', report.jointCases]]) {
+    for (const [group, file, count] of [
+        ['mc', 'monte-carlo', report.monteCarloCases], ['joint', 'joint', report.jointCases],
+        ['validation', 'validation', report.validationCases], ['conformity', 'conformity', report.conformityCases],
+    ]) {
         const rows = json(file);
         const prefix = group + '/DCC.TS/';
         const inputs = Object.keys(rows).filter(k => k.startsWith(prefix));
@@ -26,7 +29,8 @@ if (metrology) {
             const id = key.slice(prefix.length);
             const request = JSON.parse(rows[key].input);
             const readPeer = (kind) => JSON.parse(rows[group + '/DCC.NET->DCC.TS/' + kind + id].input);
-            const imports = request.capture ? { sample: readPeer(''), interval: readPeer('interval/') }
+            const imports = request.capture && group !== 'mc' ? readPeer('')
+                : request.capture ? { sample: readPeer(''), interval: readPeer('interval/') }
                 : request.units ? { compact: readPeer('compact/'), structured: readPeer('structured/') } : {};
             simulations.push({ group, id, request, imports });
         }
@@ -90,10 +94,10 @@ for (const engine of [chromium, firefox, webkit]) {
             globalThis.rs = rs;
         });
         if (metrology) {
-            const output = { mc: {}, joint: {} };
+            const output = { mc: {}, joint: {}, validation: {}, conformity: {} };
             for (const { group, id, request, imports } of simulations) {
                 try {
-                    output[group][id] = await page.evaluate(simulate, { request, joint: group === 'joint', imports });
+                    output[group][id] = await page.evaluate(simulate, { request, group, imports });
                 } catch (e) {
                     errors.push(group + '/' + id + ' ' + String(e));
                 }
@@ -104,7 +108,7 @@ for (const engine of [chromium, firefox, webkit]) {
             for (const [group, row] of Object.entries(summary)) {
                 stats[group] = { cases: row.cases, exchanges: row.exchanges };
                 errors.push(...row.errors);
-                console.log(name, group, row.cases, 'simulations,', row.exchanges, 'D-SI exchanges');
+                console.log(name, group, row.cases, 'cases,', row.exchanges, 'D-SI exchanges');
             }
         }
         const ids = Object.keys(files);

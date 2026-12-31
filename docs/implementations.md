@@ -141,9 +141,10 @@ scalar and joint DCC statement in the metrology suite. The report counts
 these inputs separately in `rustDecisionCases`. The metrology suite also
 compares [scalar and vector simulations](metrology.md#monte-carlo-propagation-under-gum-supplement-1)
 and exchanges D-SI samples, intervals and regions with both peers.
-Conformity probabilities and process risks remain outside the Rust profile.
+The Rust adapter validates GUM predictions with adaptive simulations and
+assesses JCGM 106 conformity probabilities and specific and global risks.
 [WebAssembly](browsers.md#rust-webassembly) adds in-browser XSD, Schematron,
-XML, mCBOR-DCC, signatures and Monte Carlo checks.
+XML, mCBOR-DCC, signatures, Monte Carlo, GUM validation and risk checks.
 
 ## Other readers considered
 

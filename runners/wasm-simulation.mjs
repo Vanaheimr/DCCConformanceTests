@@ -1,8 +1,9 @@
 // Playwright serializes this function into the browser. The callback implements
 // only the measurement model. Sampling, estimation and stopping run in Rust.
-export function simulate({ request, joint, imports }) {
+export function simulate({ request, group, imports }) {
+    const joint = group === "joint";
     const { rs, ts } = globalThis;
-    const random = new rs.MonteCarloSampler(BigInt(request.seed));
+    const random = new rs.MonteCarloSampler(BigInt(request.seed ?? "0"));
     let gaussian;
     let i = 0;
     // Exact products and sums for the nonlinear fixture functions.
@@ -27,6 +28,7 @@ export function simulate({ request, joint, imports }) {
             case 'constant': return '17.125';
             case 'triangular': return random.triangular('-1', '1');
             case 'rectangular': return uniform();
+            case 'shift': return combine(i >= 10000 ? request.shift : '0', i++ % 2 ? '1' : '-1', '+');
             case 'square': {
                 const x = uniform();
                 return combine(x, x, '*');
@@ -63,6 +65,30 @@ export function simulate({ request, joint, imports }) {
     const unit = '\\volt';
     const { probability, interval } = request;
     try {
+        if (group === 'validation' || group === 'conformity') {
+            const validation = group === 'validation';
+            function assess(input) {
+                try {
+                    const result = validation ? rs.validateGum(encode({ unit, ...input }), model)
+                        : rs.assessConformity(encode(input.kind === 'mpe' ? { ...input, relativeMpePercent: '1' } : input));
+                    return JSON.parse(result);
+                } catch (e) {
+                    if (/^(Invalid |Limit exceeded: )/.test(e.message)) return { rejected: true };
+                    throw e;
+                }
+            }
+            const { xml, gumXml, ...result } = assess(request);
+            const { xml: peerXml, gumXml: peerGum, ...peer } = ts[group](encode(request));
+            const exchange = {};
+            if (request.capture) {
+                const { xml: _xml, gumXml: _gum, ...rule } = imports;
+                const wire = (xml, gumXml) => validation ? { ...rule, xml, gumXml } : { ...rule, xml };
+                exchange['Wasm->TS'] = ts[group](encode(wire(xml, gumXml)));
+                exchange['TS->Wasm'] = assess(wire(peerXml, peerGum));
+                exchange['NET->Wasm'] = assess(imports);
+            }
+            return { result, peer, xml, gumXml, exchange };
+        }
         let response;
         try {
             if (request.covariance) gaussian = new rs.MonteCarloGaussian(encode(request.means), encode(request.covariance));

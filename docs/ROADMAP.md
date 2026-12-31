@@ -38,8 +38,8 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R9 | Implemented | [WebAssembly execution](browsers.md#rust-webassembly) with DCC.TS in Chromium, Firefox and WebKit. [DCCValidator](../libs/DCCValidator) uses both implementations locally. |
 | R10 | Implemented | [Scalar Monte Carlo](metrology.md#monte-carlo-propagation-under-gum-supplement-1) in Rust and WebAssembly, fixed and adaptive trials, correlated inputs, D-SI samples and intervals. [Scalar reference](../vectors/monte_carlo.py). |
 | R11 | Implemented | [Joint Monte Carlo](metrology.md#joint-monte-carlo-propagation-under-gum-supplement-2) in Rust and WebAssembly, covariance, rank, adaptive convergence and D-SI regions. [Projection reference](../vectors/joint.py) and [browser checks](../suite/metrology/wasm_checks.py). |
-| R12 | Proposed | Validate GUM predictions using Monte Carlo under JCGM 101 section 8. |
-| R13 | Proposed | JCGM 106 probabilities, specific and global decision risks. |
+| R12 | Implemented | [GUM validation](metrology.md#validate-gum-results-with-monte-carlo) under JCGM 101 section 8 in Rust and WebAssembly, including adaptive stopping and D-SI interval exchange. [Reference](../vectors/validation.py). |
+| R13 | Implemented | [JCGM 106 assessment](metrology.md#conformity-assessment-and-decision-risks) in Rust and WebAssembly, including specific and global risks, capability and D-SI exchange. [Reference](../vectors/conformity.py). |
 | R14 | Proposed | Effective degrees of freedom, coverage factors and uncertainty budgets. |
 | R15 | Proposed | Calibration curves and maximum permissible errors. |
 | R16 | Proposed | Complete the WebAssembly metrology API, including first-order GUM and decision rules. |

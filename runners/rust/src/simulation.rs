@@ -300,3 +300,43 @@ pub fn execute(input: &str, many: bool) -> Result<Value> {
         scalar(&v, &c, &mut random)
     }
 }
+
+pub fn dispatch(input: &str, mode: &str) -> Result<Value> {
+    use vanaheimr_dcc::assessment;
+    if matches!(mode, "--mc" | "--joint") {
+        return execute(input, mode == "--joint");
+    }
+    let mut v: Value = serde_json::from_str(input)?;
+    if mode == "--conformity" {
+        if v["kind"] == "mpe" {
+            v["relativeMpePercent"] = json!("1")
+        }
+        return Ok(serde_json::from_str(&assessment::assess_conformity(
+            &v.to_string(),
+        )?)?);
+    }
+    v["unit"] = json!(r"\volt");
+    let mut random = Sampler::new(v["seed"].as_str().unwrap_or("0").parse()?);
+    let (a, b, z) = (dec("-1")?, dec("1")?, dec("0")?);
+    let shift = dec(v["shift"].as_str().unwrap_or("0"))?;
+    let mut i = 0;
+    let result = assessment::validate_gum(&v.to_string(), || {
+        Ok(match v["model"].as_str() {
+            Some("normal") => random.normal(&z, &b)?,
+            Some("rectangular") => random.rectangular(&a, &b)?,
+            Some("constant") => dec("17.125")?,
+            Some("square") => {
+                let x = random.rectangular(&a, &b)?;
+                multiply(&x, &x)?
+            }
+            Some("shift") => {
+                let offset = if i >= 10000 { &shift } else { &z };
+                let x = offset.checked_add(if i % 2 == 0 { &a } else { &b })?;
+                i += 1;
+                x
+            }
+            _ => return Err(Error::Unsupported("validation model")),
+        })
+    })?;
+    Ok(serde_json::from_str(&result)?)
+}

@@ -14,8 +14,8 @@ signed certificates. Both run Schematron and metrology checks.
 [DCC.RS](https://github.com/Vanaheimr/DCC.RS) validates XSD offline and exchanges
 complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
 It signs and verifies XMLDSig and COSE with both peers. All three run
-Schematron, first-order GUM, scalar and joint Monte Carlo propagation
-and DCC decision tests.
+Schematron, first-order GUM, scalar and joint Monte Carlo propagation,
+[GUM validation and JCGM 106 risk assessment](docs/metrology.md) and DCC decision tests.
 The [WebAssembly tests](docs/browsers.md#rust-webassembly) and
 [DCCValidator](https://github.com/Vanaheimr/DCCValidator) run Rust and
 TypeScript side by side in Chromium, Firefox and WebKit.

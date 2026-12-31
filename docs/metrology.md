@@ -102,7 +102,8 @@ simulation inputs independently and adds 24 exchanges per engine.
 
 The [validation vectors](../vectors/validation.py) exercise
 [JCGM 101:2008, section 8](https://www.bipm.org/documents/20126/2071204/JCGM_101_2008_E.pdf#page=41)
-in DCC.NET, Node and browsers. CI runs 29 cases per library and Nightly
+in DCC.NET, DCC.TS and DCC.RS, including TypeScript and Rust in browsers.
+CI runs 29 cases per library and Nightly
 runs 34. Ten requests check rejection of incompatible units and probabilities,
 invalid intervals, precision, factors and batch budgets.
 
@@ -114,12 +115,13 @@ uniform input with zero sensitivity at the origin and a controlled shift
 between batches. The shift produces endpoint agreement before the simulation
 stabilizes. The outcome remains inconclusive until the stricter test passes.
 
-Ten cases transfer pairs of D-SI quantities in both directions. The suite
+Ten cases transfer pairs of D-SI quantities in all six native directions. The suite
 validates each `si:expandedMU` and `si:coverageIntervalMU` document against
 the D-SI schema. The receiving library recomputes the endpoint comparison
 using only those two readings and the requested precision. The data do
-not establish convergence. Including XML imports and exports, each browser
-runs 49 checks in CI and 54 in Nightly.
+not establish convergence. Each browser runs 69 TypeScript checks in CI
+and 74 in Nightly. WebAssembly runs the same 29 or 34 direct cases plus
+40 exchanges with live TypeScript and native .NET.
 
 ## Joint Monte Carlo propagation under GUM Supplement 2
 
@@ -162,16 +164,18 @@ The independent Python reference evaluates normal probabilities with a
 positive-term series. For process risks it conditions on the measurement and
 integrates with Simpson's rule. The libraries condition on the true property
 and use Gauss-Legendre quadrature. Comparisons with the numerical process
-reference allow an absolute difference of 10⁻¹⁵. Both libraries must agree
+reference allow an absolute difference of 10⁻¹⁵. All three libraries must agree
 at every reported digit. Tests count false acceptances and false rejections
 over the entire population and check conservation of probability.
 
-Fourteen cases exchange XSD-validated D-SI quantities and sample lists in each
-direction. Each reader receives the specification separately and recomputes
+Fourteen cases exchange XSD-validated D-SI quantities and sample lists
+in all six directions between DCC.NET, DCC.TS and DCC.RS. Each reader receives the specification separately and recomputes
 the decision from `si:standardMU`, `si:expandedMU`, `si:coverageIntervalMU`
 or the output samples in `si:realListXMLList`. For sample lists the measured
-value also travels separately. Each browser runs 91 checks in CI and 124
-in Nightly, including imports from .NET and browser exports read by .NET.
+value also travels separately. Each browser runs 119 TypeScript checks in CI
+and 152 in Nightly, including bidirectional transfers with .NET and Rust.
+WebAssembly runs the same 63 or 96 direct cases plus 56 exchanges with
+live TypeScript and native .NET.
 
 ## Conformity statements in complete certificates
 
