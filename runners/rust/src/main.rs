@@ -6,8 +6,8 @@ mod simulation;
 use std::collections::BTreeMap;
 use std::io;
 use vanaheimr_dcc::{
+    assessment,
     dsi::{Point, Quantity, Values},
-    gum::DccGum,
     parse_decimal, Decimal, DigitalCalibrationCertificate, Error, Real,
 };
 
@@ -29,42 +29,6 @@ fn matrix(value: &Value) -> Result<Vec<Vec<Decimal>>> {
         .iter()
         .map(row)
         .collect()
-}
-
-fn gum(input: &str) -> Result<Value> {
-    let v: Value = serde_json::from_str(input)?;
-    let model = if let Some(covariance) = v.get("covariance") {
-        let cov = matrix(covariance)?;
-        if let Some(units) = v.get("units") {
-            let units: Vec<Vec<String>> = serde_json::from_value(units.clone())?;
-            DccGum::from_covariance_with_units(&cov, &units)?
-        } else {
-            DccGum::from_covariance(&cov)?
-        }
-    } else {
-        DccGum::from_correlations(&row(&v["uncertainties"])?, &matrix(&v["correlations"])?)?
-    };
-    let k = parse_decimal(v["k"].as_str().ok_or("missing k")?)?;
-    let jacobian = matrix(&v["jacobian"])?;
-    let joint = model.propagate_many(&jacobian, &k)?;
-    let mut outputs = Vec::new();
-    for (row, y) in jacobian.iter().zip(&joint.outputs) {
-        let scalar = model.propagate(row, &k)?;
-        outputs.push(json!({
-            "variance": scalar.variance.to_string(),
-            "standard": scalar.standard_uncertainty.to_string(),
-            "expanded": scalar.expanded_uncertainty.to_string(),
-            "k": scalar.coverage_factor.to_string(),
-            "jointStandard": y.standard_uncertainty.to_string(),
-            "jointExpanded": y.expanded_uncertainty.to_string()
-        }));
-    }
-    let covariance: Vec<Vec<_>> = joint
-        .covariance
-        .iter()
-        .map(|r| r.iter().map(ToString::to_string).collect())
-        .collect();
-    Ok(json!({"outputs": outputs, "covariance": covariance}))
 }
 
 fn point(values: &Values, p: Point<'_>) -> Value {
@@ -238,11 +202,18 @@ fn execute(mode: &str, input: &str) -> Result<Value> {
                 other => other,
             }
         }
-        "--gum" => match gum(input) {
-            Err(e) if matches!(e.downcast_ref::<Error>(), Some(Error::Invalid(_))) => {
-                Ok(json!({"rejected": true}))
+        "--gum" => match assessment::propagate_gum(input) {
+            Err(Error::Invalid(_) | Error::Limit(_)) => Ok(json!({"rejected": true})),
+            other => Ok(serde_json::from_str(&other?)?),
+        },
+        "--curve" => match assessment::calibrate(input) {
+            Err(Error::Invalid("calibration unit")) => Ok(json!({"rejected":"unit"})),
+            Err(Error::Invalid("calibration points")) => Ok(json!({"rejected":"points"})),
+            Err(Error::Invalid("calibration range")) => Ok(json!({"rejected":"range"})),
+            Err(Error::Invalid("coverage factor" | "MPE parameters")) => {
+                Ok(json!({"rejected":"limit"}))
             }
-            other => other,
+            other => Ok(serde_json::from_str(&other?)?),
         },
         _ => Err("unknown mode".into()),
     }

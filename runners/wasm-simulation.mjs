@@ -3,6 +3,37 @@
 export function simulate({ request, group, imports }) {
     const joint = group === "joint";
     const { rs, ts } = globalThis;
+    if (group === 'gum' || group === 'calibration') {
+        const gum = group === 'gum';
+        const peer = (input) => ts[group](JSON.stringify(input));
+        function rust(input) {
+            try {
+                const evaluate = gum ? rs.propagateGum : rs.calibrate;
+                return JSON.parse(evaluate(JSON.stringify(input)));
+            } catch (e) {
+                if (gum && /^(Invalid |Limit exceeded: )/.test(e.message)) return { rejected: true };
+                const reason = {
+                    'Invalid calibration range': 'range', 'Invalid calibration unit': 'unit',
+                    'Invalid calibration points': 'points', 'Invalid coverage factor': 'limit',
+                    'Invalid MPE parameters': 'limit',
+                }[e.message];
+                if (!gum && reason) return { rejected: reason };
+                throw e;
+            }
+        }
+        const result = rust(request);
+        const exchange = {}, exports = {};
+        for (const [format, input] of Object.entries(imports)) {
+            const source = { ...request, format };
+            const { xml, transfer, ...parameters } = input;
+            const wire = (v) => gum ? { ...parameters, xml: v.xml } : { ...parameters, transfer: v.transfer };
+            exports[format] = wire(rust(source));
+            exchange['Wasm->TS/' + format] = peer(exports[format]);
+            exchange['TS->Wasm/' + format] = rust(wire(peer(source)));
+            exchange['NET->Wasm/' + format] = rust(input);
+        }
+        return { result, peer: peer(request), exchange, exports };
+    }
     const random = new rs.MonteCarloSampler(BigInt(request.seed ?? "0"));
     let gaussian;
     let i = 0;

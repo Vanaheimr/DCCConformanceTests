@@ -36,20 +36,21 @@ The model is linearized. It does not infer a distribution or confidence
 level from a coverage factor.
 
 For 7 CI and 33 Nightly propagation matrices the suite exchanges structured D-SI XML
-and compact XML lists in both directions. Each receiver gets the matrix
+and compact XML lists in all six native directions. Each receiver gets the matrix
 only through XML, together with the Jacobian and coverage factor. The XSD
 check embeds the local compact type in a multivariate uncertainty region.
-Chromium, Firefox and WebKit import .NET matrices and send their own XML
-back to .NET. The report counts direct vectors and browser exchanges separately
-from calibration tests.
+The suite checks the order, units and values of every column even when a
+sensitivity is zero. Chromium, Firefox and WebKit exchange matrices between
+browser TypeScript and native .NET and Rust. Rust/Wasm exchanges matrices
+with native .NET and live TypeScript in the same browser.
 
 ## Effective degrees of freedom and uncertainty budgets
 
 [Phases 13 and 14](../vectors/gum_budget.py) add 39 CI and 53 Nightly cases
-to the first-order suite (73 and 113 GUM cases in total). Both libraries,
-Node and all three browsers evaluate the same signed sensitivity rows.
-Eleven additional matrices cross the .NET/TypeScript boundary in both
-structured and compact D-SI XML. The row, degrees and probability are
+to the first-order suite (73 and 113 GUM cases in total). DCC.NET, DCC.TS and
+DCC.RS evaluate the same signed sensitivity rows, including TypeScript
+and WebAssembly in all three browsers. Eleven additional matrices cross
+each implementation boundary in structured and compact D-SI XML. The row, degrees and probability are
 separate model parameters. No private budget vocabulary is added to DCC.
 
 - For each input, the budget gives the signed standard contribution and
@@ -244,7 +245,8 @@ Nightly, including exchanges with .NET and Rust in both directions.
 ## Calibration curves and permissible errors
 
 The [calibration vectors](../vectors/calibration.py) run against the public
-`DCCCalibrationCurve` APIs in DCC.NET and DCC.TS. CI runs 60 cases per
+`DCCCalibrationCurve` APIs in DCC.NET and DCC.TS and `CalibrationCurve`
+in Rust, including the `calibrate` WebAssembly binding. CI runs 60 cases per
 library and Nightly runs 144, including a sweep through six segments of a
 shuffled table. The reference values come from explicit examples and a
 closed-form expression for the chords of a parabola. The suite compares
@@ -255,7 +257,7 @@ difference of 10⁻²⁶ in the reported unit.
 Tests cover correction and error signs, prefixes, independent uncertainties
 at both calibration inputs and the live reading, mixed coverage factors,
 extrapolation with explicit permission, invalid tables and unit mismatches.
-Both APIs also compare errors with a relative limit, an optional absolute
+All three libraries compare errors with a relative limit, an optional absolute
 floor and an optional guard band. These tests check the selected mathematical
 model and decision rule. Six additional curve cases explicitly correlate the
 sorted point corrections and live reading. They check the reference slope,
@@ -264,14 +266,17 @@ derivative at an interior knot and conversion between amperes and milliamperes.
 
 For 32 cases each writer exports two D-SI tables in both `si:realList` and
 `si:realListXMLList` form, plus the live and corrected mCBOR Tag 44252 readings.
-The suite validates each table against the imported D-SI schema. The other
-library reconstructs the curve from XML and evaluates the binary input,
-then checks the separately decoded corrected reading. This gives 128 transfers
-across both directions. Browser runs replay the checked Node results and
-the .NET exports in Chromium, Firefox and WebKit.
+The suite validates each table against the imported D-SI schema and checks
+the order, values, prefixes and uncertainty fields of all knots against the
+source. Each reader reconstructs the curve from XML, evaluates the binary
+input and checks the separately decoded corrected reading. This gives 384
+transfers across six native directions. In each browser, TypeScript exchanges
+both formats with native .NET and Rust. WebAssembly exchanges them with
+native .NET and browser TypeScript, for 256 transfers per browser API.
 
 ```sh
 python conformance.py --suite metrology --strict
 python conformance.py --suite metrology --extended --strict --export
 node runners/browser.mjs --metrology
+node runners/wasm.mjs --metrology
 ```

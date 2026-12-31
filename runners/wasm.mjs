@@ -18,6 +18,7 @@ assert.ok(documents || semantic || metrology, 'Choose --rust, --schematron, --me
 const simulations = [];
 if (metrology) {
     for (const [group, file, count] of [
+        ['gum', 'gum', report.gumCases], ['calibration', 'calibration', report.calibrationCases],
         ['mc', 'monte-carlo', report.monteCarloCases], ['joint', 'joint', report.jointCases],
         ['validation', 'validation', report.validationCases], ['conformity', 'conformity', report.conformityCases],
     ]) {
@@ -29,6 +30,12 @@ if (metrology) {
             const id = key.slice(prefix.length);
             const request = JSON.parse(rows[key].input);
             const readPeer = (kind) => JSON.parse(rows[group + '/DCC.NET->DCC.TS/' + kind + id].input);
+            if (group === 'gum' || group === 'calibration') {
+                const imports = rows[group + '/DCC.NET->DCC.TS/compact/' + id]
+                    ? { compact: readPeer('compact/'), structured: readPeer('structured/') } : {};
+                simulations.push({ group, id, request, imports });
+                continue;
+            }
             const imports = request.capture && group !== 'mc' ? readPeer('')
                 : request.capture ? { sample: readPeer(''), interval: readPeer('interval/') }
                 : request.units ? { compact: readPeer('compact/'), structured: readPeer('structured/') } : {};
@@ -94,7 +101,7 @@ for (const engine of [chromium, firefox, webkit]) {
             globalThis.rs = rs;
         });
         if (metrology) {
-            const output = { mc: {}, joint: {}, validation: {}, conformity: {} };
+            const output = { gum: {}, calibration: {}, mc: {}, joint: {}, validation: {}, conformity: {} };
             for (const { group, id, request, imports } of simulations) {
                 try {
                     output[group][id] = await page.evaluate(simulate, { request, group, imports });
@@ -103,7 +110,7 @@ for (const engine of [chromium, firefox, webkit]) {
                 }
             }
             const summary = JSON.parse(execFileSync('python', ['-m', 'suite.metrology.wasm_checks'], {
-                input: JSON.stringify(output), encoding: 'utf8',
+                input: JSON.stringify(output), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
             }));
             for (const [group, row] of Object.entries(summary)) {
                 stats[group] = { cases: row.cases, exchanges: row.exchanges };

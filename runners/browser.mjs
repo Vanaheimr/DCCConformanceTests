@@ -62,18 +62,19 @@ else if (goldenOnly) assert.ok(report.golden?.documents && report.golden.cose, '
 else assert.ok(profiles.includes('p256+ml-dsa-65'), 'Export the signatures suite first');
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const calibrationCases = report.calibrationCases ? JSON.parse(read('results/calibration.json')) : {};
-if (report.calibrationCases) {
-    assert.equal(Object.keys(calibrationCases).filter(k => k.startsWith('calibration/DCC.TS/')).length,
-        report.calibrationCases, 'Incomplete calibration export');
-    assert.ok(Object.keys(calibrationCases).some(k => k.startsWith('calibration/DCC.NET->DCC.TS/')));
-}
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const gumCases = report.gumCases ? JSON.parse(read('results/gum.json')) : {};
-if (report.gumCases) {
-    assert.equal(Object.keys(gumCases).filter(k => k.startsWith('gum/DCC.TS/')).length, report.gumCases);
-    const imports = Object.keys(gumCases).filter(k => k.startsWith('gum/DCC.NET->DCC.TS/'));
+for (const [group, count, cases] of /** @type {const} */ ([
+    ['gum', report.gumCases, gumCases], ['calibration', report.calibrationCases, calibrationCases],
+])) {
+    if (!count) continue;
+    assert.equal(Object.keys(cases).filter(k => k.startsWith(group + '/DCC.TS/')).length, count);
+    const imports = Object.keys(cases).filter(k => k.startsWith(group + '/DCC.NET->DCC.TS/'));
     assert.ok(imports.length > 0);
-    for (const key of imports) assert.ok(gumCases[key.replace('DCC.NET->DCC.TS', 'browser->DCC.NET')]);
+    for (const key of imports) for (const peer of ['DCC.NET', 'DCC.RS']) {
+        assert.ok(cases[key.replace('DCC.NET->DCC.TS', peer + '->DCC.TS')]);
+        assert.ok(cases[key.replace('DCC.NET->DCC.TS', 'browser->' + peer)]);
+    }
 }
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const mcCases = report.monteCarloCases ? JSON.parse(read('results/monte-carlo.json')) : {};
@@ -450,9 +451,16 @@ async function exercise(engine) {
         const rustRegions = {};
         /** @type {Record<string, string>} */
         const matrices = {};
+        /** @type {Record<string, string>} */
+        const rustMatrices = {};
+        /** @type {Record<string, string>} */
+        const curves = {};
+        /** @type {Record<string, string>} */
+        const rustCurves = {};
         for (const [name, row] of Object.entries({ ...calibrationCases, ...gumCases, ...mcCases, ...jointCases, ...validationCases, ...conformityCases, ...decisionCases })) {
             if (name.startsWith('decision/browser->') || name.startsWith('mc/browser->DCC.RS/')
                 || name.startsWith('joint/browser->DCC.RS/') || name.startsWith('validation/browser->DCC.RS/')
+                || name.startsWith('gum/browser->DCC.RS/') || name.startsWith('calibration/browser->DCC.RS/')
                 || name.startsWith('conformity/browser->DCC.RS/')) continue;
             try {
                 const category = name.split('/')[0];
@@ -505,10 +513,18 @@ async function exercise(engine) {
                     rustSamples[name.replace('->DCC.NET/', '->DCC.RS/')] = samples[name];
                     continue;
                 }
+                if (name.startsWith('calibration/browser->DCC.NET/')) {
+                    assert.ok('transfer' in result && result.transfer);
+                    const { live, reference, indicated, format, ...options } = JSON.parse(row.input);
+                    curves[name] = JSON.stringify({ ...options, transfer: result.transfer });
+                    rustCurves[name.replace('->DCC.NET/', '->DCC.RS/')] = curves[name];
+                    continue;
+                }
                 if (name.startsWith('gum/browser->DCC.NET/')) {
                     assert.ok('xml' in result && result.xml);
                     const { jacobian, k, format, budget } = JSON.parse(row.input);
                     matrices[name] = JSON.stringify({ xml: result.xml, jacobian, k, format, budget });
+                    rustMatrices[name.replace('->DCC.NET/', '->DCC.RS/')] = matrices[name];
                     continue;
                 }
                 assert.deepEqual(result, row.expected);
@@ -536,7 +552,8 @@ async function exercise(engine) {
             }
         }
         for (const [mode, docs, cases] of /** @type {const} */ ([
-            ['--gum', matrices, gumCases], ['--mc', samples, mcCases], ['--joint', regions, jointCases],
+            ['--curve', curves, calibrationCases], ['--curve', rustCurves, calibrationCases],
+            ['--gum', rustMatrices, gumCases], ['--gum', matrices, gumCases], ['--mc', samples, mcCases], ['--joint', regions, jointCases],
             ['--mc', rustSamples, mcCases], ['--joint', rustRegions, jointCases],
             ['--decision', decisionExports, decisionCases],
             ['--decision', rustDecisionExports, decisionCases],
@@ -545,14 +562,15 @@ async function exercise(engine) {
         ])) {
             if (!Object.keys(docs).length) continue;
             const rust = docs === rustDecisionExports || docs === rustSamples || docs === rustRegions
-                || docs === rustPairs || docs === rustConformity;
+                || docs === rustMatrices || docs === rustCurves || docs === rustPairs || docs === rustConformity;
             const received = JSON.parse(execFileSync(rust ? rustRunner : 'dotnet', rust ? [mode] : [dll, mode], {
                 input: JSON.stringify(docs), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
             }));
             for (const name of Object.keys(docs)) {
                 try {
                     assert.deepEqual(received[name], cases[name].expected);
-                    if (mode === '--gum') gumPassed++;
+                    if (mode === '--curve') calibrationPassed++;
+                    else if (mode === '--gum') gumPassed++;
                     else if (mode === '--joint') jointPassed++;
                     else if (mode === '--validation') validationPassed++;
                     else if (mode === '--decision') {
@@ -566,6 +584,8 @@ async function exercise(engine) {
                 }
             }
         }
+        assert.equal(gumPassed, Object.keys(gumCases).length, 'Incomplete GUM exchanges: ' + errors.slice(-2));
+        assert.equal(calibrationPassed, Object.keys(calibrationCases).length, 'Incomplete curve exchanges: ' + errors.slice(-2));
         assert.equal(mcPassed, Object.keys(mcCases).length, 'Incomplete scalar exchanges: ' + errors.slice(-2).join(', ').slice(0, 1000));
         assert.equal(validationPassed, Object.keys(validationCases).length, 'Incomplete validation exchanges: ' + errors.slice(-2));
         assert.equal(conformityPassed, Object.keys(conformityCases).length, 'Incomplete conformity exchanges: ' + errors.slice(-2));

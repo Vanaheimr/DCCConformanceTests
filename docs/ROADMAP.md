@@ -14,7 +14,7 @@
 
 The suite targets DCC 3.4.0. The current [schema baseline](../README.md#digital-calibration-certificate-conformance-tests)
 is PTB 3.4.0-rc.4 with D-SI 2.3.0. Keep the schema pins, version guards,
-fixtures and both library bundles in sync for any later migration.
+fixtures and all three library bundles in sync for any later migration.
 
 ## Rust port
 
@@ -40,9 +40,9 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R11 | Implemented | [Joint Monte Carlo](metrology.md#joint-monte-carlo-propagation-under-gum-supplement-2) in Rust and WebAssembly, covariance, rank, adaptive convergence and D-SI regions. [Projection reference](../vectors/joint.py) and [browser checks](../suite/metrology/wasm_checks.py). |
 | R12 | Implemented | [GUM validation](metrology.md#validate-gum-results-with-monte-carlo) under JCGM 101 section 8 in Rust and WebAssembly, including adaptive stopping and D-SI interval exchange. [Reference](../vectors/validation.py). |
 | R13 | Implemented | [JCGM 106 assessment](metrology.md#conformity-assessment-and-decision-risks) in Rust and WebAssembly, including specific and global risks, capability and D-SI exchange. [Reference](../vectors/conformity.py). |
-| R14 | Proposed | Effective degrees of freedom, coverage factors and uncertainty budgets. |
-| R15 | Proposed | Calibration curves and maximum permissible errors. |
-| R16 | Proposed | Complete the WebAssembly metrology API, including first-order GUM and decision rules. |
+| R14 | Implemented | [Effective degrees of freedom, Student-t factors and signed budgets](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets) in Rust and WebAssembly. [Independent factors](../vectors/gum_budget.py) and two D-SI matrix formats. |
+| R15 | Implemented | [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in Rust and WebAssembly. [Reference cases](../vectors/calibration.py), D-SI tables and mCBOR readings. |
+| R16 | In progress | First-order GUM is available through R14. Expose scalar and multivariate decision rules and DCC statement checks in WebAssembly. |
 | R17 | Proposed | Include Rust and WebAssembly in the P1.3 verdict and P1.4 resource limit matrices. |
 | R18 | Proposed | Expand private key exchange with .NET and TypeScript in the dedicated test harness. |
 
@@ -133,7 +133,7 @@ the finite matrix.
 - [Shared XML vectors](xml.md#shared-vectors), PTB XSD comparison, round trips, [mutation tests](generation.md#mutation-tests), CI and extended Nightly checks.
 - [XML signatures](signatures.md#xml-signatures) and [private key exchange](signatures.md#private-key-exchange-between-dccnet-and-dccts) with classical, post-quantum, dual-hybrid and atomic composite profiles. See the [signature profiles](signatures.md) for provider coverage.
 - [Lossless mCBOR-DCC and COSE](MCBOR-DCC.md), including COSE.NET and cross-version COSE.TS checks.
-- [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in both libraries.
+- [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in .NET, TypeScript and Rust.
 
 ## Open and deferred work
 

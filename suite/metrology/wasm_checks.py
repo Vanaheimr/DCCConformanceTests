@@ -8,7 +8,8 @@ from lxml import etree as ET
 
 from suite.metrology.conformity_checks import agrees, reading_matches as conformity_reading
 from suite.metrology.validation_checks import reading_matches as validation_reading
-from suite.metrology.domain_checks import monte_carlo_matches
+from suite.metrology.domain_checks import (calibration_table_matches, curve_matches, gum_matches, matrix_matches,
+                                            matches as exact, monte_carlo_matches)
 from suite.metrology.numeric_checks import matches
 from vectors import SI, conformity, validation
 
@@ -122,11 +123,76 @@ def verify_assessment(group, observations, oracle, *, native=None, xsd=None):
     return dict(cases=len(observations), exchanges=exchanges, errors=errors)
 
 
+def verify_models(group, observations, oracle, *, native=None, xsd=None):
+    """Both browser implementations must independently reproduce the source oracle."""
+    gum = group == "gum"
+    errors, exchanges = [], 0
+    outgoing, targets = {}, {}
+    if observations.keys() != oracle.keys():
+        errors.append(f"{group}: missing or unexpected cases")
+
+    def compare(key, result, target, importing=False):
+        if gum:
+            return gum_matches(result, target)
+        return (curve_matches(key, result, target) and
+                (not importing or exact(result.get("received"), target["corrected"])))
+
+    for key, case in oracle.items():
+        spec, target = case[:2]
+        actual = observations.get(key, {})
+        for field in ("result", "peer"):
+            result = actual.get(field, {})
+            if not compare(key, result, target):
+                errors.append(f"{group}/{field}/{key}: {str(result)[:320]}")
+        transfer = ("covariance" in spec and "rejected" not in target) if gum else case[2]
+        if not transfer:
+            continue
+        for fmt in ("compact", "structured"):
+            for direction in ("Wasm->TS", "TS->Wasm", "NET->Wasm"):
+                label = f"{direction}/{fmt}"
+                observed = actual.get("exchange", {}).get(label, {})
+                if compare(key, observed, target, True):
+                    exchanges += 1
+                else:
+                    errors.append(f"{group}/{label}/{key}: {str(observed)[:320]}")
+            if native is None:
+                continue
+            name = f"{group}/Wasm->NET/{fmt}/{key}"
+            request = actual.get("exports", {}).get(fmt, {})
+            if gum:
+                xml = request.get("xml")
+                valid = xml and matrix_matches(ET.fromstring(xml.encode()), fmt, spec, xsd)
+                valid = valid and not ({"covariance", "correlations", "uncertainties"} & request.keys())
+            else:
+                wire = request.get("transfer", {})
+                valid = not ({"reference", "indicated", "live"} & request.keys())
+                for field in ("reference", "indicated"):
+                    xml = wire.get(field + "Xml")
+                    root = ET.fromstring(xml.encode()) if xml else None
+                    valid = (valid and root is not None and xsd.validate_tree(root).is_valid and
+                             calibration_table_matches(root, fmt, spec[field]))
+                valid = valid and all(wire.get(k, "").lower().startswith("d9acdc") for k in ("liveHex", "correctedHex"))
+            if not valid:
+                errors.append(name + ": missing or changed wire data")
+                continue
+            outgoing[name] = json.dumps(request)
+            targets[name] = (key, target)
+    if outgoing:
+        received = native("DCC.NET", outgoing, "--gum" if gum else "--curve")
+        for name, (key, target) in targets.items():
+            if compare(key, received.get(name, {}), target, True):
+                exchanges += 1
+            else:
+                errors.append(f"{name}: {str(received.get(name))[:320]}")
+    return dict(cases=len(observations), exchanges=exchanges, errors=errors)
+
+
 if __name__ == "__main__":
     from suite.cli import run, validator
     schema = validator()
     data = json.load(sys.stdin)
-    checks = {"mc": verify, "joint": verify, "validation": verify_assessment, "conformity": verify_assessment}
+    checks = {"gum": verify_models, "calibration": verify_models,
+              "mc": verify, "joint": verify, "validation": verify_assessment, "conformity": verify_assessment}
     print(json.dumps({group: check(group, data[group], json.loads(
         Path(f"results/wasm-{group}.json").read_text(encoding="utf8")), native=run, xsd=schema)
         for group, check in checks.items()}))

@@ -8,7 +8,7 @@
 | --- | --- |
 | [DCC.NET](https://github.com/Vanaheimr/DCC.NET) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) |
 | [DCC.TS](https://github.com/Vanaheimr/DCC.TS) | Validate, round-trip, sign and verify DCC-XML and binary `mCBOR-DCC (v1)` (`COSE_Sign` Tag `98`) in Node and browsers |
-| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, XMLDSig, mCBOR-DCC v1, COSE, D-SI quantities, first-order GUM](#rust-interoperability) |
+| [DCC.RS](https://github.com/Vanaheimr/DCC.RS) | [Offline XSD, canonical DCC-XML, XMLDSig, mCBOR-DCC v1, COSE, D-SI quantities, GUM, calibration and MPE](#rust-interoperability) |
 | [PTB dcclib](https://gitlab1.ptb.de/d-ptb/dcc/dcclib) | Validate inputs and serialized documents against the PTB XSD using lxml, with an additional lexical check for Base64 attachments |
 | [PTB dcc-js](https://gitlab1.ptb.de/d-ptb/dcc/development/dcc-js) | Exchange valid certificates with both Vanaheimr libraries, retrying two known namespace failures with equivalent prefixes |
 
@@ -145,6 +145,8 @@ The Rust adapter validates GUM predictions with adaptive simulations and
 assesses JCGM 106 conformity probabilities and specific and global risks.
 [WebAssembly](browsers.md#rust-webassembly) adds in-browser XSD, Schematron,
 XML, mCBOR-DCC, signatures, Monte Carlo, GUM validation and risk checks.
+Both Rust targets also compute [signed uncertainty budgets](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets)
+and [calibration corrections and MPE](metrology.md#calibration-curves-and-permissible-errors).
 
 ## Other readers considered
 

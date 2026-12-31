@@ -70,8 +70,13 @@ node runners/wasm.mjs --schematron
 
 After a full export, run `node runners/wasm.mjs` without a selector.
 The metrology run compares Rust/Wasm with the Python references and live
-DCC.TS for GUM validation and JCGM 106. It also transfers D-SI documents
-both ways with browser TypeScript and native .NET. Each run writes
+DCC.TS for first-order GUM, uncertainty budgets, calibration curves,
+permissible errors, GUM validation and JCGM 106. The table checks run
+73 GUM and 60 calibration cases in CI, or 113 and 144 in Nightly. Both
+browser APIs exchange D-SI covariance matrices and calibration tables in
+compact and structured form. Each curve transfer includes the live and
+corrected mCBOR readings. WebAssembly exchanges these inputs and outputs
+with browser TypeScript and native .NET in both directions. Each run writes
 `results/wasm.json`. CI also tests
 [DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` from its
 own directory so the app uses the same revision as the suite.
