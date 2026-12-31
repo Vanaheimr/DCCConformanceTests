@@ -13,7 +13,7 @@ class JointConformityTests(unittest.TestCase):
 
     def test_inventory(self):
         self.assertEqual(len(self.rows), len(self.expected))
-        for rows, total, certificates in [(list(vectors()), 51, 6), (self.rows, 62, 9)]:
+        for rows, total, certificates in [(list(vectors()), 55, 6), (self.rows, 66, 9)]:
             self.assertEqual(len(rows), total)
             self.assertEqual(sum(bool(r.get("capture")) for k, r, e in rows), certificates)
             self.assertEqual(sum(bool(e.get("rejected")) for k, r, e in rows), 16)
@@ -28,6 +28,7 @@ class JointConformityTests(unittest.TestCase):
         self.assertFalse(threshold["meets"])
 
     def test_normal_correlation_and_covariance_agree(self):
+        self.assertEqual(self.expected["joint-zero-scale"]["pc"], "1")
         for i in range(6):
             self.assertEqual(self.expected[f"joint-normal-{i}"], self.expected[f"joint-correlated-{i}"])
         self.assertEqual(self.expected["joint-normal-2"]["hits"], 0)
@@ -55,7 +56,7 @@ class JointConformityTests(unittest.TestCase):
         row = self.expected["joint-corner"]
         self.assertEqual(row["statuses"], ["fail"])
         self.assertEqual(row["individual"], ["pass", "pass"])
-        for mutation in ("individual", "aggregate", "value", "order", "rule"):
+        for mutation in ("individual", "aggregate", "value", "order", "rule", "axis-rule", "axis-reference"):
             row = self.expected["joint-changed-" + mutation]
             self.assertTrue(row["valid"])
             self.assertFalse(row["consistent"])

@@ -42,7 +42,7 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R13 | Implemented | [JCGM 106 assessment](metrology.md#conformity-assessment-and-decision-risks) in Rust and WebAssembly, including specific and global risks, capability and D-SI exchange. [Reference](../vectors/conformity.py). |
 | R14 | Implemented | [Effective degrees of freedom, Student-t factors and signed budgets](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets) in Rust and WebAssembly. [Independent factors](../vectors/gum_budget.py) and two D-SI matrix formats. |
 | R15 | Implemented | [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in Rust and WebAssembly. [Reference cases](../vectors/calibration.py), D-SI tables and mCBOR readings. |
-| R16 | In progress | First-order GUM is available through R14. Expose scalar and multivariate decision rules and DCC statement checks in WebAssembly. |
+| R16 | Implemented | [Scalar and joint decisions](metrology.md#conformity-statements-in-complete-certificates), specific and global joint risks and XML/mCBOR-DCC statement checks in native Rust and WebAssembly. [Direct browser exchanges](browsers.md#rust-webassembly) with DCC.TS and DCC.NET. |
 | R17 | Proposed | Include Rust and WebAssembly in the P1.3 verdict and P1.4 resource limit matrices. |
 | R18 | Proposed | Expand private key exchange with .NET and TypeScript in the dedicated test harness. |
 
@@ -78,7 +78,7 @@ implementations locally. The following extensions are proposed for its
 | 9 | Done | [JCGM 101 section 8](../vectors/validation.py) validation of scalar GUM predictions with Monte Carlo. |
 | 10 | Done | [JCGM 106](../vectors/conformity.py) scalar probabilities, specific and global decision risks. |
 | 11 | Done | [ILAC-G8 and JCGM 106 decisions](../vectors/decisions.py) and complete XML and mCBOR-DCC statement exchange. The boundary choices and `DCC-Decision/1` description are local conventions. |
-| 12 | Done | [Joint conformity](metrology.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](../vectors/joint_conformity.py) cover .NET, Node and browser interoperability. |
+| 12 | Done | [Joint conformity](metrology.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](../vectors/joint_conformity.py) cover .NET, Node, native Rust and browser interoperability. |
 | 13 | Done | [Effective degrees and two-sided coverage](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets) with exact Welch–Satterthwaite truncation and [26 independent factor references](../vectors/gum_budget.py). |
 | 14 | Done | [Signed uncertainty budgets](../tests/test_gum_budget.py) with covariance allocation, correlation coefficients, contribution fractions and D-SI matrix exchange. |
 | 20 | Done for scalar, tabular, complex, nested and signed certificates | [Seeded generation and native failure reduction](generation.md#generated-certificates-and-reduction), [replay and reducer tests](../tests/test_generated.py) and package browser replay. |

@@ -6,6 +6,8 @@ from pathlib import Path
 
 from lxml import etree as ET
 
+from suite.metrology.decision_checks import inspect
+from vectors.joint_conformity import inside
 from suite.metrology.conformity_checks import agrees, reading_matches as conformity_reading
 from suite.metrology.validation_checks import reading_matches as validation_reading
 from suite.metrology.domain_checks import (calibration_table_matches, curve_matches, gum_matches, matrix_matches,
@@ -187,11 +189,64 @@ def verify_models(group, observations, oracle, *, native=None, xsd=None):
     return dict(cases=len(observations), exchanges=exchanges, errors=errors)
 
 
+def verify_decisions(group, observations, oracle, *, native, xsd):
+    """Check every live result and cross-read complete documents in both formats."""
+    errors, outgoing, targets = [], {}, {}
+    exchanges = 0
+    if observations.keys() != oracle.keys():
+        errors.append(f"{group}: missing or unexpected cases")
+    for key, (request, target) in oracle.items():
+        row = observations.get(key, {})
+        for reader in ("result", "peer"):
+            if row.get(reader) != target:
+                errors.append(f"{group}/{reader}/{key}: {str(row.get(reader))[:300]} != {target}")
+        if not request.get("capture") or target.get("rejected"):
+            if target.get("valid") and not target["errors"] and row.get("binary") != target:
+                errors.append(f"{group}/Wasm/mutation/hex/{key}")
+            if row.get("exports") or row.get("exchange"):
+                errors.append(f"{group}/unexpected output/{key}")
+            continue
+
+        direct = target["statuses"]
+        if "joint" in request:
+            source = ET.fromstring(request["xml"].encode())
+            values = [node.text for node in source.iter(SI + "value")]
+            direct = dict(accepted=target["statuses"] == ["pass"], convention=target["convention"],
+                          conforms=inside(request["joint"]["tolerance"], values))
+        if row.get("direct") != direct:
+            errors.append(f"{group}/Wasm/direct/{key}: {row.get('direct')} != {direct}")
+        export = row.get("exports", {})
+        if (not export.get("xml") or not export.get("hex") or export != row.get("peerExports")
+                or export != row.get("netExports")
+                or not inspect(export["xml"], request, target, xsd)):
+            errors.append(f"{group}/Wasm/certificate/{key}")
+            continue
+        rule = {k: v for k, v in request.items() if k not in ("capture", "xml")}
+        for wire in ("xml", "hex"):
+            for path in ("Wasm->TS", "TS->Wasm", "NET->Wasm"):
+                label = f"{path}/{wire}"
+                if row.get("exchange", {}).get(label) != target:
+                    errors.append(f"{group}/{label}/{key}")
+                else:
+                    exchanges += 1
+            name = f"{group}/Wasm->NET/{wire}/{key}"
+            outgoing[name] = json.dumps(rule | {wire: export[wire]})
+            targets[name] = target
+    if outgoing:
+        received = native("DCC.NET", outgoing, "--decision")
+        for name, target in targets.items():
+            if received.get(name) == target:
+                exchanges += 1
+            else:
+                errors.append(f"{name}: {str(received.get(name))[:300]}")
+    return dict(cases=len(observations), exchanges=exchanges, errors=errors)
+
+
 if __name__ == "__main__":
     from suite.cli import run, validator
     schema = validator()
     data = json.load(sys.stdin)
-    checks = {"gum": verify_models, "calibration": verify_models,
+    checks = {"decisions": verify_decisions, "gum": verify_models, "calibration": verify_models,
               "mc": verify, "joint": verify, "validation": verify_assessment, "conformity": verify_assessment}
     print(json.dumps({group: check(group, data[group], json.loads(
         Path(f"results/wasm-{group}.json").read_text(encoding="utf8")), native=run, xsd=schema)

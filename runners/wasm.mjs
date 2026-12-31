@@ -15,8 +15,22 @@ const documents = full || process.argv[2] === '--rust';
 const semantic = full || process.argv[2] === '--schematron';
 const metrology = full || process.argv[2] === '--metrology';
 assert.ok(documents || semantic || metrology, 'Choose --rust, --schematron, --metrology or the full export');
+const decisions = metrology ? json('decisions') : {};
 const simulations = [];
 if (metrology) {
+    const cases = Object.entries(decisions).filter(([key]) => key.startsWith('decision/DCC.TS/'));
+    assert.equal(cases.length, report.decisionCases + report.jointDecisionCases);
+    assert.equal(cases.length, report.rustDecisionCases);
+    assert.ok(report.decisionCases && report.jointDecisionCases, 'Export the metrology suite first');
+    for (const [key, { input }] of cases) {
+        const id = key.slice('decision/DCC.TS/'.length);
+        const imports = {};
+        for (const wire of ['xml', 'hex']) {
+            const row = decisions['decision/DCC.NET->DCC.TS/' + wire + '/' + id];
+            if (row) imports[wire] = JSON.parse(row.input)[wire];
+        }
+        simulations.push({ group: 'decisions', id, request: JSON.parse(input), imports });
+    }
     for (const [group, file, count] of [
         ['gum', 'gum', report.gumCases], ['calibration', 'calibration', report.calibrationCases],
         ['mc', 'monte-carlo', report.monteCarloCases], ['joint', 'joint', report.jointCases],
@@ -101,7 +115,7 @@ for (const engine of [chromium, firefox, webkit]) {
             globalThis.rs = rs;
         });
         if (metrology) {
-            const output = { gum: {}, calibration: {}, mc: {}, joint: {}, validation: {}, conformity: {} };
+            const output = { decisions: {}, gum: {}, calibration: {}, mc: {}, joint: {}, validation: {}, conformity: {} };
             for (const { group, id, request, imports } of simulations) {
                 try {
                     output[group][id] = await page.evaluate(simulate, { request, group, imports });
@@ -115,7 +129,8 @@ for (const engine of [chromium, firefox, webkit]) {
             for (const [group, row] of Object.entries(summary)) {
                 stats[group] = { cases: row.cases, exchanges: row.exchanges };
                 errors.push(...row.errors);
-                console.log(name, group, row.cases, 'cases,', row.exchanges, 'D-SI exchanges');
+                console.log(name, group, row.cases, 'cases,', row.exchanges,
+                    group === 'decisions' ? 'DCC exchanges' : 'D-SI exchanges');
             }
         }
         const ids = Object.keys(files);

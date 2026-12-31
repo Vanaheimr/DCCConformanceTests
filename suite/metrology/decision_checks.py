@@ -17,35 +17,33 @@ def inspect(xml, request, expected, xsd):
         return False
     source = ET.fromstring(request["xml"].encode())
 
-    def measurements(root):
-        return [(q.get("id"), [(node.tag, node.text) for node in q.iter() if node.tag.startswith(SI) and not len(node)])
-                for q in root.iter(DCC + "quantity")]
-
-    before, after = measurements(source), measurements(doc)
-    if len(before) != len(after):
-        return False
-    # Canonical writers normalize the sign of zero and add leading zeros.
-    def canonical(nodes):
-        for tag, v in nodes:
-            if tag != SI + "unit":
-                v = format(Decimal(v).copy_abs() if not Decimal(v) else Decimal(v), "f")
-            yield tag, v
-
-    for (id1, a), (id2, b) in zip(before, after):
-        if id1 != id2 or list(canonical(a)) != list(canonical(b)):
-            return False
+    # Compare the complete draft after removing only the newly issued statements.
+    from suite.cli import content
     statements = list(doc.iter(DCC + "statement"))
+    container = doc.find(DCC + "administrativeData/" + DCC + "statements")
+    if container is None:
+        return False
+    container.getparent().remove(container)
+    for root in (source, doc):
+        for node in root.iter():
+            if node.tag.startswith(SI) and node.tag != SI + "unit" and not len(node):
+                # Leading zeros and the sign of zero can change. Preserve decimal scale.
+                value = Decimal(node.text)
+                node.text = format(value if value else value.copy_abs(), "f")
+    if content(source) != content(doc):
+        return False
+    ids = [q.get("id") for q in source.iter(DCC + "quantity")]
     if "joint" in request:
-        if len(statements) != 1 + len(after):
+        if len(statements) != 1 + len(ids):
             return False
-        for axis, (key, _), status in zip(statements[1:], after, expected["individual"], strict=True):
+        for axis, key, status in zip(statements[1:], ids, expected["individual"], strict=True):
             if axis.get("refId") != key or axis.findtext(DCC + "conformity") != status:
                 return False
     elif len(statements) != 1:
         return False
     statement = statements[0]
-    tag = "conformity" if len(after) == 1 or "joint" in request else "conformityXMLList"
-    return (statement.get("refId") == " ".join(i for i, _ in after) and
+    tag = "conformity" if len(ids) == 1 or "joint" in request else "conformityXMLList"
+    return (statement.get("refId") == " ".join(ids) and
             statement.findtext(DCC + "convention") == expected["convention"] and
             statement.findtext(DCC + tag) == " ".join(expected["statuses"]))
 
@@ -61,14 +59,10 @@ def exercise(run, check, xsd, extended, export):
             check(f"decision/input/{key}", verdict.is_valid, verdict.errors)
     requests = {k: json.dumps(v) for k, v in inputs.items()}
     peers = ("DCC.NET", "DCC.TS", "DCC.RS")
-    # The Rust profile covers all DCC statements. Non-document simulations
-    # and risk estimates remain a separate .NET/TypeScript comparison.
-    documents = {key: request for key, request in requests.items() if "xml" in inputs[key]}
     for writer in peers:
         incoming = {}
-        batch = documents if writer == "DCC.RS" else requests
-        replies = run(writer, batch, "--decision")
-        for key in batch:
+        replies = run(writer, requests, "--decision")
+        for key in requests:
             response = replies.get(key, {})
             path = f"decision/{writer}/{key}"
             target = expected[key]
@@ -106,5 +100,7 @@ def exercise(run, check, xsd, extended, export):
 
     if export:
         Path("results/decisions.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
+        cases = {k: (request, expected[k]) for k, request in inputs.items()}
+        Path("results/wasm-decisions.json").write_text(json.dumps(cases), encoding="utf8")
     joint = sum("joint" in r for r in inputs.values())
-    return len(requests) - joint, joint, len(documents)
+    return len(requests) - joint, joint, len(requests)

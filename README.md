@@ -16,7 +16,8 @@ complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
 It signs and verifies XMLDSig and COSE with both peers. All three run
 Schematron, first-order GUM, scalar and joint Monte Carlo propagation,
 [uncertainty budgets, GUM validation, calibration, MPE and JCGM 106 risk assessment](docs/metrology.md)
-and DCC decision tests.
+and [scalar and joint DCC statement checks](docs/metrology.md#conformity-statements-in-complete-certificates).
+Rust and TypeScript also exchange these statements in the browser.
 The [WebAssembly tests](docs/browsers.md#rust-webassembly) and
 [DCCValidator](https://github.com/Vanaheimr/DCCValidator) run Rust and
 TypeScript side by side in Chromium, Firefox and WebKit.

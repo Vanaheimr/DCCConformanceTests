@@ -76,7 +76,16 @@ permissible errors, GUM validation and JCGM 106. The table checks run
 browser APIs exchange D-SI covariance matrices and calibration tables in
 compact and structured form. Each curve transfer includes the live and
 corrected mCBOR readings. WebAssembly exchanges these inputs and outputs
-with browser TypeScript and native .NET in both directions. Each run writes
+with browser TypeScript and native .NET in both directions.
+
+The decision checks run 90 cases per engine in CI and 119 in Nightly.
+WebAssembly issues 23 certificates in CI and 43 in Nightly. Both peers
+read each one as XML and mCBOR-DCC and supply both formats back for
+verification. This gives 184 or 344 transfers per engine. The checker
+compares the bytes from all three writers, the unchanged draft and the
+independently computed verdicts. It also checks mutated statements on the
+original XML and repeats representable semantic mutations on binary input.
+Each run writes
 `results/wasm.json`. CI also tests
 [DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` from its
 own directory so the app uses the same revision as the suite.

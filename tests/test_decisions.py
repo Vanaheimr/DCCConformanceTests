@@ -1,7 +1,11 @@
-"""Audit the ILAC-G8 oracle independently of either library."""
+"""Audit the ILAC-G8 oracle independently of the libraries."""
 import unittest
 
-from vectors.decisions import vectors
+from lxml import etree as ET
+
+from suite.metrology.decision_checks import inspect
+from vectors import DCC
+from vectors.decisions import case, vectors
 
 
 class DecisionTests(unittest.TestCase):
@@ -41,3 +45,16 @@ class DecisionTests(unittest.TestCase):
         self.assertTrue(self.expected["changed-spacing"]["consistent"])
         self.assertEqual(self.expected["changed-spacing"]["errors"], ["SPACE-STATUS"])
         self.assertEqual(self.expected["changed-unknown"]["errors"], ["REF-UNKNOWN"])
+
+    def test_issuing_statements_preserves_the_whole_draft(self):
+        class Schema:
+            def validate_tree(self, _):
+                return type("Verdict", (), {"is_valid": True})()
+
+        _, original, expected = case("source", ["0.80"], guard=".2")
+        _, issued, _ = case("issued", ["0.80"], guard=".2", mutation="spacing")
+        self.assertTrue(inspect(issued["xml"], original, expected, Schema()))
+        self.assertFalse(inspect(issued["xml"].replace("0.80", "0.8"), original, expected, Schema()))
+        doc = ET.fromstring(issued["xml"].encode())
+        doc.find(".//" + DCC + "uniqueIdentifier").text = "a-different-certificate"
+        self.assertFalse(inspect(ET.tostring(doc, encoding="unicode"), original, expected, Schema()))

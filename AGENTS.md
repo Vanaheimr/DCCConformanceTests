@@ -10,7 +10,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
-  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. DCC statement checks run natively. |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. |
   | [`DCCValidator`](https://github.com/Vanaheimr/DCCValidator) | Browser application comparing DCC.TS and DCC.RS WebAssembly locally |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |

@@ -77,7 +77,7 @@ fn collect(q: &Quantity, points: &mut Vec<Value>) -> Result<()> {
 
 fn execute(mode: &str, input: &str) -> Result<Value> {
     match mode {
-        "--decision" => decisions::execute(&serde_json::from_str(input)?),
+        "--decision" => decisions::execute(input),
         "--schematron-profile" => Ok(json!(vanaheimr_dcc::schematron::PROFILE)),
         "--schematron" => {
             let xml = if std::env::args().nth(2).as_deref() == Some("--model") {

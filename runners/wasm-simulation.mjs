@@ -3,6 +3,50 @@
 export function simulate({ request, group, imports }) {
     const joint = group === "joint";
     const { rs, ts } = globalThis;
+    if (group === 'decisions') {
+        const { xml, capture, ...rule } = request;
+        const settings = JSON.stringify(rule);
+        const peer = ts.decision(JSON.stringify(request));
+        const check = (wire, value) => JSON.parse(wire === 'xml'
+            ? rs.checkStatements(value, settings)
+            : rs.checkMcborStatements(Uint8Array.fromHex(value), settings));
+        let result, issued;
+        try {
+            if (!xml) {
+                result = JSON.parse(rs.assessJoint(JSON.stringify(rule.joint)));
+            } else {
+                if (capture) issued = rs.issueStatements(xml, settings);
+                result = check('xml', issued ?? xml);
+            }
+        } catch (e) {
+            if (!/^(Invalid |Limit exceeded: )/.test(e.message)) throw e;
+            result = { rejected: true };
+        }
+        const { xml: peerXml, hex: peerHex, ...peerResult } = peer;
+        const row = { result, peer: peerResult, exchange: {} };
+        if (issued) {
+            const doc = new DOMParser().parseFromString(xml, 'application/xml');
+            const readings = Array.from(doc.getElementsByTagNameNS('https://ptb.de/si', 'real'), real => {
+                const read = tag => real.getElementsByTagNameNS('https://ptb.de/si', tag)[0]?.textContent;
+                return [read('value'), read('unit'), read('valueExpandedMU')];
+            });
+            row.direct = rule.joint
+                ? JSON.parse(rs.decideJoint(JSON.stringify(rule.joint), JSON.stringify(readings.map(r => r[0]))))
+                : readings.map(([value, unit, u]) => rs.decide(settings, value, unit, u));
+            row.exports = { xml: issued, hex: rs.encodeMcbor(issued).toHex() };
+            row.peerExports = { xml: peerXml, hex: peerHex };
+            row.netExports = imports;
+            for (const wire of ['xml', 'hex']) {
+                row.exchange['Wasm->TS/' + wire] = ts.decision(JSON.stringify({ ...rule, [wire]: row.exports[wire] }));
+                row.exchange['TS->Wasm/' + wire] = check(wire, row.peerExports[wire]);
+                row.exchange['NET->Wasm/' + wire] = check(wire, imports[wire]);
+            }
+        } else if (xml && !capture && result.valid && !result.errors.length) {
+            // Canonicalization can normalize list spacing. Test lexical mutations on the original XML.
+            row.binary = JSON.parse(rs.checkMcborStatements(rs.encodeMcbor(xml), settings));
+        }
+        return row;
+    }
     if (group === 'gum' || group === 'calibration') {
         const gum = group === 'gum';
         const peer = (input) => ts[group](JSON.stringify(input));

@@ -205,6 +205,13 @@ status order and incorrect scalar/list selection. Native Schematron
 checks also exercise `REF-UNKNOWN` and `SPACE-STATUS` on the original XML.
 A schema-valid certificate can contain inconsistent decisions.
 
+The [WebAssembly checks](browsers.md#rust-webassembly) exercise the
+standalone decisions and compare the complete XML and mCBOR-DCC outputs
+with browser TypeScript and native .NET. Removing only the issued
+statements must recover the original draft, including identifiers,
+metadata, unit spellings and decimal scale. The statement result does
+not attest the signature or signer.
+
 ## Joint conformity of several properties
 
 The [joint vectors](../vectors/joint_conformity.py) extend the specific and
@@ -228,17 +235,19 @@ The profile does not infer a specification from a coverage region.
   the ellipsoid equations with rational elimination, including the
   support constraint for singular shapes.
 
-CI checks 51 cases in .NET and TypeScript and Nightly checks 62, including 16 invalid
-inputs and five schema-valid mutations of readings, references, convention
-or statuses. Six certificates in CI and nine in Nightly travel each way
+CI checks 55 cases in .NET, TypeScript, Rust and WebAssembly. Nightly
+checks 66, including 16 invalid inputs and seven schema-valid mutations.
+The latter include changes to an individual axis rule or reference that
+leave both the aggregate verdict and individual status values intact. Six certificates in CI and nine in Nightly travel each way
 as XML and mCBOR-DCC. Each carries individual decisions plus one aggregate
 `dcc:conformity` with ordered references. Each reader recomputes the
 decisions using the separately agreed rule. The local `DCC-Joint/1`
 description records both regions and coordinate units. It is specific to
-this profile. Rust participates in all 11 CI and 14 Nightly DCC cases,
-including the mutations. It checks ellipsoid membership through the
-positive semidefiniteness of the augmented shape matrix, including singular
-support. The separate probability simulations remain in .NET and TypeScript.
+this profile. Rust checks ellipsoid membership through the positive
+semidefiniteness of the augmented shape matrix. It preserves singular
+support and scales high-precision samples without rounding at the boundary.
+All four targets also compare empirical and simulated probabilities,
+including zero standard uncertainties and correlated, non-centred inputs.
 Chromium, Firefox and WebKit each run 99 joint checks in CI and 134 in
 Nightly, including exchanges with .NET and Rust in both directions.
 

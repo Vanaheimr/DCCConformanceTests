@@ -1,11 +1,12 @@
 """Independent checks for hidden columns, calibrated readings and browser transfers."""
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
 from lxml import etree as ET
 
 from suite.metrology.domain_checks import calibration_table_matches, matrix_matches
-from suite.metrology.wasm_checks import verify_models
+from suite.metrology.wasm_checks import verify_decisions, verify_models
 from vectors import SI, calibration, gum_budget
 
 
@@ -63,3 +64,37 @@ class ModelExchangeTests(unittest.TestCase):
             self.assertEqual(len(verify()["errors"]), 1)
             del exchange["TS->Wasm/structured"]
             self.assertEqual(len(verify()["errors"]), 2)
+
+    def test_decision_exchange_needs_every_wire_and_direction(self):
+        target = dict(statuses=["pass"], valid=True, consistent=True, errors=[], convention="agreed")
+        request = dict(xml="draft", capture=True, mode="binary")
+        oracle = {"case": (request, target)}
+        wires = dict(xml="issued", hex="aabb")
+        exchange = {direction + "/" + fmt: target for direction in ("Wasm->TS", "TS->Wasm", "NET->Wasm")
+                    for fmt in ("xml", "hex")}
+        record = dict(result=target, peer=target, direct=["pass"], exchange=exchange,
+                      exports=wires, peerExports=dict(wires), netExports=dict(wires))
+
+        def native(peer, documents, flag):
+            self.assertEqual((peer, flag), ("DCC.NET", "--decision"))
+            self.assertEqual(set(documents), {"decisions/Wasm->NET/xml/case", "decisions/Wasm->NET/hex/case"})
+            return {k: target for k in documents}
+
+        def verify():
+            return verify_decisions("decisions", {"case": record}, oracle, native=native, xsd=None)
+
+        with patch("suite.metrology.wasm_checks.inspect", return_value=True):
+            self.assertEqual(verify(), dict(cases=1, exchanges=8, errors=[]))
+            for name in list(exchange):
+                del exchange[name]
+                self.assertEqual(verify()["errors"], [f"decisions/{name}/case"])
+                exchange[name] = target
+            record["peerExports"]["hex"] = "aabc"
+            self.assertEqual(verify()["errors"], ["decisions/Wasm/certificate/case"])
+
+    def test_inconsistent_mutations_must_also_be_checked_in_binary(self):
+        target = dict(valid=True, consistent=False, errors=[])
+        record = dict(result=target, peer=target, binary=dict(target, consistent=True))
+        result = verify_decisions("decisions", {"case": record}, {"case": (dict(xml="changed"), target)},
+                                  native=None, xsd=None)
+        self.assertEqual(result["errors"], ["decisions/Wasm/mutation/hex/case"])

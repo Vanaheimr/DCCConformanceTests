@@ -152,8 +152,9 @@ def measurement(name, values, region, *, acceptance=None, mutation=None):
         add(joint, "conformity", status)
         for key, unit, axis in zip(ids, units, axes):
             statement = add(statements, "statement")
-            statement.set("refId", key)
-            add(statement, "convention", describe(dict(unit=unit, mode="binary", tolerance=BOTH)))
+            statement.set("refId", ids[-1] if mutation == "axis-reference" and key == ids[0] else key)
+            limits = dict(upper="1") if mutation == "axis-rule" and key == ids[0] else BOTH
+            add(statement, "convention", describe(dict(unit=unit, mode="binary", tolerance=limits)))
             add(statement, "conformity", axis)
     expected = dict(statuses=[status], individual=axes, convention=text, consistent=not mutation, valid=True, errors=[])
     return "joint-" + name, dict(joint=j, capture=not mutation, xml=ET.tostring(doc, encoding="unicode")), expected
@@ -186,6 +187,10 @@ def vectors(extended=False):
         for kind in ("normal", "correlated"):
             args = dict(covariance=matrix) if kind == "normal" else dict(correlations=matrix, u=["1", "1"])
             yield case(f"{kind}-{i}", kind=kind, tolerance=QUADRANT, measured=ZERO, means=ZERO, **args)
+    yield case("offset-correlation", kind="correlated", tolerance=DISK, means=[".2", "-.4"],
+               u=[".1", "2"], correlations=TILTED["shape"])
+    yield case("zero-scale", kind="correlated", tolerance=LINE, means=ZERO,
+               u=["0", "0"], correlations=IDENTITY)
     yield case("units", kind="normal", tolerance=DISK, means=[".2", ".1"], units=[r"\volt", r"\ampere"],
                products=[[r"\volt\tothe{2}", r"\volt\ampere"], [r"\ampere\volt", r"\ampere\tothe{2}"]],
                covariance=[[".25", "-.1"], ["-.1", ".16"]])
@@ -210,7 +215,7 @@ def vectors(extended=False):
     yield measurement("tilted-dcc", ["-.7", ".7"], TILTED)
     yield measurement("singular", [".7", "-.7"], LINE)
     yield measurement("three", [".6", "0", ".8"], ellipse([["1","0","0"], ["0","0","0"], ["0","0","1"]]))
-    for mutation in ("order", "rule", "individual", "aggregate", "value"):
+    for mutation in ("order", "rule", "individual", "aggregate", "value", "axis-rule", "axis-reference"):
         yield measurement("changed-" + mutation, [".8", ".8"], DISK, mutation=mutation)
     if extended:
         yield case("large-sample", kind="normal", tolerance=DISK, covariance=IDENTITY, means=ZERO, trials=8192)

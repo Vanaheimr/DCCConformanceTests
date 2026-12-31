@@ -210,10 +210,11 @@ jobs:
                       print(f"- {engine} — {row['documents']} certificates, {row['schematron']} "
                             f"diagnostic comparisons, {row['negative']} rejection cases, "
                             f"{row['signatures']} signature profiles, {len(row['errors'])} errors.", file=out)
-                      for group in ("gum", "calibration", "mc", "joint", "validation", "conformity"):
+                      for group in ("decisions", "gum", "calibration", "mc", "joint", "validation", "conformity"):
                           if group in row:
                               stats = row[group]
-                              print(f"  - {group} — {stats['cases']} cases, {stats['exchanges']} D-SI exchanges", file=out)
+                              kind = "DCC" if group == "decisions" else "D-SI"
+                              print(f"  - {group} — {stats['cases']} cases, {stats['exchanges']} {kind} exchanges", file=out)
               print(f"\nCalibration vectors per library — {report['calibrationCases']}, GUM vectors — {report['gumCases']}, Monte Carlo vectors — {report['monteCarloCases']}, joint Monte Carlo vectors — {report['jointCases']}, GUM validation vectors — {report['validationCases']}, JCGM 106 vectors — {report['conformityCases']}, decision vectors — {report['decisionCases']}, joint decisions — {report['jointDecisionCases']}", file=out)
               rust = (report.get("rust") or {}).get("quantities")
               if rust:

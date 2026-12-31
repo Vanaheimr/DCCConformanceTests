@@ -137,8 +137,9 @@ to the 320 required D-SI schema transitions.
 The [Schematron suite](schematron.md#native-validation-and-exchange) runs
 the same 98-rule profile on Rust, .NET and TypeScript. The
 [decision adapter](../runners/rust/src/decisions.rs) also exercises every
-scalar and joint DCC statement in the metrology suite. The report counts
-these inputs separately in `rustDecisionCases`. The metrology suite also
+scalar and joint decision case, including empirical and simulated joint
+risks. The report counts document and non-document cases together in
+`rustDecisionCases`. The metrology suite also
 compares [scalar and vector simulations](metrology.md#monte-carlo-propagation-under-gum-supplement-1)
 and exchanges D-SI samples, intervals and regions with both peers.
 The Rust adapter validates GUM predictions with adaptive simulations and
