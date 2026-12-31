@@ -1,9 +1,10 @@
-"""Check the evidence matrix without invoking either signature provider."""
+"""Check the evidence matrix without invoking a signature provider."""
 import unittest
 
 import cbor2
 
-from suite.crypto.verification_suite import scenarios, without_embedded_key
+from suite.crypto.signatures import LIBRARY, NET, RUST
+from suite.crypto.verification_suite import exercise, scenarios, without_embedded_key
 
 
 class VerificationVectors(unittest.TestCase):
@@ -19,6 +20,39 @@ class VerificationVectors(unittest.TestCase):
             self.assertEqual(bare.startswith("d9d9f7"), bool(prefix))
             expected = [*self.body[:3], [[b"signer", {}, b"signature"]]]
             self.assertEqual(bare, prefix + cbor2.dumps(cbor2.CBORTag(98, expected)).hex())
+
+    def test_all_writers_cosigners_and_readers(self):
+        pairs, reads = set(), {}
+        writers = {}
+
+        def run(peer, batch, flag):
+            if flag == "--assessment":
+                reads[peer] = set(batch)
+                return {name: {} for name in batch}
+            if flag == "--mcbor-dcc-encode":
+                return {"unsigned": {"hex": "00"}}
+            name, data = next(iter(batch.items()))
+            if name.startswith("append:"):
+                pairs.add((writers[data], peer, flag))
+            xml = self.xml.replace("public", peer)
+            body = [*self.body[:3], [[b"signer", {"spki": peer.encode()}, b"signature"]]]
+            cose = cbor2.dumps(cbor2.CBORTag(98, body)).hex()
+            if name.startswith("first:"):
+                writers[xml] = writers[cose] = peer
+            return {name: dict(xml=xml, hex=cose, keys=[peer + name])}
+
+        # Check routing separately from the evidence checks below.
+        self.assertEqual(exercise(run, lambda *_: None, False), 140)
+        peers = {NET, LIBRARY, RUST}
+        self.assertEqual(set(reads), peers)
+        self.assertEqual(pairs, {(a, b, mode) for a in peers for b in peers if a != b
+                                 for mode in ("--sign", "--mcbor-sign")})
+        for cases in reads.values():
+            self.assertEqual(cases, reads[NET])
+            self.assertEqual(len(cases), 140)
+            self.assertIn(f"{RUST}/cose/partial-trust", cases)
+            self.assertIn(f"{NET}/cose/authenticated-invalid-xsd", cases)
+            self.assertIn(f"{LIBRARY}/cose/authenticated-invalid-xsd", cases)
 
     def test_matrix_requires_independent_evidence(self):
         signed = dict(xml=self.xml, hex=self.cose, keys=["first"])

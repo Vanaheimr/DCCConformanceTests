@@ -5,11 +5,15 @@
 ## Independent document verdicts
 
 [Verification cases](../suite/crypto/verification_suite.py) compare 12 fields of each native
-XMLDSig and COSE result against explicit expectations. DCC.NET and DCC.TS
-each issue 21 XML and 22 COSE cases using ephemeral P-256 keys. The other
-implementation adds a second signature for the co-signature cases. Both
-readers check all 86 cases, giving 2,064 comparisons. Chromium, Firefox and
-WebKit replay the same cases from `results/verification.json`.
+XMLDSig and COSE result against explicit expectations. DCC.NET, DCC.TS
+and DCC.RS issue documents with ephemeral P-256 keys. Each writer has
+21 cases per format, plus two cases per format for the second co-signer.
+All six ordered pairs participate. .NET and TypeScript also supply authentic
+COSE payloads with invalid schema versions. Rust refuses to sign such inputs.
+All three readers check all 140 cases, giving 5,040 field comparisons.
+Chromium, Firefox and WebKit repeat the matrix with DCC.TS and DCC.RS
+WebAssembly and add 16 live cases per reader for pinned, embedded and
+empty key lists and an unmet hybrid requirement.
 
 | Evidence | Assertion |
 | --- | --- |
@@ -31,28 +35,35 @@ Both CI and Nightly include these checks. To run just this group after building
 ```sh
 python conformance.py --suite verification --strict --export
 node runners/browser.mjs --verification
+node runners/wasm.mjs --verification
 ```
 
 ## Resource limits
 
-The [resource suite](../suite/resource_suite.py) runs 260 cases in CI and Nightly.
-Both libraries issue XMLDSig and COSE documents. Each reader consumes the
-same inputs in .NET, Node, Chromium, Firefox and WebKit. Python measures
+The [resource suite](../suite/resource_suite.py) runs 444 cases in CI and Nightly.
+All three libraries issue XMLDSig and COSE documents. Native Rust, .NET,
+Node, browser TypeScript and WebAssembly consume the same inputs. Python measures
 XML with Expat and walks the original CBOR bytes, counting tags and map
 keys. A budget equal to the measured cost must succeed. One unit less
 must produce the expected resource error. The extra unit checks that
 looser limits still accept the same document.
 
-| Operation | Shared defaults |
+| Operation | Cross-implementation budgets |
 | --- | --- |
 | XML | 16,777,216 UTF-16 code units, root depth 1 through 128, 250,000 elements, 128 attributes per element including namespace declarations |
 | mCBOR-DCC and COSE | 32 MiB input, depth 64 starting at zero, 1,000,000 items per decoded object, 16 MiB per string, 1,000,000 array entries or map pairs subject to the total item budget |
 | XMLDSig and COSE | 32 signatures per list, 256 candidate key attempts per verification |
 | Metrology | 64 matrix dimensions, 4,096 characters per exact numeric token, 1,000,000 observations or trials, 2,000,000 scalar values |
 
+Rust additionally caps XML at 8 MiB of UTF-8 and 100,000 DOM nodes.
+The strictest applicable limit wins. The source XML bounds apply to each
+embedded signature before wrapping it. The internally reconstructed Rust
+document has its own XML limits.
+
 The tests distinguish source length from UTF-8 byte length, count CBOR
 objects inside protected headers and attached payloads separately, and
-apply XML limits to embedded signatures. Inspecting a COSE payload checks
+apply all four XML limits to original embedded signature blocks. Co-signed
+documents check that both signature and key-attempt budgets span signers. Inspecting a COSE payload checks
 its resource use without authenticating it. Signature verification must
 report incomplete work and cannot grant trust after exhausting its budget.
 
@@ -67,9 +78,11 @@ Run just this group after building the adapters
 ```sh
 python conformance.py --suite resources --strict --export
 node runners/browser.mjs --resources
+node runners/wasm.mjs --resources
 ```
 
 The requests, expected error categories and call counts are in
-`results/resources.json`. The two native runners contribute 520 checks
-to `results/report.json`. Each browser reports its case count in
-`results/browser.json` under `resources`.
+`results/resources.json`. The three native runners contribute 1,332 checks
+to `results/report.json`. The WebAssembly runner also checks 16 fresh browser
+cases per reader at and below the one-signature and one-attempt boundaries.
+See `resources` and `resourcesExchanges` in `results/wasm.json`.

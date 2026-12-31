@@ -43,7 +43,7 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R14 | Implemented | [Effective degrees of freedom, Student-t factors and signed budgets](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets) in Rust and WebAssembly. [Independent factors](../vectors/gum_budget.py) and two D-SI matrix formats. |
 | R15 | Implemented | [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in Rust and WebAssembly. [Reference cases](../vectors/calibration.py), D-SI tables and mCBOR readings. |
 | R16 | Implemented | [Scalar and joint decisions](metrology.md#conformity-statements-in-complete-certificates), specific and global joint risks and XML/mCBOR-DCC statement checks in native Rust and WebAssembly. [Direct browser exchanges](browsers.md#rust-webassembly) with DCC.TS and DCC.NET. |
-| R17 | Proposed | Include Rust and WebAssembly in the P1.3 verdict and P1.4 resource limit matrices. |
+| R17 | Implemented | [Verification verdicts and resource limits](verification.md) across all three implementations. Rust and TypeScript replay both matrices and exchange fresh XMLDSig and COSE documents in three browsers. |
 | R18 | Proposed | Expand private key exchange with .NET and TypeScript in the dedicated test harness. |
 
 ## DCC Validator
@@ -99,8 +99,8 @@ implementations locally. The following extensions are proposed for its
 | --- | --- | --- |
 | P1.1 | Done | [Versioned corpus](../vectors/golden/README.md) with canonical XML, mCBOR-DCC, COSE, XMLDSig and [independent reference tests](../tests/test_golden.py). |
 | P1.2 | Done | [Byte comparisons](golden.md#golden-vectors-and-byte-comparisons) of both writers and readers, including signing inputs and the reproducible Ed25519 fixture. |
-| P1.3 | Done | [Independent verification verdicts](verification.md#independent-document-verdicts) for XMLDSig and COSE in .NET, Node and three browsers. Strict document acceptance and instrument decisions remain separate. |
-| P1.4 | Done | [Resource limits](verification.md#resource-limits) for XML, mCBOR-DCC, COSE, verification and metrology. Shared boundary cases run in .NET, Node and three browsers. |
+| P1.3 | Done | [Independent verification verdicts](verification.md#independent-document-verdicts) for XMLDSig and COSE in .NET, Node, native Rust and three browsers with WebAssembly. Strict document acceptance and instrument decisions remain separate. |
+| P1.4 | Done | [Resource limits](verification.md#resource-limits) for XML, mCBOR-DCC, COSE, verification and metrology. Shared boundary cases run in .NET, Node, native Rust and three browsers with WebAssembly. |
 | P1.5 | Done | [Browser package matrix](browsers.md#browser-package-matrix) for checkout, tarball, pinned npm release and latest, with and without the optional crypto entry. |
 
 ## Schema coverage and regression fixtures

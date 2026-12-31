@@ -146,6 +146,8 @@ The Rust adapter validates GUM predictions with adaptive simulations and
 assesses JCGM 106 conformity probabilities and specific and global risks.
 [WebAssembly](browsers.md#rust-webassembly) adds in-browser XSD, Schematron,
 XML, mCBOR-DCC, signatures, Monte Carlo, GUM validation and risk checks.
+Both Rust targets check [document verdicts and resource budgets](verification.md)
+using the shared signed documents from all three implementations.
 Both Rust targets also compute [signed uncertainty budgets](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets)
 and [calibration corrections and MPE](metrology.md#calibration-curves-and-permissible-errors).
 

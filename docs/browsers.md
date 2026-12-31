@@ -37,6 +37,13 @@ XMLDSig and COSE in both directions. The tests distinguish embedded keys
 from independent pins and reject wrong keys, changed readings, signature
 mutations and incorrect external AAD. Private keys stay in the browser.
 
+The [verification adapter](../runners/wasm-verification.mjs) replays the
+[verification and resource matrices](verification.md) in both implementations.
+It also signs XML and COSE inside the browser with each library and checks
+both readers against the same independent expectations. Each matrix adds
+16 live cases per reader and engine. The report separates shared inputs
+from live exchanges in `results/wasm.json`.
+
 The [simulation adapter](../runners/wasm-simulation.mjs) supplies JavaScript
 measurement functions to the Rust sampler and propagation APIs. Each engine
 executes 33 scalar and 37 joint cases in CI, or 40 and 44 in Nightly.

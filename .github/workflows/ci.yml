@@ -210,6 +210,10 @@ jobs:
                       print(f"- {engine} — {row['documents']} certificates, {row['schematron']} "
                             f"diagnostic comparisons, {row['negative']} rejection cases, "
                             f"{row['signatures']} signature profiles, {len(row['errors'])} errors.", file=out)
+                      for group in ("verification", "resources"):
+                          if group in row:
+                              print(f"  - {group} — {row[group]} shared and "
+                                    f"{row[group + 'Exchanges']} live cases per implementation", file=out)
                       for group in ("decisions", "gum", "calibration", "mc", "joint", "validation", "conformity"):
                           if group in row:
                               stats = row[group]

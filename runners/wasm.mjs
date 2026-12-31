@@ -2,6 +2,7 @@
 // fixtures, the actual Wasm module and independently checked expectations.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { exchanges, replay } from './wasm-verification.mjs';
 import { simulate } from './wasm-simulation.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
@@ -14,7 +15,15 @@ const full = !process.argv[2];
 const documents = full || process.argv[2] === '--rust';
 const semantic = full || process.argv[2] === '--schematron';
 const metrology = full || process.argv[2] === '--metrology';
-assert.ok(documents || semantic || metrology, 'Choose --rust, --schematron, --metrology or the full export');
+const matrices = {};
+for (const [group, count] of [['verification', report.verificationCases], ['resources', report.resourceCases]]) {
+    if (!full && process.argv[2] !== '--' + group) continue;
+    assert.ok(count, 'Export the ' + group + ' suite first');
+    matrices[group] = Object.entries(json(group));
+    assert.equal(matrices[group].length, count);
+}
+assert.ok(documents || semantic || metrology || Object.keys(matrices).length,
+    'Choose --rust, --schematron, --metrology, --verification, --resources or the full export');
 const decisions = metrology ? json('decisions') : {};
 const simulations = [];
 if (metrology) {
@@ -114,6 +123,27 @@ for (const engine of [chromium, firefox, webkit]) {
                 throw Error('Wrong Wasm profile');
             globalThis.rs = rs;
         });
+        for (const [group, exported] of Object.entries(matrices)) {
+            const live = await exchanges(page, group, exported);
+            assert.equal(live.length, 16);
+            const cases = [...exported, ...live];
+            stats[group] = 0;
+            stats[group + 'Exchanges'] = 0;
+            for (let i = 0; i < cases.length; i += 16) {
+                const batch = cases.slice(i, i + 16);
+                const requests = batch.map(([, { request }]) => request);
+                const results = await page.evaluate(replay, { group, requests });
+                for (const [index, [id, { expected }]] of batch.entries()) {
+                    for (const peer of ['rs', 'ts']) {
+                        const actual = results[index][peer];
+                        assert.deepEqual(actual, expected, name + '/' + peer + '/' + group + '/' + id + ' ' + JSON.stringify(actual));
+                    }
+                    if (i + index < exported.length) stats[group]++;
+                    else stats[group + 'Exchanges']++;
+                }
+            }
+            console.log(name, group, stats[group], 'shared cases and', stats[group + 'Exchanges'], 'live cases per implementation');
+        }
         if (metrology) {
             const output = { decisions: {}, gum: {}, calibration: {}, mc: {}, joint: {}, validation: {}, conformity: {} };
             for (const { group, id, request, imports } of simulations) {

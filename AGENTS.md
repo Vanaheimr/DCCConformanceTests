@@ -10,7 +10,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
-  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. Both also participate in the verification and resource limit matrices. |
   | [`DCCValidator`](https://github.com/Vanaheimr/DCCValidator) | Browser application comparing DCC.TS and DCC.RS WebAssembly locally |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |
@@ -27,7 +27,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | `build.py` | Installs the dependencies and builds all implementations and adapters. |
   | `tools/ptb_diagnostics.py` | GitHub Actions checkout diagnostics. |
   | `runners/rust/` | Native adapter for DCC.RS. |
-  | `runners/wasm.mjs` | Direct DCC.RS WebAssembly and DCC.TS checks in Chromium, Firefox and WebKit. |
+  | `runners/wasm.mjs` | Direct DCC.RS WebAssembly and DCC.TS checks, including `--verification` and `--resources`, in Chromium, Firefox and WebKit. |
   | `runners/net/` | .NET adapter for DCC.NET, DCC.Portable and COSE.NET. |
   | `runners/*.mjs`, `runners/*.mts` | Node and browser adapters for DCC.TS, `@vanaheimr/cose` and dcc-js. |
   | `vectors/` | Shared inputs, expected values and the frozen corpus in `vectors/golden/`. |

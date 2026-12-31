@@ -1,4 +1,4 @@
-"""Inclusive document and work budgets, independently measured before either reader runs."""
+"""Inclusive document and work budgets, independently measured before any reader runs."""
 import json
 from pathlib import Path
 from xml.parsers import expat
@@ -6,7 +6,7 @@ from xml.parsers import expat
 import cbor2
 from lxml import etree as ET
 
-from suite.crypto.signatures import LIBRARY, NET
+from suite.crypto.signatures import LIBRARY, NET, RUST
 from vectors.schematron import scalar
 
 
@@ -98,7 +98,7 @@ def scenarios(run):
         for field, fragment in (("depth", nested), ("attributes", f"<x{attrs}/>")):
             data = source.replace("</dcc:digitalCalibrationCertificate>", fragment + "</dcc:digitalCalibrationCertificate>")
             add(f"schematron/{field}/{n}", "profile", "XML" if n > 128 else None, data=data)
-    for writer in (NET, LIBRARY):
+    for writer in (NET, LIBRARY, RUST):
         encoded = run(writer, {"dcc": source}, "--mcbor-dcc-encode")["dcc"]["hex"]
         costs = cbor_cost(bytes.fromhex(encoded))
         for field, cost in costs.items():
@@ -111,7 +111,16 @@ def scenarios(run):
             prefix = f"{writer}/{fmt}"
             boundary(prefix, fmt, "maxSignatures", 1, "SIGNATURE", data=data)
             boundary(prefix, fmt, "maxKeyAttempts", 1, "SIGNATURE", data=data)
+            cosigner = {NET: LIBRARY, LIBRARY: RUST, RUST: NET}[writer]
+            append = "append:p256+p256"
+            dual = run(cosigner, {append: data}, flag)[append][field]
+            for budget in ("maxSignatures", "maxKeyAttempts"):
+                boundary(f"{prefix}/cosigned/{cosigner}", fmt, budget, 2, "SIGNATURE", data=dual)
             if fmt == "verifyXml":
+                # Preserve the exact XMLDSig block. A synthetic Object-only
+                # fragment is not a schema-valid positive control.
+                start = data.index("<Signature ")
+                block = data[start:data.index("</Signature>", start) + len("</Signature>")]
                 for key, size in xml_cost(data).items():
                     boundary(prefix, fmt, key, size, "XML", data=data)
             else:
@@ -134,11 +143,11 @@ def scenarios(run):
                 add(f"{prefix}/header/verify", fmt, "MCBOR", data=modified.hex(), maxArrayItems=width - 1)
 
         root = dict(cbor2.loads(bytes.fromhex(encoded)))
-        block = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><Object><x/></Object></Signature>'
         root["xmlSignatures"] = [block]
         nested = cbor2.dumps(cbor2.CBORTag(55799, root), canonical=True).hex()
         for op in ("binary", "auto"):
-            boundary(f"{writer}/embedded/{op}", op, "maxXmlDepth", 3, "XML", data=nested)
+            for key, size in xml_cost(block).items():
+                boundary(f"{writer}/embedded/{op}", op, key, size, "XML", data=nested)
             boundary(f"{writer}/embedded/{op}", op, "maxSignatures", 1, "SIGNATURE", data=nested)
 
     for op, width in (("fixed", 1), ("joint", 3)):
@@ -161,7 +170,7 @@ def scenarios(run):
 def exercise(run, check, export):
     cases = scenarios(run)
     requests = {name: json.dumps(case["request"]) for name, case in cases.items()}
-    for reader in (NET, LIBRARY):
+    for reader in (NET, LIBRARY, RUST):
         results = run(reader, requests, "--resources")
         for name, case in cases.items():
             actual = results[name]

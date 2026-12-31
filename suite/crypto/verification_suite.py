@@ -6,10 +6,10 @@ from pathlib import Path
 import cbor2
 from lxml import etree as ET
 
-from suite.crypto.signatures import LIBRARY, NET
+from suite.crypto.signatures import LIBRARY, NET, RUST
 from vectors.schematron import relative, scalar
 
-PEERS = (NET, LIBRARY)
+PEERS = (NET, LIBRARY, RUST)
 ALL = "RequireAllPresentValid"
 
 
@@ -73,10 +73,7 @@ def scenarios(fmt, signed, bad, warning, dual, unsigned):
         policy="invalid", profile="invalid", domain="invalid", accepted=False, all_valid=False, rules=("REL-SIGN",))
     yield "wrong-key-and-uncertainty", dict(semantic, keys=[key]), rejected(
         "invalid", profile="invalid", domain="invalid", indexes=(None,), rules=("REL-SIGN",))
-    pair = dict(request, data=dual[field], keys=[dual["keys"][0], key])
-    yield "cosigned", pair, expected(indexes=(1, 0))
-    yield "partial-trust", dict(pair, keys=[key]), rejected(
-        "invalid", indexes=(0, None), statuses=("valid", "invalid"))
+    yield from cosignatures(request, dual)
     if fmt == "xml":
         changed = signed[field].replace(">800.00<", ">800.01<")
         yield "changed-value", dict(request, data=changed), rejected("invalid", indexes=(None,))
@@ -89,20 +86,33 @@ def scenarios(fmt, signed, bad, warning, dual, unsigned):
         yield "changed-signature", dict(request, data=changed), rejected("invalid", indexes=(None,))
 
 
+def cosignatures(request, dual):
+    field = "xml" if request["format"] == "xml" else "hex"
+    key = request["keys"][0]
+    pair = dict(request, data=dual[field], keys=[dual["keys"][0], key])
+    yield "cosigned", pair, expected(indexes=(1, 0))
+    yield "partial-trust", dict(pair, keys=[key]), rejected(
+        "invalid", indexes=(0, None), statuses=("valid", "invalid"))
+
+
 def exercise(run, check, export):
     source = ET.tostring(scalar("800.00"), encoding="unicode")
     invalid = ET.tostring(relative(scalar(), "-0.1"), encoding="unicode")
     warning = ET.tostring(relative(scalar(uncertainty="expanded"), "0.2", legacy=True), encoding="unicode")
     cases = {}
-    for writer, cosigner in (PEERS, PEERS[::-1]):
+    for writer in PEERS:
+        cosigner = LIBRARY if writer == NET else NET
         encoded = run(writer, {"unsigned": source}, "--mcbor-dcc-encode")["unsigned"]["hex"]
         for fmt, flag, field in (("xml", "--sign", "xml"), ("cose", "--mcbor-sign", "hex")):
-            issued = run(writer, {"first:p256": source, "p256": invalid}, flag)
+            # The Rust batch adapter reuses a key per algorithm. Separate calls
+            # guarantee that the wrong-key control uses a different public key.
+            issued = run(writer, {"first:p256": source}, flag)
+            issued.update(run(writer, {"p256": invalid}, flag))
             signed = issued["first:p256"]
             warned = run(writer, {"p256": warning}, flag)["p256"]
             append = "append:p256+p256"
             dual = run(cosigner, {append: signed[field]}, flag)[append]
-            if fmt == "cose":
+            if fmt == "cose" and writer != RUST:
                 # Only the negative fixture skips XSD at model construction.
                 name = "p256#invalid-xsd"
                 broken = source.replace('schemaVersion="3.4.0-rc.4"', 'schemaVersion="invalid"')
@@ -115,6 +125,13 @@ def exercise(run, check, export):
             for name, request, verdict in scenarios(fmt, signed, issued["p256"], warned, dual,
                                                     source if fmt == "xml" else encoded):
                 cases[f"{writer}/{fmt}/{name}"] = dict(request=request, expected=verdict)
+            # Keep the existing pair IDs stable and add the remaining directions.
+            base = cases[f"{writer}/{fmt}/trusted"]["request"]
+            for other in PEERS:
+                if other not in (writer, cosigner):
+                    pair = run(other, {append: signed[field]}, flag)[append]
+                    for name, request, verdict in cosignatures(base, pair):
+                        cases[f"{writer}/{fmt}/{other}/{name}"] = dict(request=request, expected=verdict)
     requests = {k: json.dumps(v["request"]) for k, v in cases.items()}
     for reader in PEERS:
         results = run(reader, requests, "--assessment")

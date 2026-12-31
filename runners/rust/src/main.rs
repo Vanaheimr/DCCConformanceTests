@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 mod decisions;
 mod signatures;
 mod simulation;
+mod verification;
 use std::collections::BTreeMap;
 use std::io;
 use vanaheimr_dcc::{
@@ -237,6 +238,8 @@ fn batch() -> Result<()> {
         output.insert(
             name.clone(),
             match mode.as_str() {
+                "--assessment" => verification::assess(&input),
+                "--resources" => verification::resources(&input),
                 "--kat" => signatures::kat(&name, &input),
                 "--golden-sign" => signatures::golden(&input),
                 "--sign" | "--mcbor-sign" => {

@@ -1577,6 +1577,7 @@ dependencies = [
  "metrological-cbor",
  "num-bigint 0.5.1",
  "num-traits",
+ "quick-xml",
  "rand 0.10.5",
  "roxmltree 0.21.3",
  "rsa",
