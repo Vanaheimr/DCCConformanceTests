@@ -29,7 +29,8 @@ def exercise(run, check, xsd, extended, export):
             for fmt in ("compact", "structured"):
                 outgoing[f"{fmt}/{key}"] = json.dumps(dict(request, format=fmt))
 
-    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+    peers = ("DCC.NET", "DCC.TS", "DCC.RS")
+    for writer in peers:
         for key, result in run(writer, requests, "--joint").items():
             path = f"joint/{writer}/{key}"
             check(path, matches(result, expected[key]), (expected[key], result))
@@ -48,14 +49,18 @@ def exercise(run, check, xsd, extended, export):
             tag = "realListXMLList" if name.startswith("compact/") else "realList"
             check(path, root.tag == SI + tag and verdict.is_valid, verdict.errors or root.tag)
             incoming[name] = json.dumps(dict(xml=xml))
-        for name, result in run(reader, incoming, "--joint").items():
-            path = f"joint/{writer}->{reader}/{name}"
-            target = wire[name.split("/")[1]]
-            check(path, matches(result, target), (target, result))
-            if export and reader == "DCC.TS":
-                browser[path] = dict(input=incoming[name], expected=result)
-            if export and writer == "DCC.TS":
-                browser[f"joint/browser->DCC.NET/{name}"] = dict(input=outgoing[name], expected=result)
+        for reader in peers:
+            if writer == reader:
+                continue
+            for name, result in run(reader, incoming, "--joint").items():
+                path = f"joint/{writer}->{reader}/{name}"
+                target = wire[name.split("/")[1]]
+                check(path, matches(result, target), (target, result))
+                if export and reader == "DCC.TS":
+                    browser[path] = dict(input=incoming[name], expected=result)
+                if export and writer == "DCC.TS":
+                    browser[f"joint/browser->{reader}/{name}"] = dict(input=outgoing[name], expected=result)
     if export:
+        Path("results/wasm-joint.json").write_text(json.dumps(dict(expected=expected, wire=wire)), encoding="utf8")
         Path("results/joint.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
     return len(requests)

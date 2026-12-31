@@ -37,6 +37,25 @@ XMLDSig and COSE in both directions. The tests distinguish embedded keys
 from independent pins and reject wrong keys, changed readings, signature
 mutations and incorrect external AAD. Private keys stay in the browser.
 
+The [simulation adapter](../runners/wasm-simulation.mjs) supplies JavaScript
+measurement functions to the Rust sampler and propagation APIs. Each engine
+executes 33 scalar and 37 joint cases in CI, or 40 and 44 in Nightly.
+The [Python checker](../suite/metrology/wasm_checks.py) compares results
+against the decimal and projection oracles exported by the native suite.
+It checks the order of every captured draw. WebAssembly reads .NET and live
+browser TypeScript samples, recomputes their statistics and round-trips the
+typed D-SI intervals and regions for TypeScript to inspect. TypeScript also
+reads the samples, intervals and both region encodings emitted by WebAssembly.
+The host validates those outputs against D-SI and sends them to DCC.NET.
+Each browser therefore covers all four directions between WebAssembly
+and its TypeScript and .NET peers.
+
+```sh
+python conformance.py --suite metrology --strict --export
+node runners/browser.mjs --metrology
+node runners/wasm.mjs --metrology
+```
+
 `python build.py` invokes the [Wasm build](../libs/DCC.RS/scripts/build-wasm.mjs).
 It installs the rustup target and verifies the pinned wasm-bindgen archive on
 x64 Windows and Linux. For other platforms, install wasm-bindgen-cli 0.2.131

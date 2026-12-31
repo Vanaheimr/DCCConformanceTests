@@ -87,14 +87,16 @@ covariances and the four adaptive stopping statistics. Tests also compare
 sample moments with analytical results for a squared rectangular input and
 the power of correlated voltage and current inputs.
 
-Both implementations exchange all 128 output values of each of three
+All six ordered pairs of DCC.NET, DCC.TS and DCC.RS exchange all 128 output values of each of three
 seeded simulations as `si:realListXMLList` and the corresponding scalar
 results as `si:real` with `si:coverageIntervalMU`. The suite checks the XML
 against the D-SI schema and verifies the sample order. The receiver
 recomputes the statistics from the sample list without access to the model
-or seed and separately reads the interval. Each browser both imports
-.NET XML and sends its own exports back to .NET. Including the exchanges,
-there are 45 browser checks per engine in CI and 52 in Nightly.
+or seed and separately reads the interval. Browser TypeScript exchanges
+these documents with both .NET and native Rust. Including those exchanges,
+there are 57 TypeScript checks per engine in CI and 64 in Nightly.
+The [WebAssembly run](browsers.md#rust-webassembly) checks the same
+simulation inputs independently and adds 24 exchanges per engine.
 
 ## Validate GUM results with Monte Carlo
 
@@ -138,11 +140,12 @@ controlled adaptive runs test stabilization, changing correlation and
 changing tail weight with fixed marginal means and variances.
 
 Ten cases exchange both structured `si:realList` and compact
-`si:realListXMLList` in both directions. The receiving library reads
+`si:realListXMLList` across all six ordered pairs. The receiving library reads
 the estimates, units, covariance entries with their product units,
 region type, probability and common factor from schema-validated XML.
-Each browser imports .NET documents and generates its own for .NET to
-read. This gives 77 checks per browser in CI and 84 in Nightly.
+Browser TypeScript imports .NET and Rust documents and generates its own for
+both native readers. This gives 117 TypeScript checks per browser in CI and
+124 in Nightly. The WebAssembly run adds 80 exchanges to the direct cases.
 
 ## Conformity assessment and decision risks
 

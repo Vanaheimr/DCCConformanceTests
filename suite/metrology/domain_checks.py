@@ -243,7 +243,8 @@ def monte_carlo(run, check, xsd, extended, export):
         expected[key], values = (dict(rejected=True), []) if invalid else mc_reference(request)
         if values:
             samples[key] = values
-    for writer, reader in (("DCC.NET", "DCC.TS"), ("DCC.TS", "DCC.NET")):
+    peers = ("DCC.NET", "DCC.TS", "DCC.RS")
+    for writer in peers:
         incoming = {}
         for key, result in run(writer, requests, "--mc").items():
             path = f"mc/{writer}/{key}"
@@ -269,17 +270,22 @@ def monte_carlo(run, check, xsd, extended, export):
             incoming["interval/" + key] = json.dumps(dict(resultXml=result_xml))
             # No model or seed leaves the writer. Recompute the statistics from the received values.
             incoming[key] = json.dumps(dict(xml=xml, probability=result["probability"], interval=result["interval"]))
-        for key, result in run(reader, incoming, "--mc").items():
-            path = f"mc/{writer}->{reader}/{key}"
-            original = key.removeprefix("interval/")
-            target = expected[original]
-            if original != key:
-                target = {k: v for k, v in target.items() if k not in ("trials", "interval")}
-            check(path, monte_carlo_matches(result, target), (target, result))
-            if export and reader == "DCC.TS":
-                browser[path] = dict(input=incoming[key], expected=result)
-            if export and writer == "DCC.TS":
-                browser[f"mc/browser->DCC.NET/{key}"] = dict(input=requests[original], expected=result)
+        for reader in peers:
+            if writer == reader:
+                continue
+            for key, result in run(reader, incoming, "--mc").items():
+                path = f"mc/{writer}->{reader}/{key}"
+                original = key.removeprefix("interval/")
+                target = expected[original]
+                if original != key:
+                    target = {k: v for k, v in target.items() if k not in ("trials", "interval")}
+                check(path, monte_carlo_matches(result, target), (target, result))
+                if export and reader == "DCC.TS":
+                    browser[path] = dict(input=incoming[key], expected=result)
+                if export and writer == "DCC.TS":
+                    browser[f"mc/browser->{reader}/{key}"] = dict(input=requests[original], expected=result)
     if export:
+        Path("results/wasm-mc.json").write_text(json.dumps(dict(expected=expected,
+            samples={k: list(map(str, v)) for k, v in samples.items()})), encoding="utf8")
         Path("results/monte-carlo.json").write_text(json.dumps(browser, indent=2), encoding="utf8")
     return len(requests)

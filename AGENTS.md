@@ -10,7 +10,8 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
-  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | D-SI result quantities, scalar mCBOR-DCC and first-order GUM |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE and Monte Carlo. First-order GUM and decision models run natively. |
+  | [`DCCValidator`](https://github.com/Vanaheimr/DCCValidator) | Browser application comparing DCC.TS and DCC.RS WebAssembly locally |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |
 
@@ -26,6 +27,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | `build.py` | Installs the dependencies and builds all implementations and adapters. |
   | `tools/ptb_diagnostics.py` | GitHub Actions checkout diagnostics. |
   | `runners/rust/` | Native adapter for DCC.RS. |
+  | `runners/wasm.mjs` | Direct DCC.RS WebAssembly and DCC.TS checks in Chromium, Firefox and WebKit. |
   | `runners/net/` | .NET adapter for DCC.NET, DCC.Portable and COSE.NET. |
   | `runners/*.mjs`, `runners/*.mts` | Node and browser adapters for DCC.TS, `@vanaheimr/cose` and dcc-js. |
   | `vectors/` | Shared inputs, expected values and the frozen corpus in `vectors/golden/`. |
@@ -37,7 +39,7 @@ Guidelines and invariants for AI coding agents working in this repository.
 
 1. **Independent expectations:**
    - Derive expected values from the source document, a specification, an independent calculation or the PTB reference. Never copy them from the implementation under test.
-   - Agreement between DCC.NET and DCC.TS is no proof. Both can lose the same field, so compare every reconstructed document with its source.
+   - Independent implementations can lose the same field. Compare every reconstructed document with its source, including Rust and browser outputs.
 2. **Never weaken a check to make a run pass:**
    - Do not delete cases, relax comparisons or mark a failure as known without a reproduced cause. Describe accepted deviations in `docs/FINDINGS.md`, limited to the exact case and error.
    - Fix library bugs in the library's own repository. Then move the submodule here.
@@ -45,7 +47,7 @@ Guidelines and invariants for AI coding agents working in this repository.
 3. **Frozen fixtures:**
    - CI reads `vectors/golden/` without updating it. Follow the maintenance rules in [its README](vectors/golden/README.md). Review intentional changes byte by byte, cross-check them with a second implementation and state the reason in the commit.
    - Do not remove paths from `vectors/xsd-coverage.txt`. Losing coverage of a listed path fails the run.
-4. **One schema version:** The suite targets 3.4.0-rc.4 only. A migration changes the schema pin, version guards, fixtures and both library bundles together. The `xsd-dcc` pin stays fixed in Nightly too.
+4. **One schema version:** The suite targets 3.4.0-rc.4 only. A migration changes the schema pin, version guards, fixtures and all three library bundles together. The `xsd-dcc` pin stays fixed in Nightly too.
 5. **Exact values:** Preserve decimal strings, trailing zeros and scale. Do not pass measurement values through binary floating point. Verify signatures on the original bytes, never on reformatted or re-encoded documents.
 6. **Trust and keys:**
    - An embedded key or certificate proves integrity only. Tests must check `authenticated` separately from `valid`.
@@ -55,7 +57,7 @@ Guidelines and invariants for AI coding agents working in this repository.
 
 ## 3. Build and Verification
 
-Requirements are Python 3.14, Node.js 26 with npm, the .NET 11 SDK and stable Rust with Cargo. Run all commands from the repository root with the virtual environment active. See [Run locally](README.md#run-locally) for the first checkout.
+Requirements are Python 3.14, Node.js 26 with npm, the .NET 11 SDK, stable Rust with Cargo and rustup, curl and tar. Run commands from the repository root with the virtual environment active. See [Run locally](README.md#run-locally) for the first checkout and [browser checks](docs/browsers.md) for focused runs.
 
 ```bash
 python build.py
@@ -63,11 +65,16 @@ python -m unittest discover -s tests
 python conformance.py --strict --export
 node runners/node_modules/playwright/cli.js install chromium firefox webkit
 node runners/browser.mjs
+node runners/wasm.mjs
 python -m tools.browser_packages
+cd libs/DCCValidator
+npm ci --ignore-scripts --no-audit
+DCC_RS_DIR=../DCC.RS npm test
+cd ../..
 ```
 
 - Repeat `python build.py` after moving a submodule. The adapters otherwise test the previous build. It also type-checks the Node and browser adapters.
-- `runners/browser.mjs` and `tools/browser_packages.py` read the files that `conformance.py --export` wrote. Run the export first, with the same scope.
+- The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust checkout via `DCC_RS_DIR` (PowerShell `$env:DCC_RS_DIR='../DCC.RS'` from the validator directory).
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.
 - `--strict` also fails on known deviations. `--require-pq` fails if .NET ML-DSA is unavailable. CI uses it on Linux and Nightly uses it on both platforms.
@@ -76,9 +83,10 @@ python -m tools.browser_packages
 
 When adding a check:
 
-- Cover both directions, with DCC.NET and DCC.TS each writing and reading. Add the browsers if the feature runs there.
+- Cover both directions for every participating implementation, including native Rust. Exercise WebAssembly directly in all three engines for browser APIs.
 - Give each check a unique, stable name containing writer, reader and case. Reports and coverage counts depend on these names.
 - Keep the adapters thin. Expected results and comparisons belong in Python.
+- For simulation changes, run `python conformance.py --suite metrology --extended --strict --export`, then both `node runners/browser.mjs --metrology` and `node runners/wasm.mjs --metrology`. Preserve the independent scalar and projection oracles. Keep vector coordinates together for each draw.
 - Update the affected guide under `docs/`. Keep the overview in `README.md` current and update `docs/ROADMAP.md` when an item is completed.
 
 ## 4. Submodule Updates

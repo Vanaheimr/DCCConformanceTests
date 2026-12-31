@@ -81,7 +81,10 @@ if (report.monteCarloCases) {
     assert.equal(Object.keys(mcCases).filter(k => k.startsWith('mc/DCC.TS/')).length, report.monteCarloCases);
     const imports = Object.keys(mcCases).filter(k => k.startsWith('mc/DCC.NET->DCC.TS/'));
     assert.ok(imports.length > 0);
-    for (const key of imports) assert.ok(mcCases[key.replace('DCC.NET->DCC.TS', 'browser->DCC.NET')]);
+    for (const key of imports) for (const peer of ['DCC.NET', 'DCC.RS']) {
+        assert.ok(mcCases[key.replace('DCC.NET->DCC.TS', peer + '->DCC.TS')]);
+        assert.ok(mcCases[key.replace('DCC.NET->DCC.TS', 'browser->' + peer)]);
+    }
 }
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const jointCases = report.jointCases ? JSON.parse(read('results/joint.json')) : {};
@@ -92,7 +95,10 @@ if (report.jointCases) {
         key.startsWith('joint/DCC.TS/') && JSON.parse(row.input).units);
     assert.ok(exports.length > 0);
     assert.equal(imports.length, 2 * exports.length);
-    for (const key of imports) assert.ok(jointCases[key.replace('DCC.NET->DCC.TS', 'browser->DCC.NET')]);
+    for (const key of imports) for (const peer of ['DCC.NET', 'DCC.RS']) {
+        assert.ok(jointCases[key.replace('DCC.NET->DCC.TS', peer + '->DCC.TS')]);
+        assert.ok(jointCases[key.replace('DCC.NET->DCC.TS', 'browser->' + peer)]);
+    }
 }
 /** @type {Record<string, {input: string, expected: unknown}>} */
 const validationCases = report.validationCases ? JSON.parse(read('results/validation.json')) : {};
@@ -413,7 +419,7 @@ async function exercise(engine) {
         }
         if (schematronOnly) return { ...emptyResult(browser.version(), errors), schematron };
 
-        // Replay checked Node cases, import .NET XML and have .NET read the browser's own exports.
+        // Replay checked Node cases and exchange XML with the native readers.
         let calibrationPassed = 0;
         let gumPassed = 0;
         let mcPassed = 0;
@@ -435,9 +441,14 @@ async function exercise(engine) {
         /** @type {Record<string, string>} */
         const samples = {};
         /** @type {Record<string, string>} */
+        const rustSamples = {};
+        /** @type {Record<string, string>} */
+        const rustRegions = {};
+        /** @type {Record<string, string>} */
         const matrices = {};
         for (const [name, row] of Object.entries({ ...calibrationCases, ...gumCases, ...mcCases, ...jointCases, ...validationCases, ...conformityCases, ...decisionCases })) {
-            if (name.startsWith('decision/browser->')) continue;
+            if (name.startsWith('decision/browser->') || name.startsWith('mc/browser->DCC.RS/')
+                || name.startsWith('joint/browser->DCC.RS/')) continue;
             try {
                 const category = name.split('/')[0];
                 const result = await page.evaluate(
@@ -474,6 +485,7 @@ async function exercise(engine) {
                 if (name.startsWith('joint/browser->DCC.NET/')) {
                     assert.ok('xml' in result && result.xml);
                     regions[name] = JSON.stringify({ xml: result.xml });
+                    rustRegions[name.replace('->DCC.NET/', '->DCC.RS/')] = regions[name];
                     continue;
                 }
                 if (name.startsWith('mc/browser->DCC.NET/')) {
@@ -483,6 +495,7 @@ async function exercise(engine) {
                         assert.ok('resultXml' in result && result.resultXml);
                         samples[name] = JSON.stringify({ resultXml: result.resultXml });
                     } else samples[name] = JSON.stringify({ xml: result.xml, probability, interval });
+                    rustSamples[name.replace('->DCC.NET/', '->DCC.RS/')] = samples[name];
                     continue;
                 }
                 if (name.startsWith('gum/browser->DCC.NET/')) {
@@ -517,12 +530,13 @@ async function exercise(engine) {
         }
         for (const [mode, docs, cases] of /** @type {const} */ ([
             ['--gum', matrices, gumCases], ['--mc', samples, mcCases], ['--joint', regions, jointCases],
+            ['--mc', rustSamples, mcCases], ['--joint', rustRegions, jointCases],
             ['--decision', decisionExports, decisionCases],
             ['--decision', rustDecisionExports, decisionCases],
             ['--validation', intervalPairs, validationCases], ['--conformity', conformityExports, conformityCases],
         ])) {
             if (!Object.keys(docs).length) continue;
-            const rust = docs === rustDecisionExports;
+            const rust = docs === rustDecisionExports || docs === rustSamples || docs === rustRegions;
             const received = JSON.parse(execFileSync(rust ? rustRunner : 'dotnet', rust ? [mode] : [dll, mode], {
                 input: JSON.stringify(docs), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
             }));
@@ -543,6 +557,8 @@ async function exercise(engine) {
                 }
             }
         }
+        assert.equal(mcPassed, Object.keys(mcCases).length, 'Incomplete scalar exchanges: ' + errors.slice(-2).join(', ').slice(0, 1000));
+        assert.equal(jointPassed, Object.keys(jointCases).length, 'Incomplete joint exchanges: ' + errors.slice(-2).join(', ').slice(0, 1000));
         assert.equal(decisionsPassed + jointDecisionsPassed, Object.keys(decisionCases).length, 'Incomplete decision exchanges: ' + errors.slice(-2).join(', ').slice(0, 1000));
         console.log(engine.name(), 'GUM:', gumPassed, 'Monte Carlo:', mcPassed, 'joint:', jointPassed, 'validation:', validationPassed, 'conformity:', conformityPassed, 'decisions:', decisionsPassed, 'joint decisions:', jointDecisionsPassed, 'calibration:', calibrationPassed);
         if (metrologyOnly) return { ...emptyResult(browser.version(), errors), calibration: calibrationPassed, gum: gumPassed, monteCarlo: mcPassed, joint: jointPassed, validation: validationPassed, conformity: conformityPassed, decisions: decisionsPassed, jointDecisions: jointDecisionsPassed };

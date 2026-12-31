@@ -1,6 +1,8 @@
 // Both implementations run in the same browser. The host supplies only
 // fixtures, the actual Wasm module and independently checked expectations.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { simulate } from './wasm-simulation.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium, firefox, webkit } from 'playwright';
@@ -11,7 +13,25 @@ const report = json('report');
 const full = !process.argv[2];
 const documents = full || process.argv[2] === '--rust';
 const semantic = full || process.argv[2] === '--schematron';
-assert.ok(documents || semantic, 'Choose --rust, --schematron or the full export');
+const metrology = full || process.argv[2] === '--metrology';
+assert.ok(documents || semantic || metrology, 'Choose --rust, --schematron, --metrology or the full export');
+const simulations = [];
+if (metrology) {
+    for (const [group, file, count] of [['mc', 'monte-carlo', report.monteCarloCases], ['joint', 'joint', report.jointCases]]) {
+        const rows = json(file);
+        const prefix = group + '/DCC.TS/';
+        const inputs = Object.keys(rows).filter(k => k.startsWith(prefix));
+        assert.ok(count && inputs.length === count, 'Export the metrology suite first');
+        for (const key of inputs) {
+            const id = key.slice(prefix.length);
+            const request = JSON.parse(rows[key].input);
+            const readPeer = (kind) => JSON.parse(rows[group + '/DCC.NET->DCC.TS/' + kind + id].input);
+            const imports = request.capture ? { sample: readPeer(''), interval: readPeer('interval/') }
+                : request.units ? { compact: readPeer('compact/'), structured: readPeer('structured/') } : {};
+            simulations.push({ group, id, request, imports });
+        }
+    }
+}
 const files = documents ? json('rust-documents') : {};
 const wire = documents ? json('rust-mcbor') : {};
 const cases = semantic ? report.schematron.cases : {};
@@ -69,6 +89,24 @@ for (const engine of [chromium, firefox, webkit]) {
                 throw Error('Wrong Wasm profile');
             globalThis.rs = rs;
         });
+        if (metrology) {
+            const output = { mc: {}, joint: {} };
+            for (const { group, id, request, imports } of simulations) {
+                try {
+                    output[group][id] = await page.evaluate(simulate, { request, joint: group === 'joint', imports });
+                } catch (e) {
+                    errors.push(group + '/' + id + ' ' + String(e));
+                }
+            }
+            const summary = JSON.parse(execFileSync('python', ['-m', 'suite.metrology.wasm_checks'], {
+                input: JSON.stringify(output), encoding: 'utf8',
+            }));
+            for (const [group, row] of Object.entries(summary)) {
+                stats[group] = { cases: row.cases, exchanges: row.exchanges };
+                errors.push(...row.errors);
+                console.log(name, group, row.cases, 'simulations,', row.exchanges, 'D-SI exchanges');
+            }
+        }
         const ids = Object.keys(files);
         for (let i = 0; i < ids.length; i += 20) {
             const batch = ids.slice(i, i + 20).map((id) => ({ id, xml: files[id], hex: wire[id] }));

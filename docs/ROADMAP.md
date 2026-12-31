@@ -3,6 +3,7 @@
 [Documentation](README.md) · [Project overview](../README.md)
 
 - [Rust port](#rust-port)
+- [DCC Validator](#dcc-validator)
 - [Metrology and validation](#metrology-and-validation)
 - [Restore and D-SI data preservation](#restore-and-d-si-data-preservation)
 - [Interoperability and auditability](#interoperability-and-auditability)
@@ -35,6 +36,34 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R7 | Implemented | [COSE_Sign](MCBOR-DCC.md#6-native-mcbor-multi-signatures-cose_sign-cbor-tag-98) via COSE.RS, protected headers, AAD, SPKI and leaf certificate pins, golden bytes and browser exchange. |
 | R8 | Implemented | [Native Schematron](schematron.md#native-validation-and-exchange), scalar and joint [DCC decisions](metrology.md#joint-conformity-of-several-properties), canonical XML and mCBOR-DCC exchange with .NET, Node and browsers. |
 | R9 | Implemented | [WebAssembly execution](browsers.md#rust-webassembly) with DCC.TS in Chromium, Firefox and WebKit. [DCCValidator](../libs/DCCValidator) uses both implementations locally. |
+| R10 | Implemented | [Scalar Monte Carlo](metrology.md#monte-carlo-propagation-under-gum-supplement-1) in Rust and WebAssembly, fixed and adaptive trials, correlated inputs, D-SI samples and intervals. [Scalar reference](../vectors/monte_carlo.py). |
+| R11 | Implemented | [Joint Monte Carlo](metrology.md#joint-monte-carlo-propagation-under-gum-supplement-2) in Rust and WebAssembly, covariance, rank, adaptive convergence and D-SI regions. [Projection reference](../vectors/joint.py) and [browser checks](../suite/metrology/wasm_checks.py). |
+| R12 | Proposed | Validate GUM predictions using Monte Carlo under JCGM 101 section 8. |
+| R13 | Proposed | JCGM 106 probabilities, specific and global decision risks. |
+| R14 | Proposed | Effective degrees of freedom, coverage factors and uncertainty budgets. |
+| R15 | Proposed | Calibration curves and maximum permissible errors. |
+| R16 | Proposed | Complete the WebAssembly metrology API, including first-order GUM and decision rules. |
+| R17 | Proposed | Include Rust and WebAssembly in the P1.3 verdict and P1.4 resource limit matrices. |
+| R18 | Proposed | Expand private key exchange with .NET and TypeScript in the dedicated test harness. |
+
+## DCC Validator
+
+The [live validator](https://vanaheimr.github.io/DCCValidator/) runs both
+implementations locally. The following extensions are proposed for its
+[own repository](https://github.com/Vanaheimr/DCCValidator).
+
+| ID | Scope |
+| --- | --- |
+| V1 | Interactive document tree with navigation to findings. |
+| V2 | Charts of readings, calibration curves and uncertainty intervals. |
+| V3 | Covariance and correlation matrix views. |
+| V4 | Interactive GUM and Monte Carlo calculations. |
+| V5 | Tolerances, guard bands and conformity decisions on a common scale. |
+| V6 | Detailed comparison of TypeScript and Rust findings. |
+| V7 | Certificate paths, signature details and configurable trust anchors. |
+| V8 | Offline progressive web app. |
+| V9 | Local batch processing of multiple certificates. |
+| V10 | Printable PDF validation report. |
 
 ## Metrology and validation
 
