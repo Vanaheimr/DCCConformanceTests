@@ -18,6 +18,7 @@ Omit `--suite` for all topics. Add `--extended` for the larger Nightly matrix.
 | [`golden`](golden.md) | Canonical XML, deterministic CBOR, COSE and byte comparisons |
 | [`mcbor`](binary.md) | Whole-document mCBOR-DCC and COSE signatures |
 | [`signatures`](signatures.md) | XMLDSig, classical and post-quantum signatures, hybrid profiles and private key exchange |
+| [`private-keys`](signatures.md#private-key-exchange) | Encrypted PKCS#8 exchange and proof of possession across all three libraries |
 | [`composite`](signatures.md#atomic-composite-ml-dsa) | Atomic Composite ML-DSA and provider coverage |
 | [`verification`](verification.md#independent-document-verdicts) | Signature validity, trust and document acceptance |
 | [`resources`](verification.md#resource-limits) | Resource limits on parsing, verification and calculations |

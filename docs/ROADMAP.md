@@ -44,7 +44,7 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R15 | Implemented | [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in Rust and WebAssembly. [Reference cases](../vectors/calibration.py), D-SI tables and mCBOR readings. |
 | R16 | Implemented | [Scalar and joint decisions](metrology.md#conformity-statements-in-complete-certificates), specific and global joint risks and XML/mCBOR-DCC statement checks in native Rust and WebAssembly. [Direct browser exchanges](browsers.md#rust-webassembly) with DCC.TS and DCC.NET. |
 | R17 | Implemented | [Verification verdicts and resource limits](verification.md) across all three implementations. Rust and TypeScript replay both matrices and exchange fresh XMLDSig and COSE documents in three browsers. |
-| R18 | Proposed | Expand private key exchange with .NET and TypeScript in the dedicated test harness. |
+| R18 | Implemented | [Encrypted PKCS#8 exchange](signatures.md#private-key-exchange) in all six directions among native DCC.RS, DCC.NET and DCC.TS, including 59 single and 35 dual profiles. |
 
 ## DCC Validator
 
@@ -131,7 +131,7 @@ the finite matrix.
 ## Other completed work
 
 - [Shared XML vectors](xml.md#shared-vectors), PTB XSD comparison, round trips, [mutation tests](generation.md#mutation-tests), CI and extended Nightly checks.
-- [XML signatures](signatures.md#xml-signatures) and [private key exchange](signatures.md#private-key-exchange-between-dccnet-and-dccts) with classical, post-quantum, dual-hybrid and atomic composite profiles. See the [signature profiles](signatures.md) for provider coverage.
+- [XML signatures](signatures.md#xml-signatures) and [private key exchange](signatures.md#private-key-exchange) with classical, post-quantum, dual-hybrid and atomic composite profiles. See the [signature profiles](signatures.md) for provider coverage.
 - [Lossless mCBOR-DCC and COSE](MCBOR-DCC.md), including COSE.NET and cross-version COSE.TS checks.
 - [Calibration curves and maximum permissible errors](metrology.md#calibration-curves-and-permissible-errors) in .NET, TypeScript and Rust.
 

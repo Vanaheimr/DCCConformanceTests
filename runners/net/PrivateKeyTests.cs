@@ -9,7 +9,7 @@ using org.GraphDefined.Vanaheimr.DCC;
 internal static partial class SignatureTests
 {
     // Test-only password and comparison key are generated per exchange and passed via stdin.
-    private sealed record Exchange(string password, string challenge, string? pem, string? xml);
+    private sealed record Exchange(string password, string challenge, string? pem, string? xml, bool coSign = false);
 
     // Windows CNG can re-export the same RSA private exponent in a different representation.
     // Report the input tag separately, and only if every other field survived unchanged.
@@ -142,7 +142,7 @@ internal static partial class SignatureTests
                 throw new CryptographicException("Unexpected ML-DSA parameter set.");
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+                certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey());
         }
 
         if (profile is "p256" or "p384" or "p521")
@@ -151,7 +151,7 @@ internal static partial class SignatureTests
             if (importing) key.ImportFromEncryptedPem(request.pem, request.password);
             if (key.ExportParameters(false).Curve.Oid.Value != EcCurve(profile).Oid.Value)
                 throw new CryptographicException("Unexpected ECDSA curve.");
-            return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+            return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey());
         }
 
         if (profile is "ed25519" or "ed448")
@@ -162,7 +162,7 @@ internal static partial class SignatureTests
             {
                 using var key = der == null ? DCCPortableEdDsa.GenerateKey(algorithm) : DCCPortableEdDsa.ImportPkcs8PrivateKey(der);
                 if (key.Algorithm != algorithm) throw new CryptographicException("Unexpected EdDSA algorithm.");
-                return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+                return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey());
             }
             finally
             {
@@ -176,7 +176,7 @@ internal static partial class SignatureTests
             if (importing) key.ImportFromEncryptedPem(request.pem, request.password);
             if (key.KeySize != 3072) throw new CryptographicException("Expected RSA-3072.");
             var (hash, padding) = RsaParameters(profile);
-            var xml = certificate?.SignToXmlString(key, hash, padding);
+            var xml = certificate?.SignToXmlString(key, hash, padding, allowCoSignatures: request.coSign);
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
                 xml, key.ExportPkcs8PrivateKey());

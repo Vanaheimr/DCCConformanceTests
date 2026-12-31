@@ -125,7 +125,8 @@ internal static class CompositeFixtures
         if (key.Algorithm != Resolve(profile)) return new { valid = false };
         var result = DCCXmlSignature.Verify(xml, key, validateSchema: true, policy: policy);
         var embedded = result.AllValid && DCCCompositeKey.VerifyEmbedded(xml, provider, validateSchema: true, policy: policy).AllValid;
-        return new { valid = result.AllValid && result.Signatures.Count == 1
+        return new { authenticated = result.Authenticated,
+                     valid = result.AllValid && result.Signatures.Count == 1
                             && result.IsHybridProtected && result.IsQuantumResistant && embedded,
                      errors = result.Errors };
     }

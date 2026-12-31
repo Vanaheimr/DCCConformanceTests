@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md)
 
-- [Private key exchange between DCC.NET and DCC.TS](#private-key-exchange-between-dccnet-and-dccts)
+- [Private key exchange](#private-key-exchange)
 - [HashML-DSA](#hashml-dsa)
 - [SLH-DSA providers](#slh-dsa-providers)
 - [HashSLH-DSA](#hashslh-dsa)
@@ -90,15 +90,18 @@ protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
 `results/signatures/`. The suite does not establish X.509 chain trust.
 
-## Private key exchange between DCC.NET and DCC.TS
+## Private key exchange
 
-The signature suite exchanges fresh, encrypted PKCS#8 PEM keys in **both
-directions** between DCC.TS running in Node.js and each selected DCC.NET
-provider. The importer signs a DCC and the exporter verifies the XML against
-the original public key. Both sides must produce identical public SPKI.
-The runners compare plaintext PKCS#8 DER through HMAC-SHA256 tags with an
-independent, random comparison key per exported key. The only permitted
-encoding difference applies to the private RSA exponent on Windows.
+The native DCC.RS, DCC.NET and Node.js DCC.TS runners exchange fresh,
+encrypted PKCS#8 keys in all six directions. The importer signs the source
+DCC. The exporter must verify the XML signature and authenticate it using
+the original public SPKI. The suite also checks the XSD, signature count
+and certificate content against the unsigned source.
+
+Both sides must produce identical public SPKI. To compare plaintext PKCS#8
+DER without sending it over the pipe, each runner computes an HMAC-SHA256
+tag using a random comparison key per export. The only permitted encoding
+difference applies to the private RSA exponent on Windows.
 
 | Family | CI profiles | Nightly profiles | Private key payload |
 | --- | ---: | ---: | --- |
@@ -110,20 +113,31 @@ encoding difference applies to the private RSA exponent on Windows.
 | HashSLH-DSA | 1 | 12 | 64, 96 or 128 bytes |
 | HashML-DSA | 3 | 3 | 32-byte seed tagged `[0]` |
 | Composite ML-DSA | 4 | 18 | 32-byte ML-DSA seed followed by the traditional private key |
+| Dual hybrid | 2 | 35 | Two separate keys in the indicated signing order |
 
-With platform ML-DSA available, CI checks 38 directed exchanges for 19
-profiles. Nightly covers 59 profiles, including both .NET providers where
-available. See `privateKeyPaths` for the expected and completed exchanges
-per profile. Replay one with `python conformance.py --profile ml-dsa-65`
-or `python conformance.py --extended --profile sha384-rsa-MGF1`.
+With platform ML-DSA available, CI checks 126 directed paths for 19 single
+profiles and two dual orders. Nightly covers 59 single profiles and 35
+dual profiles. That gives 564 paths plus four for each profile with a
+second .NET provider. The report lists expected and completed paths per
+profile under `privateKeyPaths`. Both runs include these checks in
+`--suite signatures`. To run just the exchange or replay one profile, use
+
+```sh
+python conformance.py --suite private-keys --strict --require-pq
+python conformance.py --suite private-keys --extended --strict --require-pq
+python conformance.py --suite private-keys --extended --profile p256+ml-dsa-65
+```
 
 The exporter requires `RequireAllPresentValid` for classical signatures,
 `RequirePostQuantum` for pure and prehashed PQ signatures and `RequireHybrid`
-for atomic composites. The suite also requires both importers to reject
-wrong passwords for classical and pure ML-DSA keys, and mismatched curves
-or parameter sets for ECDSA, EdDSA and pure ML-DSA. RSA keys can be used
-with different hashes and paddings. Dual signatures reuse the standalone
-key formats.
+for composites and dual signatures. For dual profiles the importer signs
+the same document with each imported key using the co-signing transform.
+The suite combines both signature blocks verbatim in profile order and
+pins both original public keys. It reuses component proofs across profiles.
+
+Every importer must reject wrong passwords and truncated encrypted DER.
+The suite also switches curves, parameter sets and composite identifiers.
+RSA hash and padding variants deliberately share a key identifier.
 
 - ECDSA, EdDSA, all six RSA profiles and pure ML-DSA use the DCC.NET XML API. For ECDSA,
   the runner encrypts the DER from `ExportPkcs8PrivateKey()` with
@@ -134,7 +148,7 @@ key formats.
   key material and `Pkcs8PrivateKeyInfo` for encrypted PEM transport.
 
 On Windows, [CNG can export a different representation of the RSA private exponent](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob#remarks).
-For standalone and composite RSA keys imported from DCC.TS, the runner
+For standalone and composite RSA keys imported from DCC.TS or DCC.RS, the runner
 checks the original PKCS#8 input tag, the algorithm identifier, every
 other PKCS#1 field and the ML-DSA seed when present. The entire RSA encoding
 must match an independent export by the Windows RSA provider. The report
@@ -272,12 +286,11 @@ the other DCC.NET implementation where available. Each
 Readers verify the resulting XML against the original public key.
 DCC.TS also signs with an encrypted PKCS#8 reimport after comparing SPKIs.
 
-The separate [private key exchange](#private-key-exchange-between-dccnet-and-dccts)
-tests transfer encrypted keys between DCC.TS and DCC.NET in both directions.
-The exporter requires `RequireHybrid` when verifying the signed XML.
-CI checks eight exchanges for the four core profiles. Nightly checks 36
-with `portable` plus two per supported `dotnet` profile, giving 44 with
-four platform profiles and 62 with thirteen. The independent adapters
+The separate [private key exchange](#private-key-exchange)
+tests cover all six directions among the three libraries. The exporter
+requires `RequireHybrid` when verifying the signed XML. CI checks 24 paths
+for the four core composites. Nightly checks 108 paths with `portable`
+and four more per supported `dotnet` profile. The independent adapters
 only participate in public-key and signature tests. Run all 18 profiles
 with `python conformance.py --suite composite --extended`.
 

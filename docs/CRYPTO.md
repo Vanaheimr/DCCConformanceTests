@@ -8,6 +8,12 @@ COSE.TS 0.17.0 for cross-version checks. DCC.NET and COSE.NET retain separate
 envelope implementations. The comparison and proposals below describe the
 earlier DCC.TS 0.3.0 baseline.
 
+**Rust update.** DCC.RS uses COSE.RS for COSE structures and several
+signature primitives. Its native `SigningKey` API exchanges plain PKCS#8
+DER and encrypted PEM for all 59 single profiles, including all 18
+composites. The [exchange tests](signatures.md#private-key-exchange)
+also verify 35 dual profiles with DCC.NET and DCC.TS.
+
 **Original recommendation.** Keep DCC and COSE as peers. Share the code that operates
 on keys and bytes. Keep the rules for constructing and trusting a signed
 document in the library that understands its format. A DCC user should be

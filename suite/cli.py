@@ -282,7 +282,7 @@ def main():
     parser.add_argument("--case", help="Replay an XML, constraint or Schematron ID, or a generated index (0-999)")
     parser.add_argument("--seed", type=int, default=generated_suite.DEFAULT_SEED, help="Generated certificate seed")
     parser.add_argument("--profile", help="Replay one signature or composite profile")
-    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "constraints", "rust", "golden", "mcbor", "signatures", "composite", "schematron", "metrology"],
+    parser.add_argument("--suite", choices=["all", "xml", "uncertainty", "generated", "verification", "resources", "paths", "constraints", "rust", "golden", "mcbor", "signatures", "private-keys", "composite", "schematron", "metrology"],
                         default="all")
     parser.add_argument("--require-pq", action="store_true", help="Require .NET ML-DSA and the four core CompositeMLDsa profiles")
     parser.add_argument("--strict", action="store_true", help="Fail on known deviations too")
@@ -295,8 +295,8 @@ def main():
         parser.error("--case selects an XML, constraint, generated or Schematron vector")
     if args.suite == "generated" and args.case is not None and (not args.case.isdecimal() or int(args.case) >= generated_suite.LIMIT):
         parser.error("Generated --case must be an index from 0 to 999")
-    if args.profile and args.suite not in ("all", "signatures", "composite", "mcbor"):
-        parser.error("--profile selects a signature, composite or mcbor profile")
+    if args.profile and args.suite not in ("all", "signatures", "private-keys", "composite", "mcbor"):
+        parser.error("--profile selects a signature, private key, composite or mcbor profile")
     if args.case and args.suite == "all":
         args.suite = "xml"
     if args.profile:
@@ -329,7 +329,7 @@ def main():
     sources = chain(baseline(extended), shared(), mutations(extended), lexical())
     if args.suite == "metrology":
         sources = (row for row in shared() if row[0] in READINGS)
-    elif args.suite in ("signatures", "composite", "schematron", "verification", "resources", "uncertainty", "generated", "constraints", "rust") or (args.suite == "mcbor" and args.profile):
+    elif args.suite in ("signatures", "private-keys", "composite", "schematron", "verification", "resources", "uncertainty", "generated", "constraints", "rust") or (args.suite == "mcbor" and args.profile):
         sources = ()
     for key, doc, expected in sources:
         if args.case and args.case != key:
@@ -423,11 +423,13 @@ def main():
     hash_ml_providers = {}
     peers = {}
     providers = {}
-    if args.suite in ("all", "signatures", "composite"):
+    if args.suite in ("all", "signatures", "private-keys", "composite"):
+        private_only = args.suite == "private-keys"
         atomic_only = args.suite == "composite"
         skipped, providers, peers = signatures.exercise(run, check, xsd, content, args.export,
-                                                        args.require_pq, extended, atomic_only, args.profile)
-        signature_paths = signatures.coverage(checks, peers)
+                                                        args.require_pq, extended, atomic_only, args.profile, private_only)
+        if not private_only:
+            signature_paths = signatures.coverage(checks, peers)
         private_paths = signatures.private_key_coverage(checks, peers)
         if private_paths:
             print("Private key exchange paths:", sum(row["passed"] for row in private_paths.values()), "/",
@@ -442,7 +444,7 @@ def main():
                     group[profile] = [name for name in ("dotnet", "portable") if signatures.PROVIDERS[name] in peers[profile]]
         for label, group in (("SLH-DSA", slh_providers), ("HashSLH-DSA", hash_slh_providers),
                              ("HashML-DSA", hash_ml_providers), ("Composite", providers)):
-            if group:
+            if group and not private_only:
                 print(label, ".NET providers:", dict(Counter(chain.from_iterable(group.values()))))
                 print(label, "paths:", sum(signature_paths[p]["passed"] for p in group), "/",
                       sum(signature_paths[p]["expected"] for p in group))

@@ -238,6 +238,10 @@ fn batch() -> Result<()> {
         output.insert(
             name.clone(),
             match mode.as_str() {
+                "--export-key" | "--import-key" => {
+                    signatures::exchange(&name, &input, mode == "--import-key")
+                        .or_else(|_| Ok(json!({"error":"Private key exchange failed"})))
+                }
                 "--assessment" => verification::assess(&input),
                 "--resources" => verification::resources(&input),
                 "--kat" => signatures::kat(&name, &input),

@@ -13,7 +13,7 @@ import {
 /**
  * Keep encrypted test keys and comparison tags in the runner pipes only.
  * @param {DCCSignatureAlgorithm} profile
- * @param {{password: string, challenge: string, pem?: string, xml?: string}} input
+ * @param {{password: string, challenge: string, pem?: string, xml?: string, coSign?: boolean}} input
  * @param {boolean} importing
  */
 async function exchangePrivateKey(profile, input, importing) {
@@ -29,7 +29,7 @@ async function exchangePrivateKey(profile, input, importing) {
         return {
             spki: bytesToBase64(key.exportSubjectPublicKeyInfo()), tag,
             pem: importing ? undefined : await key.exportEncryptedPkcs8PrivateKeyPem(input.password, 1000),
-            xml: importing ? await DigitalCalibrationCertificate.parse(input.xml ?? '').signToXmlString({ signingKey: key }) : undefined,
+            xml: importing ? await DigitalCalibrationCertificate.parse(input.xml ?? '').signToXmlString({ signingKey: key, allowCoSigning: input.coSign === true }) : undefined,
         };
     } finally { key.destroy(); }
 }

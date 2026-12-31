@@ -74,7 +74,8 @@ export async function check({ xml, profile, keys, policy, embedded }) {
     const trustedKeys = await Promise.all(parts.map((id, i) =>
         DCCKey.importSubjectPublicKeyInfo(id, base64ToBytes(keys[i]))));
     const result = await DCCXmlSignature.verify(xml, { trustedKeys, policy });
-    return { valid: result.allValid && result.signatures.join('+') === profile, errors: result.errors };
+    return { valid: result.allValid && result.signatures.join('+') === profile,
+        authenticated: result.authenticated, errors: result.errors };
 }
 
 /** @param {Uint8Array} bytes */

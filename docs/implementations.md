@@ -64,8 +64,9 @@ in `--suite signatures`, `--suite composite`, `--suite golden` and
 The suites check trusted SPKI separately from embedded keys, verify exact
 Ed25519 fixture bytes and run the external NIST and RFC 10073 vectors.
 COSE certificate tests cover protected chains, protected leaf thumbprints,
-matching SPKI and exact leaf pins. Certificate path validation and Rust
-private key exchange are outside this matrix. The `--suite rust` run also
+matching SPKI and exact leaf pins. Certificate path validation is outside
+this matrix. The [private key exchange](signatures.md#private-key-exchange)
+runs in native processes only. The `--suite rust` run also
 rotates XML signing, COSE wrapping and final verification across all six
 permutations of the three implementations, checking the source and an
 altered measurement after reconstruction.

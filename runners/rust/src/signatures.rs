@@ -11,6 +11,48 @@ fn bytes(value: &Value) -> Result<Vec<u8>> {
     Ok(B64.decode(value.as_str().ok_or("missing base64")?)?)
 }
 
+// Private material and the comparison challenge stay inside the dedicated
+// exchange pipes. Do not attach request data or provider diagnostics to errors.
+pub fn exchange(profile: &str, input: &str, importing: bool) -> Result<Value> {
+    use hmac::{Hmac, KeyInit, Mac};
+    use sha2::Sha256;
+
+    let mut row: Value = serde_json::from_str(input)?;
+    let algorithm = profile.parse()?;
+    let Value::String(password) = row["password"].take() else {
+        return Err("missing password".into());
+    };
+    let password = zeroize::Zeroizing::new(password);
+    let challenge = zeroize::Zeroizing::new(bytes(&row["challenge"])?);
+    if challenge.len() != 32 {
+        return Err("invalid challenge".into());
+    }
+    let key = if importing {
+        SigningKey::from_encrypted_pkcs8_pem(
+            algorithm,
+            row["pem"].as_str().ok_or("missing PEM")?,
+            &password,
+        )?
+    } else {
+        SigningKey::generate(algorithm)?
+    };
+    let mut mac = Hmac::<Sha256>::new_from_slice(&challenge)?;
+    mac.update(key.to_pkcs8_der()?.as_bytes());
+    let mut result = json!({"tag":B64.encode(mac.finalize().into_bytes()),"spki":B64.encode(key.verification_key().spki())});
+    if importing {
+        let doc = Document::parse(row["xml"].as_str().ok_or("missing XML")?)?;
+        result["xml"] = json!(xml::sign(
+            &doc.to_canonical_xml()?,
+            &key,
+            row["coSign"] == true
+        )?);
+    } else {
+        let pem = key.to_encrypted_pkcs8_pem_with_iterations(&password, 1000)?;
+        result["pem"] = json!(pem.as_str());
+    }
+    Ok(result)
+}
+
 pub fn kat(name: &str, input: &str) -> Result<Value> {
     let row: Value = serde_json::from_str(input)?;
     let key = VerificationKey::from_spki(name.parse()?, &bytes(&row["spki"])?)?;

@@ -329,7 +329,7 @@ internal static partial class SignatureTests
 
             var result = DCCXmlSignature.Verify(request.xml, trustedKeys: trusted,
                 validateSchema: true, policy: policy);
-            return new { valid = Matches(result),
+            return new { valid = Matches(result), authenticated = result.Authenticated,
                          errors = result.Errors, count = result.Signatures.Count,
                          hybrid = result.IsHybridProtected, pq = result.IsQuantumResistant };
         }
