@@ -69,7 +69,7 @@ node runners/wasm.mjs --metrology
 
 `python build.py` invokes the [Wasm build](../libs/DCC.RS/scripts/build-wasm.mjs).
 It installs the rustup target and verifies the pinned wasm-bindgen archive on
-x64 Windows and Linux. For other platforms, install wasm-bindgen-cli 0.2.131
+x64 Windows and Linux. For other platforms, install wasm-bindgen-cli 0.2.132
 or set `WASM_BINDGEN` to the absolute path of that executable.
 
 ```sh

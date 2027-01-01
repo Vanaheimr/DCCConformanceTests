@@ -106,6 +106,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "base64"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+
+[[package]]
 name = "base64ct"
 version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -113,9 +119,9 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bitflags"
-version = "2.13.3"
+version = "2.13.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
+checksum = "c2d47281998f4d2ec3a63acf067df95af90e24463102b0e318f2bc3a979722cf"
 
 [[package]]
 name = "bitvec"
@@ -178,7 +184,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -407,7 +413,7 @@ dependencies = [
 name = "dcc-rust-runner"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "hex",
  "hmac",
  "serde_json",
@@ -789,9 +795,9 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "js-sys"
-version = "0.3.108"
+version = "0.3.109"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33915f1f0a132c7128a9498205a2a52446ad796544e3e3b95dda059c48b7a849"
+checksum = "a1480b4ad6df5021934febb2496e2df2c0eaf8e9ae156d6abdf92aea7f95a111"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -847,7 +853,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "metrological-cbor"
 version = "0.1.0"
-source = "git+https://github.com/Vanaheimr/MetrologicalCBOR.RS.git?branch=master#30f9c8f2d34c436fe23982d8a1d0c47493baf1c7"
+source = "git+https://github.com/Vanaheimr/MetrologicalCBOR.RS.git?branch=master#01aa493e6f3ed35a76ed352dc4fed76f4421a0d2"
 
 [[package]]
 name = "num-bigint"
@@ -1076,6 +1082,15 @@ name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -1364,14 +1379,14 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
 name = "serde_json"
-version = "1.0.157"
+version = "1.0.158"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+checksum = "32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a"
 dependencies = [
  "itoa",
  "memchr",
@@ -1421,16 +1436,6 @@ dependencies = [
  "digest 0.10.7",
  "keccak 0.1.6",
  "zeroize",
-]
-
-[[package]]
-name = "sha3"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be176f1a57ce4e3d31c1a166222d9768de5954f811601fb7ca06fc8203905ce1"
-dependencies = [
- "digest 0.11.3",
- "keccak 0.2.4",
 ]
 
 [[package]]
@@ -1515,9 +1520,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.12"
+version = "3.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
+checksum = "6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1614,7 +1619,7 @@ dependencies = [
 [[package]]
 name = "vanaheimr-cose"
 version = "0.1.0"
-source = "git+https://github.com/Vanaheimr/COSE.RS.git?rev=f52474b631f980aa0a4b63b963e150e471f1b8aa#f52474b631f980aa0a4b63b963e150e471f1b8aa"
+source = "git+https://github.com/Vanaheimr/COSE.RS.git?rev=97729d419173515a3043b10bf1cbdcfcec88854d#97729d419173515a3043b10bf1cbdcfcec88854d"
 dependencies = [
  "aes-gcm",
  "aes-kw",
@@ -1646,7 +1651,7 @@ dependencies = [
 name = "vanaheimr-dcc"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "der",
  "fips204",
  "fips205",
@@ -1657,7 +1662,7 @@ dependencies = [
  "num-bigint 0.5.1",
  "num-traits",
  "pkcs8",
- "quick-xml",
+ "quick-xml 0.43.0",
  "rand 0.10.5",
  "roxmltree 0.21.3",
  "rsa",
@@ -1665,7 +1670,7 @@ dependencies = [
  "self_cell",
  "serde_json",
  "sha2 0.11.3",
- "sha3 0.11.0",
+ "shake",
  "spki",
  "subtle",
  "vanaheimr-cose",
@@ -1697,9 +1702,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18e5f814917065b8ddd19846d13f505774b4a5467eecb0bbe8d4b09212855868"
+checksum = "45cc1476b9a4c61ec1b19912bdf1ccd03c8a8e4484e12ee90bc00f2cff4c3cbb"
 dependencies = [
  "cfg-if",
  "rustversion",
@@ -1709,9 +1714,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d872aa2e0562d356030319721e531a8ed7d9a5993665fdbec34164f39b91b1a8"
+checksum = "442b7d8178db108ec5dda5f8e685c98e3b424dd1117af8e63273b572d6e8234c"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -1719,22 +1724,22 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ee02243e690d838d8614750216a99a50c90d06273916bfe0fc863c708b95fe1"
+checksum = "5ba427587579bf98179c14059d8e1d2e5812770a37f20a65aeda29b9df624922"
 dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
  "wasm-bindgen-shared",
 ]
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4"
+checksum = "c9813275f14911f6a1794500ec1287dae4bfc2943f50e85aa6b1e9db1af7ed60"
 dependencies = [
  "unicode-ident",
 ]
@@ -1792,12 +1797,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0a6f4874e4836ad324c2f0efbbbbca8905a87319ef8f41ddf2fb06083ea65237"
 dependencies = [
  "ahash",
- "base64",
+ "base64 0.22.1",
  "bitflags",
  "hex",
  "num-bigint 0.4.8",
  "once_cell",
- "quick-xml",
+ "quick-xml 0.42.0",
  "regex",
  "roxmltree 0.19.0",
  "rust_decimal",
