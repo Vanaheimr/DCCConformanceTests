@@ -8,6 +8,11 @@ using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
 Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args.Contains("--benchmark"))
+{
+    Benchmark.Run();
+    return;
+}
 var inputs = JsonSerializer.Deserialize<Dictionary<string, string>>(Console.In.ReadToEnd())!;
 var results = new Dictionary<string, object>();
 var adapter = args.Contains("--adapter");

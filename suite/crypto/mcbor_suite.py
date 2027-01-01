@@ -150,7 +150,7 @@ def _cbor_skip(buf, pos):
     raise ValueError(f"Unknown CBOR major {major}")
 
 
-def _flip_payload_reading(raw_bytes):
+def flip_payload_reading(raw_bytes):
     # 800.00 in Tag 4 [-2, 80000] encodes 80000 (0x00013880) in big-endian uint32: 1a 00 01 38 80
     needle = bytes.fromhex("1a00013880")
     replacement = bytes.fromhex("1a00013881")
@@ -227,7 +227,7 @@ def _cose_mutations(profile, hex_str, keys, other):
             swapped = raw.replace(own_spki, other_spki, 1)
             yield "tampered-spki", profile, swapped.hex(), [], ALL, True, False
 
-    yield "tampered-payload", profile, _flip_payload_reading(raw).hex(), keys, ALL, False, False
+    yield "tampered-payload", profile, flip_payload_reading(raw).hex(), keys, ALL, False, False
     yield "tampered-scale", profile, _tamper_payload_decimal_scale(raw).hex(), keys, ALL, False, False
 
     if "+" in profile and len(keys) == 2:
@@ -487,7 +487,7 @@ def exercise_cose_net_interop(run, check, dotnet_pq, extended=False):
 
         counts.setdefault(profile, {"passed": 0, "expected": 0})
         raw = bytes.fromhex(signed["hex"])
-        tampered_hex = _flip_payload_reading(raw).hex()
+        tampered_hex = flip_payload_reading(raw).hex()
         for reader in (*readers, RUST):
             counts[profile]["expected"] += 1
             k_ok = f"cose-net-interop/COSE.NET->{reader}/{profile}/intact"
@@ -529,7 +529,7 @@ def exercise_cose_net_interop(run, check, dotnet_pq, extended=False):
             cose_expected[k_bad] = False
             cose_verify_batch[k_ok] = json.dumps(dict(hex=signed["hex"], profile=profile, keys=signed["keys"]))
             cose_verify_batch[k_bad] = json.dumps(
-                dict(hex=_flip_payload_reading(bytes.fromhex(signed["hex"])).hex(), profile=profile, keys=signed["keys"])
+                dict(hex=flip_payload_reading(bytes.fromhex(signed["hex"])).hex(), profile=profile, keys=signed["keys"])
             )
 
     for test_name, res in run(NET, cose_verify_batch, "--cose-net-verify").items():
@@ -599,7 +599,7 @@ def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
 
         counts.setdefault(profile, {"passed": 0, "expected": 0})
         raw = bytes.fromhex(signed["hex"])
-        tampered_hex = _flip_payload_reading(raw).hex()
+        tampered_hex = flip_payload_reading(raw).hex()
         for reader in (*readers, RUST):
             counts[profile]["expected"] += 1
             k_ok = f"cose-ts-interop/COSE.TS->{reader}/{profile}/intact"
@@ -656,7 +656,7 @@ def exercise_cose_ts_interop(run, check, dotnet_pq, extended=False):
             expected[k_bad] = False
             cose_ts_verify_batch[k_ok] = json.dumps(dict(hex=signed["hex"], profile=profile, keys=signed["keys"]))
             cose_ts_verify_batch[k_bad] = json.dumps(
-                dict(hex=_flip_payload_reading(bytes.fromhex(signed["hex"])).hex(), profile=profile, keys=signed["keys"])
+                dict(hex=flip_payload_reading(bytes.fromhex(signed["hex"])).hex(), profile=profile, keys=signed["keys"])
             )
 
     for test_name, res in run(COSE_TS, cose_ts_verify_batch, "--cose-ts-verify").items():
@@ -747,7 +747,7 @@ def exercise_x5chain_interop(run, check, dotnet_pq, extended=False):
                 k_tampered = f"{base_name}/tampered-payload"
                 expected[k_tampered] = False
                 verify_batches[reader][k_tampered] = json.dumps(
-                    dict(hex=_flip_payload_reading(raw).hex(), profile=alg, certs=[leaf_cert], policy=ALL, embedded=False)
+                    dict(hex=flip_payload_reading(raw).hex(), profile=alg, certs=[leaf_cert], policy=ALL, embedded=False)
                 )
 
                 changes = {

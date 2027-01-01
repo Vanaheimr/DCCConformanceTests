@@ -10,7 +10,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
-  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. Both also participate in the verification and resource limit matrices. Private key exchange runs natively. |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. Both also participate in the verification and resource limit matrices. Private key exchange with XMLDSig and COSE proofs runs natively. |
   | [`DCCValidator`](https://github.com/Vanaheimr/DCCValidator) | Browser application comparing DCC.TS and DCC.RS WebAssembly locally |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |
@@ -23,6 +23,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | `conformance.py`, `suite/cli.py` | Entry point. Selects suites, collects checks and writes `results/report.json`. |
   | `suite/`, `suite/schema/`, `suite/crypto/`, `suite/metrology/` | One module per topic. They create the inputs, call the adapters and compare the results. |
   | `suite/schema/xsd_paths.py` | Offline inventory of the DCC, D-SI and XMLDSig schema paths. |
+  | `tools/benchmarks.py` | Isolated native conversions, timing samples and OS process memory counters on Windows and Linux. |
   | `tools/browser_packages.py` | Isolated browser consumers for the checkout, the packed tarball and the published npm packages. |
   | `build.py` | Installs the dependencies and builds all implementations and adapters. |
   | `tools/ptb_diagnostics.py` | GitHub Actions checkout diagnostics. |
@@ -75,10 +76,11 @@ cd ../..
 
 - Repeat `python build.py` after moving a submodule. The adapters otherwise test the previous build. It also type-checks the Node and browser adapters.
 - The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust checkout via `DCC_RS_DIR` (PowerShell `$env:DCC_RS_DIR='../DCC.RS'` from the validator directory).
+- Run `python -m tools.benchmarks` separately on Windows or Linux. Use `--extended` for large inputs. Avoid concurrent tests while collecting timing data. Require exact reference bytes and complete measurements. Keep timing and memory values informational.
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.
 - `--suite generated --strict --export` exercises all three native readers and writers. Follow it with `node runners/browser.mjs --generated` and `node runners/wasm.mjs --generated`. The latter also sends fresh public signature fixtures back to the native readers. Keep the export unchanged until both runners finish.
-- `--suite private-keys` isolates the encrypted PKCS#8 exchanges that also run under `signatures`. Use `--extended --require-pq` for all 94 profiles. Keep passwords, comparison keys, tags and PEM out of diagnostics and artifacts.
+- `--suite private-keys` isolates the encrypted PKCS#8 exchanges that also run under `signatures`. Each importer signs both XML and mCBOR-DCC with the same key. Require authenticated XMLDSig and COSE verification by the exporter. Use `--extended --require-pq` for all 94 profiles. Keep passwords, comparison keys, tags and PEM out of diagnostics and artifacts.
 - `--strict` also fails on known deviations. `--require-pq` fails if .NET ML-DSA is unavailable. CI uses it on Linux and Nightly uses it on both platforms.
 - Run `--extended` for changes to signature profiles, mutations or vectors. Nightly covers this scope and also updates every submodule except `xsd-dcc` to its remote default branch.
 - `--raw-ptb --strict` disables the PTB adaptations and is expected to fail. It is a diagnostic, not part of the gate.

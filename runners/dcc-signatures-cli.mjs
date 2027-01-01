@@ -26,10 +26,13 @@ async function exchangePrivateKey(profile, input, importing) {
         try {
             tag = createHmac('sha256', Buffer.from(input.challenge, 'base64')).update(der).digest('base64');
         } finally { der.fill(0); }
+        const cert = importing ? DigitalCalibrationCertificate.parse(input.xml ?? '') : undefined;
+        const cose = await cert?.signToMcborBytes({ signingKey: key });
         return {
             spki: bytesToBase64(key.exportSubjectPublicKeyInfo()), tag,
             pem: importing ? undefined : await key.exportEncryptedPkcs8PrivateKeyPem(input.password, 1000),
-            xml: importing ? await DigitalCalibrationCertificate.parse(input.xml ?? '').signToXmlString({ signingKey: key, allowCoSigning: input.coSign === true }) : undefined,
+            xml: await cert?.signToXmlString({ signingKey: key, allowCoSigning: input.coSign === true }),
+            cose: cose && Buffer.from(cose).toString('hex'),
         };
     } finally { key.destroy(); }
 }

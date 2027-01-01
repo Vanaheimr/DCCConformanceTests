@@ -262,6 +262,7 @@ internal static class McborDccTests
             return new
             {
                 valid = embResult.AllValid && embResult.Signatures.Count == parts.Length,
+                authenticated = embResult.Authenticated,
                 errors = embResult.Errors,
                 xml = embResult.Certificate?.ToCanonicalXmlString(),
                 xmlSigCount = embResult.Certificate?.Signatures.Count ?? 0
@@ -286,6 +287,7 @@ internal static class McborDccTests
             return new
             {
                 valid = result.AllValid && result.Signatures.Count == parts.Length,
+                authenticated = result.Authenticated,
                 errors = result.Errors,
                 xml = result.Certificate?.ToCanonicalXmlString(),
                 xmlSigCount = result.Certificate?.Signatures.Count ?? 0

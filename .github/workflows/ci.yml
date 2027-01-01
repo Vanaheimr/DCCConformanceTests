@@ -174,6 +174,8 @@ jobs:
       - name: Check XML, signatures, Schematron and metrology
         run: |
           python conformance.py --strict --export --seed ${{ inputs.nightly && github.run_number || 340 }} ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
+      - name: Compare native XML and mCBOR-DCC performance and peak memory
+        run: python -m tools.benchmarks ${{ inputs.nightly && '--extended' || '' }}
       - name: Exchange signed DCCs with Chromium, Firefox and WebKit
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -203,6 +205,13 @@ jobs:
           report = json.load(open("results/report.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
+              if report.get("privateKeyPaths"):
+                  counts = []
+                  for label, field in (("XMLDSig", "privateKeyXmlPaths"), ("COSE", "privateKeyCosePaths"),
+                                       ("both", "privateKeyPaths")):
+                      rows = report[field].values()
+                      counts.append(f"{label} {sum(r['passed'] for r in rows)} / {sum(r['expected'] for r in rows)}")
+                  print("\n**Private key exchange** — " + ", ".join(counts), file=out)
               if generated := report.get("generated"):
                   print(f"\nGenerated native exchanges — {generated['xmlRoundTrips']} XML, "
                         f"{generated['mcborRoundTrips']} mCBOR-DCC and "
@@ -286,7 +295,7 @@ jobs:
                   print("\n**Unmodified PTB results before adaptation** (see docs/FINDINGS.md)\n", file=out)
                   for row in report["upstreamDeviations"]:
                       print(f"- {row['finding']} · `{row['name']}` failed", file=out)
-              print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | COSE.NET interop | @vanaheimr/cose interop | Private key exchanges | .NET composite, SLH-DSA or prehash providers |", file=out)
+              print("\n| Signature profile | Intact XML paths | Intact mCBOR COSE paths | COSE.NET interop | @vanaheimr/cose interop | Private keys (XMLDSig + COSE) | .NET composite, SLH-DSA or prehash providers |", file=out)
               print("| --- | ---: | ---: | ---: | ---: | ---: | --- |", file=out)
               selections = report["compositeProviders"] | report["slhProviders"] | report["hashSlhProviders"] | report["hashMlProviders"]
               mcbor_paths = report.get("mcborSignaturePaths", {})

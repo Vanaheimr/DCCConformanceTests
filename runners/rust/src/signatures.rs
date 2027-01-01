@@ -41,6 +41,11 @@ pub fn exchange(profile: &str, input: &str, importing: bool) -> Result<Value> {
     let mut result = json!({"tag":B64.encode(mac.finalize().into_bytes()),"spki":B64.encode(key.verification_key().spki())});
     if importing {
         let doc = Document::parse(row["xml"].as_str().ok_or("missing XML")?)?;
+        result["cose"] = json!(hex::encode(cose::sign(
+            &doc.to_mcbor()?,
+            &key,
+            Default::default()
+        )?));
         result["xml"] = json!(xml::sign(
             &doc.to_canonical_xml()?,
             &key,

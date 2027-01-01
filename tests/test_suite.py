@@ -9,10 +9,31 @@ import cbor2
 from lxml import etree as ET
 
 from suite.crypto import composite
-from suite.crypto import mcbor_suite
+from suite.crypto import mcbor_suite, private_cose
 from suite.crypto import signatures
 from suite.cli import content, dcc_js_input, projection, valid_base64, validator
 from vectors import DCC, SI, READINGS, ROOT, baseline, lexical, mutations, shared
+
+
+def proof_pin(profile):
+    return base64.b64encode(profile.encode()).decode("ascii")
+
+
+def cose_proof(profile, *, alg=None, payload=None, signature=b"signature"):
+    if payload is None:
+        payload = (private_cose.FIXTURE / "certificate.cbor").read_bytes()
+    if alg is None:
+        alg = private_cose.ALGORITHMS.get(profile, profile)
+    signer = [cbor2.dumps({1: alg}), {"spki": profile.encode()}, signature]
+    return cbor2.dumps(cbor2.CBORTag(98, [
+        cbor2.dumps({3: "application/vnd.ptb.dcc+cbor"}), {}, payload, [signer]
+    ]), canonical=True)
+
+
+def verify_single_proof(docs):
+    canonical = (private_cose.FIXTURE / "canonical.xml").read_text(encoding="utf8")
+    return {name: dict(valid=name.endswith(("/pinned", "/embedded")), authenticated=name.endswith("/pinned"),
+                       xml=canonical, xmlSigCount=0) for name in docs}
 
 
 class SuiteTests(unittest.TestCase):
@@ -204,15 +225,23 @@ class SuiteTests(unittest.TestCase):
 
         def run(runner, docs, mode):
             if mode == "--export-key":
-                return {p: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----" + p, tag=p, spki=p) for p in docs}
+                return {p: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----" + p, tag=p, spki=proof_pin(p)) for p in docs}
             if mode == "--import-key":
                 return {p: dict(error="rejected") if json.loads(doc)["password"].endswith("-incorrect")
                         or json.loads(doc)["pem"] != "-----BEGIN ENCRYPTED PRIVATE KEY-----" + p
-                        else dict(tag=p, spki=p, xml="signed") for p, doc in docs.items()}
+                        else dict(tag=p, spki=proof_pin(p), xml="signed", cose=cose_proof(p).hex())
+                        for p, doc in docs.items()}
+            if mode == "--mcbor-verify":
+                for name, encoded in docs.items():
+                    request = json.loads(encoded)
+                    p = request["profile"]
+                    self.assertEqual(request["keys"], [] if name.endswith("/embedded") else [proof_pin(p)])
+                    self.assertEqual(request["policy"], signatures.PQ if p in signatures.POST_QUANTUM else signatures.ALL)
+                return verify_single_proof(docs)
             self.assertEqual(mode, "--verify")
             for profile, doc in docs.items():
                 policy = signatures.PQ if profile in signatures.POST_QUANTUM else signatures.ALL
-                self.assertEqual(json.loads(doc), dict(profile=profile, keys=[profile], xml="signed", policy=policy))
+                self.assertEqual(json.loads(doc), dict(profile=profile, keys=[proof_pin(profile)], xml="signed", policy=policy))
             return {p: dict(valid=True, authenticated=runner == signatures.LIBRARY) for p in docs}
 
         signatures.private_key_checks(run, check, "xml", peers)
@@ -221,6 +250,74 @@ class SuiteTests(unittest.TestCase):
         self.assertTrue(all(c["passed"] for c in rejected))
         self.assertEqual(signatures.private_key_coverage(checks, peers),
                          {p: {"expected": 6, "passed": 2} for p in profiles})
+
+    def test_imported_cose_requires_expected_algorithm_key_and_payload(self):
+        self.assertEqual((private_cose.FIXTURE / "input.xml").read_bytes(), (ROOT / "certificate.xml").read_bytes())
+        pin = proof_pin("rsa-sha256")
+        raw = cose_proof("rsa-sha256", alg=-257)
+        payload = (private_cose.FIXTURE / "certificate.cbor").read_bytes()
+        part = private_cose.component(raw, "rsa-sha256", pin, payload)
+        self.assertEqual(private_cose.envelope([part]), raw)
+        body, _, _, signers = cbor2.loads(raw).value
+        bad_headers = cbor2.dumps(cbor2.CBORTag(98, [body, [], payload, signers]), canonical=True)
+        for bad in (raw + b"\x00", bad_headers, cose_proof("rsa-sha256", alg=-37),
+                    cose_proof("different", alg=-257), cose_proof("rsa-sha256", payload=payload[:-1]),
+                    cose_proof("rsa-sha256", signature=b""), private_cose.envelope([part, part])):
+            with self.assertRaises(ValueError):
+                private_cose.component(bad, "rsa-sha256", pin, payload)
+        with self.assertRaises(ValueError):
+            private_cose.envelope([part, (part[0] + b"\x00", part[1])])
+
+    def test_imported_cose_dual_order_and_isolated_negative_controls(self):
+        payload = (private_cose.FIXTURE / "certificate.cbor").read_bytes()
+        proofs = {"p256": cose_proof("p256", alg=-7, signature=b"first"),
+                  "ml-dsa-65": cose_proof("ml-dsa-65", alg=-49, signature=b"second")}
+        pins = {p: proof_pin(p) for p in proofs}
+        for names in (list(proofs), list(reversed(proofs))):
+            profile = "+".join(names)
+            rows = {case: values for case, *values in private_cose.scenarios(profile, proofs, pins, payload)}
+            raw = rows["pinned"][0]
+            self.assertEqual(rows["pinned"][1:], [profile, [pins[p] for p in names], signatures.HYBRID, True, True])
+            self.assertEqual(rows["embedded"], [raw, profile, [], signatures.HYBRID, True, False])
+            signers = [cbor2.loads(proofs[p]).value[3][0] for p in names]
+            self.assertEqual(list(cbor2.loads(raw).value[3]), signers)
+            self.assertEqual(rows["changed-payload"][0], raw.replace(bytes.fromhex("1a00013880"),
+                                                                      bytes.fromhex("1a00013881"), 1))
+            self.assertNotEqual(rows["changed-payload"][0], raw)
+            for i, p in enumerate(names):
+                sig = signers[i][-1]
+                changed = raw.replace(sig, sig[:-1] + bytes([sig[-1] ^ 1]))
+                self.assertEqual(rows[f"changed-signature-{i}"], [changed, *rows["pinned"][1:4], False, None])
+                self.assertEqual(rows[f"single-{i}"], [proofs[p], p, [pins[p]], signatures.ALL, True, True])
+                self.assertEqual(rows[f"missing-{1-i}"], [proofs[p], p, [pins[p]], signatures.HYBRID, False, None])
+
+    def test_private_key_coverage_requires_both_proofs_in_the_same_direction(self):
+        peers = {"p256": (signatures.NET, signatures.RUST)}
+        checks = [dict(name=f"private-keys/p256/{writer}-to-{reader}/{suffix}", passed=True)
+                  for (_, writer, reader), suffix in zip(signatures.private_key_pairs(peers), ("verified", "cose/verified"))]
+        for proof in ("xml", "cose"):
+            self.assertEqual(signatures.private_key_coverage(checks, peers, proof=proof)["p256"]["passed"], 1)
+        self.assertEqual(signatures.private_key_coverage(checks, peers)["p256"], dict(expected=2, passed=0))
+
+    def test_private_cose_requires_authenticated_recovery_and_redacts_errors(self):
+        for changes in (dict(authenticated=False), dict(xml="changed"), dict(xmlSigCount=1), dict(valid=False)):
+            checks = {}
+
+            def run(runner, docs, mode):
+                self.assertEqual((runner, mode), (signatures.RUST, "--mcbor-verify"))
+                results = verify_single_proof(docs)
+                for name, result in results.items():
+                    if name.endswith("/pinned"):
+                        result.update(changes, error="sensitive")
+                return results
+
+            def check(name, passed, detail):
+                self.assertNotIn("sensitive", detail)
+                checks[name] = passed
+
+            private_cose.verify(run, check, signatures.RUST, signatures.NET, ["p256"],
+                                {"p256": cose_proof("p256")}, {"p256": proof_pin("p256")})
+            self.assertFalse(checks[f"private-keys/p256/{signatures.RUST}-to-{signatures.NET}/cose/verified"])
 
     def test_dual_proof_preserves_original_signed_bytes_and_order(self):
         left = '<Signature xmlns="urn:test">  first\n</Signature>'
@@ -336,9 +433,13 @@ class SuiteTests(unittest.TestCase):
                 if not docs:
                     return {}
                 if mode == "--export-key":
-                    return {profile: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----", tag="original", spki="public")}
+                    return {profile: dict(pem="-----BEGIN ENCRYPTED PRIVATE KEY-----", tag="original", spki=proof_pin(profile))}
                 if mode == "--import-key":
-                    return {profile: dict(tag="reencoded", rsaInputTag=input_tag, spki="public", xml="signed")}
+                    return {profile: dict(tag="reencoded", rsaInputTag=input_tag, spki=proof_pin(profile),
+                                          xml="signed", cose=cose_proof(profile).hex())}
+                if mode == "--mcbor-verify":
+                    self.assertTrue(all(json.loads(doc)["policy"] == signatures.HYBRID for doc in docs.values()))
+                    return verify_single_proof(docs)
                 self.assertEqual(mode, "--verify")
                 self.assertEqual(runner, signatures.LIBRARY)
                 self.assertEqual(profile, rsa)

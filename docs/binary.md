@@ -64,5 +64,9 @@ media type `application/vnd.ptb.dcc+cbor`) across DCC.NET and DCC.TS:
   `1,091 B`), and speeds up validated decoding by **~2.5×** (see
   [MCBOR-DCC.md §7](MCBOR-DCC.md#7-wire-size--throughput-comparison-dcc-xml-vs-mcbor-dcc-v1)).
 
+For current results across all three implementations, use the
+[native performance and memory benchmarks](benchmarks.md). These time complete
+conversions including serialization.
+
 Run the binary suite alone with `python conformance.py --suite mcbor --export`
 or `python conformance.py --suite mcbor --extended`.

@@ -93,10 +93,21 @@ protection. Keys are ephemeral.
 ## Private key exchange
 
 The native DCC.RS, DCC.NET and Node.js DCC.TS runners exchange fresh,
-encrypted PKCS#8 keys in all six directions. The importer signs the source
-DCC. The exporter must verify the XML signature and authenticate it using
-the original public SPKI. The suite also checks the XSD, signature count
-and certificate content against the unsigned source.
+encrypted PKCS#8 keys in all six directions. The importer signs the same
+certificate twice with the imported key, once as XMLDSig and once as
+`COSE_Sign` over mCBOR-DCC. The exporter must verify both proofs using
+the original public SPKI.
+
+- For XML, the suite checks XSD validity, signature count and certificate
+  content against the unsigned source.
+- For COSE, it checks tag 98, deterministic encoding, the protected
+  [algorithm](MCBOR-DCC.md#62-algorithm-identifiers-alg-protected-header-label-1),
+  the embedded SPKI and the exact payload bytes against the
+  [voltage fixture](../vectors/golden/voltage/). The authenticated result
+  must reproduce the canonical XML without XML signatures. With embedded
+  keys alone, the signature must be valid and remain unauthenticated.
+- Changing the reading from `800.00` to `800.01` or changing a byte of
+  either COSE signature must invalidate the proof.
 
 Both sides must produce identical public SPKI. To compare plaintext PKCS#8
 DER without sending it over the pipe, each runner computes an HMAC-SHA256
@@ -118,8 +129,10 @@ difference applies to the private RSA exponent on Windows.
 With platform ML-DSA available, CI checks 126 directed paths for 19 single
 profiles and two dual orders. Nightly covers 59 single profiles and 35
 dual profiles. That gives 564 paths plus four for each profile with a
-second .NET provider. The report lists expected and completed paths per
-profile under `privateKeyPaths`. Both runs include these checks in
+second .NET provider. The report counts successful XMLDSig and COSE proofs
+per profile under `privateKeyXmlPaths` and `privateKeyCosePaths`.
+`privateKeyPaths` counts a path only when both proofs succeed for the same
+profile, exporter and importer. Both runs include these checks in
 `--suite signatures`. To run just the exchange or replay one profile, use
 
 ```sh
@@ -131,15 +144,18 @@ python conformance.py --suite private-keys --extended --profile p256+ml-dsa-65
 The exporter requires `RequireAllPresentValid` for classical signatures,
 `RequirePostQuantum` for pure and prehashed PQ signatures and `RequireHybrid`
 for composites and dual signatures. For dual profiles the importer signs
-the same document with each imported key using the co-signing transform.
-The suite combines both signature blocks verbatim in profile order and
-pins both original public keys. It reuses component proofs across profiles.
+with each imported key. XML uses the co-signing transform. COSE requires
+identical body headers and payload bytes. The suite combines the original
+signature blocks verbatim in profile order and pins both original public
+keys. It reuses component proofs across profiles. Each COSE signer must
+also pass individually under `RequireAllPresentValid` and fail on its own
+under `RequireHybrid`.
 
 Every importer must reject wrong passwords and truncated encrypted DER.
 The suite also switches curves, parameter sets and composite identifiers.
 RSA hash and padding variants deliberately share a key identifier.
 
-- ECDSA, EdDSA, all six RSA profiles and pure ML-DSA use the DCC.NET XML API. For ECDSA,
+- ECDSA, EdDSA, all six RSA profiles and pure ML-DSA use the DCC.NET XML and COSE APIs. For ECDSA,
   the runner encrypts the DER from `ExportPkcs8PrivateKey()` with
   `Pkcs8PrivateKeyInfo.Encrypt`. The direct Windows CNG encrypted export
   adds a KeyUsage attribute and repeats the curve inside ECPrivateKey.
@@ -288,7 +304,7 @@ DCC.TS also signs with an encrypted PKCS#8 reimport after comparing SPKIs.
 
 The separate [private key exchange](#private-key-exchange)
 tests cover all six directions among the three libraries. The exporter
-requires `RequireHybrid` when verifying the signed XML. CI checks 24 paths
+requires `RequireHybrid` for both XMLDSig and COSE. CI checks 24 paths
 for the four core composites. Nightly checks 108 paths with `portable`
 and four more per supported `dotnet` profile. The independent adapters
 only participate in public-key and signature tests. Run all 18 profiles

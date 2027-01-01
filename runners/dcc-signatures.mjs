@@ -186,6 +186,7 @@ export async function checkMcbor({ hex, profile, keys, policy, embedded }) {
         });
         return {
             valid: result.allValid && result.signatures.join('+') === profile,
+            authenticated: result.authenticated,
             errors: result.errors,
             xml: result.certificate?.toCanonicalXmlString(),
             xmlSigCount: result.certificate?.signatures?.length ?? 0,
@@ -197,6 +198,7 @@ export async function checkMcbor({ hex, profile, keys, policy, embedded }) {
     const result = await DCCMcborSignature.verify(bytes, { trustedKeys, policy });
     return {
         valid: result.allValid && result.signatures.join('+') === profile,
+        authenticated: result.authenticated,
         errors: result.errors,
         xml: result.certificate?.toCanonicalXmlString(),
         xmlSigCount: result.certificate?.signatures?.length ?? 0,

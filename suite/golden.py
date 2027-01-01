@@ -103,14 +103,22 @@ def load_manifest(root=ROOT):
     return data
 
 
-def cose_fields(raw):
-    """RFC 9052 section 4.4. Preserve both protected bstr values verbatim."""
+def cose_parts(raw):
+    """Read one deterministic DCC COSE_Sign with an attached payload."""
     obj = cbor2.loads(raw)
     if not isinstance(obj, cbor2.CBORTag) or obj.tag != 98 or encode(obj) != raw:
         raise ValueError("Expected one deterministic COSE_Sign")
     body, headers, payload, signers = obj.value
-    if headers or body != encode({3: "application/vnd.ptb.dcc+cbor"}) or not signers:
+    if headers != {} or body != encode({3: "application/vnd.ptb.dcc+cbor"}) or not signers:
         raise ValueError("Unexpected COSE body headers or missing signers")
+    if not isinstance(payload, bytes):
+        raise ValueError("Expected an attached COSE payload")
+    return body, payload, signers
+
+
+def cose_fields(raw):
+    """RFC 9052 section 4.4. Preserve both protected bstr values verbatim."""
+    body, payload, signers = cose_parts(raw)
     result = {"body-protected": body, "payload": payload}
     for i, (protected, _, _) in enumerate(signers):
         labels = cbor2.loads(protected)

@@ -1,5 +1,6 @@
 //! Batch adapter for the supported DCC.RS profiles. Comparisons live in Python.
 use serde_json::{json, Value};
+mod benchmark;
 mod decisions;
 mod signatures;
 mod simulation;
@@ -231,6 +232,9 @@ fn main() -> Result<()> {
 
 fn batch() -> Result<()> {
     let mode = std::env::args().nth(1).ok_or("missing mode")?;
+    if mode == "--benchmark" {
+        return benchmark::run();
+    }
     let cases: BTreeMap<String, String> = serde_json::from_reader(io::stdin().lock())?;
     let mut output = BTreeMap::new();
     let mut keys = BTreeMap::new();

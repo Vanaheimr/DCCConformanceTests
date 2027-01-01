@@ -15,7 +15,7 @@ signed certificates. Both run Schematron and metrology checks.
 complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
 It signs and verifies XMLDSig and COSE with both peers. The three libraries
 also [exchange encrypted private keys](docs/signatures.md#private-key-exchange)
-in a dedicated local test. All three run
+and verify XMLDSig and COSE signatures made with the imported keys. All three run
 Schematron, first-order GUM, scalar and joint Monte Carlo propagation,
 [uncertainty budgets, GUM validation, calibration, MPE and JCGM 106 risk assessment](docs/metrology.md)
 and [scalar and joint DCC statement checks](docs/metrology.md#conformity-statements-in-complete-certificates).
@@ -60,5 +60,6 @@ upstream implementations while keeping the PTB schema pinned.
 
 - [Running tests, replaying failures and reading reports](docs/running.md)
 - [Suite index](docs/README.md) and [implementation coverage](docs/implementations.md)
+- [Native performance and memory benchmarks](docs/benchmarks.md)
 - [Browser and npm package tests](docs/browsers.md)
 - [Known findings](docs/FINDINGS.md) and [roadmap](docs/ROADMAP.md)

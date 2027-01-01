@@ -418,6 +418,8 @@ def main():
     skipped = []
     signature_paths = {}
     private_paths = {}
+    private_xml = {}
+    private_cose = {}
     slh_providers = {}
     hash_slh_providers = {}
     hash_ml_providers = {}
@@ -431,9 +433,12 @@ def main():
         if not private_only:
             signature_paths = signatures.coverage(checks, peers)
         private_paths = signatures.private_key_coverage(checks, peers)
+        private_xml = signatures.private_key_coverage(checks, peers, proof="xml")
+        private_cose = signatures.private_key_coverage(checks, peers, proof="cose")
         if private_paths:
-            print("Private key exchange paths:", sum(row["passed"] for row in private_paths.values()), "/",
-                  sum(row["expected"] for row in private_paths.values()))
+            for label, paths in (("XMLDSig", private_xml), ("COSE", private_cose), ("both", private_paths)):
+                print(f"Private key exchange paths ({label}):", sum(row["passed"] for row in paths.values()), "/",
+                      sum(row["expected"] for row in paths.values()))
             for profile, row in private_paths.items():
                 if row["passed"] != row["expected"]:
                     check(f"private-keys/coverage/{profile}", False, row)
@@ -599,6 +604,7 @@ def main():
                   signaturePaths=signature_paths, mcborSignaturePaths=mcbor_paths,
                   coseNetInteropPaths=cose_net_paths, coseTsInteropPaths=cose_ts_paths,
                   x5chainInteropPaths=x5chain_paths, privateKeyPaths=private_paths,
+                  privateKeyXmlPaths=private_xml, privateKeyCosePaths=private_cose,
                   signaturePeers=peers, compositeProviders=providers,
                   slhProviders=slh_providers, hashSlhProviders=hash_slh_providers, hashMlProviders=hash_ml_providers,
                   expectedValid={k: expected for k, (_, expected) in cases.items()}, checks=checks)

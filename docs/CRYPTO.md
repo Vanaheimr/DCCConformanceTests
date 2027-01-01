@@ -12,7 +12,8 @@ earlier DCC.TS 0.3.0 baseline.
 signature primitives. Its native `SigningKey` API exchanges plain PKCS#8
 DER and encrypted PEM for all 59 single profiles, including all 18
 composites. The [exchange tests](signatures.md#private-key-exchange)
-also verify 35 dual profiles with DCC.NET and DCC.TS.
+verify XMLDSig and COSE proofs with DCC.NET and DCC.TS for these 59
+profiles and 35 dual profiles.
 
 **Original recommendation.** Keep DCC and COSE as peers. Share the code that operates
 on keys and bytes. Keep the rules for constructing and trusting a signed

@@ -1,4 +1,4 @@
-"""Exchange signed XML and, in dedicated pipe-only tests, encrypted ephemeral keys."""
+"""Exchange signed documents and, in dedicated pipe-only tests, encrypted ephemeral keys."""
 import base64
 import json
 import secrets
@@ -132,18 +132,21 @@ def private_key_pairs(peers):
                 yield profile, right, left
 
 
-def private_key_coverage(checks, peers):
+def private_key_coverage(checks, peers, *, proof="both"):
     passed = {c["name"] for c in checks if c["passed"]}
     counts = {}
     for profile, writer, reader in private_key_pairs(peers):
         row = counts.setdefault(profile, {"expected": 0, "passed": 0})
         row["expected"] += 1
-        row["passed"] += f"private-keys/{profile}/{writer}-to-{reader}/verified" in passed
+        name = f"private-keys/{profile}/{writer}-to-{reader}"
+        xml = name + "/verified" in passed
+        cose = name + "/cose/verified" in passed
+        row["passed"] += {"xml": xml, "cose": cose, "both": xml and cose}[proof]
     return counts
 
 
 def private_key_rejections(run, check, writer, reader, batch):
-    """Require these imports to fail without returning any key or signed XML."""
+    """Require these imports to fail without returning any key or signed document."""
     # Different RSA padding and hash profiles intentionally share one key OID.
     other = {"p256": "p384", "p384": "p521", "p521": "p256",
              "ed25519": "ed448", "ed448": "ed25519",
@@ -199,7 +202,15 @@ def join_private_proofs(first, second):
     return before + left + right + after
 
 
+def private_key_policy(profile):
+    if "+" in profile or profile in composite.REGISTRY:
+        return HYBRID
+    return ALL if profile in CLASSICAL or profile in RSA else PQ
+
+
 def private_key_checks(run, check, source, peers, content=None, xsd=None):
+    from suite.crypto import private_cose
+
     # Never include the request, encrypted PEM, tags or raw runner responses in check details.
     pairs = list(private_key_pairs(peers))
     for writer in dict.fromkeys(w for _, w, _ in pairs):
@@ -223,6 +234,7 @@ def private_key_checks(run, check, source, peers, content=None, xsd=None):
                                                      coSign=profile in co_sign))
             private_key_rejections(run, check, writer, reader, batch)
             proofs = {}
+            cose = {}
             for profile, result in run(reader, batch, "--import-key").items():
                 name = f"private-keys/{profile}/{writer}-to-{reader}"
                 original = exported[profile]
@@ -236,9 +248,17 @@ def private_key_checks(run, check, source, peers, content=None, xsd=None):
                     check(name + "/rsa-exponent-normalized", same_private, "Unexpected RSA input key")
                 check(name + "/spki", same_public, "Imported key has a different public key")
                 check(name + "/pkcs8", same_private, "PKCS#8 encoding changed during exchange")
-                if same_public and same_private and result.get("xml"):
-                    proofs[profile] = result["xml"]
+                if same_public and same_private:
+                    if result.get("xml"):
+                        proofs[profile] = result["xml"]
+                    if result.get("cose"):
+                        try:
+                            cose[profile] = bytes.fromhex(result["cose"])
+                        except (TypeError, ValueError):
+                            pass  # The missing envelope fails all dependent profiles below.
 
+            private_cose.verify(run, check, writer, reader, profiles, cose,
+                                {p: exported[p].get("spki") for p in parts})
             verify = {}
             for profile in profiles:
                 name = f"private-keys/{profile}/{writer}-to-{reader}"
@@ -259,9 +279,7 @@ def private_key_checks(run, check, source, peers, content=None, xsd=None):
                     if not valid:
                         check(name + "/verified", False, "Invalid private key proof")
                         continue
-                policy = HYBRID if len(components) == 2 or profile in composite.REGISTRY else PQ
-                if profile in CLASSICAL or profile in RSA:
-                    policy = ALL
+                policy = private_key_policy(profile)
                 verify[profile] = json.dumps(dict(profile=profile, xml=xml, keys=pins, policy=policy))
             for profile, result in run(writer, verify, "--verify").items():
                 name = f"private-keys/{profile}/{writer}-to-{reader}"

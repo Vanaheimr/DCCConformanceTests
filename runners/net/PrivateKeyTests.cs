@@ -109,7 +109,7 @@ internal static partial class SignatureTests
         var certificate = importing ? DigitalCalibrationCertificate.Parse(request.xml!) : null;
         var pbe = new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 1000);
 
-        object Result(byte[] spki, string? pem, string? xml, byte[] der)
+        object Result(byte[] spki, string? pem, string? xml, byte[] der, Func<DCCSigningCredential> credential)
         {
             try
             {
@@ -125,7 +125,13 @@ internal static partial class SignatureTests
                 }
                 var rsaInputTag = importing && OperatingSystem.IsWindows() && profile.Contains("rsa", StringComparison.Ordinal)
                     ? RsaInputTag(request, der, challenge, profile.StartsWith("mldsa", StringComparison.Ordinal)) : null;
-                return new { spki = Convert.ToBase64String(spki), tag = Convert.ToBase64String(tag), rsaInputTag, pem, xml };
+                string? cose = null;
+                if (certificate != null)
+                {
+                    using var signer = credential();
+                    cose = Convert.ToHexStringLower(DCCMcborSignature.Sign(certificate, signer));
+                }
+                return new { spki = Convert.ToBase64String(spki), tag = Convert.ToBase64String(tag), rsaInputTag, pem, xml, cose };
             }
             finally
             {
@@ -142,7 +148,8 @@ internal static partial class SignatureTests
                 throw new CryptographicException("Unexpected ML-DSA parameter set.");
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-                certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey());
+                certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey(),
+                () => DCCSigningCredential.FromMLDsa(key));
         }
 
         if (profile is "p256" or "p384" or "p521")
@@ -151,7 +158,9 @@ internal static partial class SignatureTests
             if (importing) key.ImportFromEncryptedPem(request.pem, request.password);
             if (key.ExportParameters(false).Curve.Oid.Value != EcCurve(profile).Oid.Value)
                 throw new CryptographicException("Unexpected ECDSA curve.");
-            return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey());
+            return Result(key.ExportSubjectPublicKeyInfo(), null,
+                certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey(),
+                () => DCCSigningCredential.FromECDsa(key));
         }
 
         if (profile is "ed25519" or "ed448")
@@ -162,7 +171,9 @@ internal static partial class SignatureTests
             {
                 using var key = der == null ? DCCPortableEdDsa.GenerateKey(algorithm) : DCCPortableEdDsa.ImportPkcs8PrivateKey(der);
                 if (key.Algorithm != algorithm) throw new CryptographicException("Unexpected EdDSA algorithm.");
-                return Result(key.ExportSubjectPublicKeyInfo(), null, certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey());
+                return Result(key.ExportSubjectPublicKeyInfo(), null,
+                    certificate?.SignToXmlString(key, allowCoSignatures: request.coSign), key.ExportPkcs8PrivateKey(),
+                    () => DCCSigningCredential.FromEdDsa(key));
             }
             finally
             {
@@ -179,7 +190,8 @@ internal static partial class SignatureTests
             var xml = certificate?.SignToXmlString(key, hash, padding, allowCoSignatures: request.coSign);
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-                xml, key.ExportPkcs8PrivateKey());
+                xml, key.ExportPkcs8PrivateKey(),
+                () => DCCSigningCredential.FromRSA(key, hash, padding));
         }
 
         if (profile.StartsWith("mldsa", StringComparison.Ordinal))
@@ -192,7 +204,8 @@ internal static partial class SignatureTests
                 throw new CryptographicException("Unexpected composite profile or provider.");
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey(),
+                () => DCCSigningCredential.FromCompositeMLDsa(key));
         }
 
         if (profile.StartsWith("slh-dsa-", StringComparison.Ordinal))
@@ -206,7 +219,8 @@ internal static partial class SignatureTests
                 throw new CryptographicException("Unexpected SLH-DSA profile or provider.");
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey(),
+                () => DCCSigningCredential.FromSlhDsa(key));
         }
 
         if (profile.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
@@ -220,7 +234,8 @@ internal static partial class SignatureTests
                 throw new CryptographicException("Unexpected HashSLH-DSA profile or provider.");
             return Result(key.ExportSubjectPublicKeyInfo(),
                 importing ? null : key.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey());
+                certificate?.SignToXmlString(key), key.ExportPkcs8PrivateKey(),
+                () => DCCSigningCredential.FromHashSlhDsa(key));
         }
 
         var ml = HashMLAlgorithm(profile);
@@ -232,6 +247,7 @@ internal static partial class SignatureTests
             throw new CryptographicException("Unexpected HashML-DSA profile or provider.");
         return Result(hashMl.ExportSubjectPublicKeyInfo(),
             importing ? null : hashMl.ExportEncryptedPkcs8PrivateKeyPem(request.password, pbe),
-            certificate?.SignToXmlString(hashMl), hashMl.ExportPkcs8PrivateKey());
+            certificate?.SignToXmlString(hashMl), hashMl.ExportPkcs8PrivateKey(),
+            () => DCCSigningCredential.FromHashMLDsa(hashMl));
     }
 }
