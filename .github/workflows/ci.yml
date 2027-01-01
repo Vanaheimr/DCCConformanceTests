@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: dcc-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
@@ -102,7 +103,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ inputs.nightly && 90 || 50 }}
+    timeout-minutes: ${{ inputs.nightly && 110 || 60 }}
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
       PYTHONUTF8: '1'
@@ -198,6 +199,21 @@ jobs:
           npm test
       - name: Test isolated browser consumers and published npm packages
         run: python -m tools.browser_packages ${{ inputs.nightly && '--latest' || '' }}
+      - name: Compare Wasm and TypeScript conversions in all three engines
+        run: python -m tools.browser_benchmarks ${{ inputs.nightly && '--extended' || '' }}
+      - name: Detect latency and memory regressions against successful master runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.benchmark_history --github ${{ inputs.nightly && 'nightly' || 'ci' }} --platform ${{ matrix.os }}
+      - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          name: performance-${{ inputs.nightly && 'nightly' || 'ci' }}-${{ matrix.os }}
+          path: results/benchmark-snapshot.json
+          if-no-files-found: error
+          archive: true
+          overwrite: true
+          retention-days: 90
       - name: Summarize checks
         if: always() && hashFiles('results/report.json') != ''
         run: |

@@ -1,6 +1,13 @@
-# Native performance and memory benchmarks
+# Performance and memory benchmarks
 
 [Suite guide](README.md) · [Running the suite](running.md) · [Binary profile](MCBOR-DCC.md)
+
+- [Native conversions](#native-conversions)
+- [Signature benchmarks](#signature-benchmarks)
+- [Browser conversions](#browser-conversions)
+- [Performance history](#performance-history)
+
+## Native conversions
 
 After `python build.py`, run the [benchmark controller](../tools/benchmarks.py)
 on Windows or Linux with the Python environment active. Keep other workloads idle.
@@ -13,7 +20,7 @@ python -m tools.benchmarks --case series-3000 --operation xml-mcbor --warmup 20 
 
 Each invocation compares the release builds of [DCC.RS](../runners/rust/src/benchmark.rs)
 and [DCC.NET](../runners/net/Benchmark.cs) with [DCC.TS on Node.js](../runners/benchmark.mjs).
-Browser engines and WebAssembly are outside this comparison.
+The [browser comparison](#browser-conversions) runs separately.
 
 ## Workloads
 
@@ -142,3 +149,109 @@ p95, operations per second, memory counters and environment information.
 `results/crypto-benchmarks.md` lists median milliseconds by profile and
 runner. The GitHub summary gives the median of profile medians for each
 stage and the highest observed process peak for each implementation.
+
+## Browser conversions
+
+Build the suite and [install Playwright browsers](browsers.md). The
+[controller](../tools/browser_benchmarks.py) reads the [same independent
+fixtures](#workloads) as the native benchmarks without a conformance export.
+
+```sh
+python -m tools.browser_benchmarks
+python -m tools.browser_benchmarks --extended
+python -m tools.browser_benchmarks --engine firefox --case voltage --operation xml-mcbor --warmup 5 --samples 20
+```
+
+CI runs 48 combinations and Nightly runs 120 on each OS. Every combination
+gets a fresh headless Chromium, Firefox or WebKit process tree. The
+[adapter](../runners/browser-benchmark.mjs) loads only the implementation
+under test from the checkout, using the release Wasm module or the bundled
+TypeScript library. All requests stay inside Playwright. Setup, module
+loading and transport are outside the timer.
+
+The first three routes match the native conversion endpoints. For
+`mcbor-xml-mcbor` **both** libraries decode to canonical XML, then parse
+and encode it back to mCBOR. This exercises the public Wasm interface.
+Compare that route only with the corresponding browser route. Each warm-up
+and measured output must match the first byte for byte. Python compares
+that output with the independently prepared target.
+
+The browser uses `performance.now()` around batches of 16 conversions for
+`voltage` and two for larger documents to reduce clock quantization.
+CI uses three warm-up and ten measured batches. Nightly uses five and
+twenty. `results/browser-benchmarks.json` preserves batch durations and
+per-document averages in nanoseconds. Median and p95 describe those
+averages. A zero-duration sample fails the run. The Markdown table in
+`results/browser-benchmarks.md` and the job summary compares the two
+libraries side by side. A TS / Rust ratio above one means a lower Rust median.
+
+Python sums the resident sets of the browser processes below the Node
+controller after loading and after measurement. Shared pages can count
+more than once. These snapshots include browser overhead and exclude the
+Node controller. They cannot establish a peak or allocations per call.
+The JSON also records process counts and Rust's Wasm linear memory capacity
+at both boundaries. This capacity includes unused space.
+
+## Performance history
+
+Run the benchmarks sequentially on an idle host. After the last run,
+use the [history controller](../tools/benchmark_history.py):
+
+```sh
+python -m tools.benchmark_history
+python -m tools.benchmark_history --kind browser --archive results/my-browser-history
+python -m tools.benchmark_history --kind native --no-archive --strict
+```
+
+The default reads all three current JSON reports. Use `--kind native`,
+`--kind crypto` or `--kind browser` for a single family. Recreate old crypto
+reports once to include the new input digests. Local runs store snapshots in
+`results/benchmark-archive/`. Reanalyzing a report cannot give it extra
+weight. Use `--no-archive` for a busy machine or exploratory run.
+
+- `results/benchmark-history.html` works offline. Filter by status, measurement,
+  workload and search terms. Each chart shows earlier measurements followed
+  by the current one. Points show timestamps, suite revisions and values.
+- `results/benchmark-history.md` lists all comparisons in chronological order
+  within each row. The job summary lists counts and up to 15 largest regressions.
+- `results/benchmark-history.json` includes the matched run IDs, environments,
+  values, baseline, absolute deviation and decision margin.
+- `results/benchmark-snapshot.json` contains this run's compact metrics and
+  provenance. No private keys, signed messages or timing arrays are needed.
+
+The controller compares median latency and peak process RSS for native
+conversions, median latency per signature stage and one process peak per
+profile, and median latency and final browser tree RSS for browser conversions.
+Each implementation, provider, case, operation, engine and signature profile
+has its own series. Changing the fixture digests, batch size, warm-ups, sample
+count, CPU model, architecture or logical CPU count starts a separate baseline.
+The comparisons also match the browser version, Rust compiler version, Node
+major or .NET SDK major where applicable. Library and suite revisions remain
+visible so that changes between commits can be investigated.
+
+A series needs at least three earlier measurements. Up to ten contribute to
+the baseline median. A possible regression requires an increase above **all**
+of the following limits. An equivalent decrease is an improvement.
+
+- 25% of the baseline median
+- 0.1 ms for latency or 8 MiB for memory
+- Three times the scaled median absolute deviation (MAD × 1.4826)
+
+These are screening thresholds. Runner contention and JIT or GC behavior can
+still move medians. Reproduce a warning on the same host before attributing
+a change to a commit. Warnings are informational in CI and Nightly.
+`--strict` makes regressions return exit code 1 after writing the reports.
+Missing current measurements and incorrect conversions always fail.
+
+### GitHub baselines
+
+Each master build uploads a dedicated 90-day snapshot per workflow and OS.
+The [artifact reader](../tools/benchmark_artifacts.py) uses the read-only
+Actions token and GitHub CLI to match the ten most recent available snapshots
+to earlier successful master runs of the same workflow. Pull requests can
+compare with master but cannot contribute baselines. Reruns replace their
+snapshot. The reader checks the run ID, attempt and commit and only reads the
+expected JSON entry from the archive. CI, Nightly and local runs stay separate.
+Unavailable history produces a warning. A new series shows `collecting`
+until enough matching runs are available. Larger platform artifacts continue
+to hold the raw results and reports for 14 days.

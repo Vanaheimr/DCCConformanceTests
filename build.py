@@ -27,7 +27,7 @@ def main():
                     "--skipLibCheck", "--target", "es2024", "--module", "nodenext",
                     "--typeRoots", "libs/DCC.TS/node_modules/@types", "--types", "node",
                     "runners/signatures.mts", "runners/benchmark.mjs", "runners/crypto-benchmark.mjs",
-                    "runners/node.mjs", "runners/dcc-signatures.mjs",
+                    "runners/browser-benchmark.mjs", "runners/node.mjs", "runners/dcc-signatures.mjs",
                     "runners/dcc-signatures-cli.mjs", "runners/cose-ts-cli.mjs",
                     "runners/dcc-browser.mjs", "runners/browser.mjs", "runners/browser-packages.mts"], check=True)
     build_runner()

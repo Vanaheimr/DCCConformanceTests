@@ -27,7 +27,7 @@ Omit `--suite` for all topics. Add `--extended` for the larger Nightly matrix.
 
 ## Work with the results
 
-- [Compare conversions, cryptography and peak memory](benchmarks.md) for native DCC.RS, DCC.NET and DCC.TS on Node.js.
+- [Compare native, browser and signature benchmarks](benchmarks.md) and [track latency and memory regressions](benchmarks.md#performance-history).
 - [Run browser tests](browsers.md) in Chromium, Firefox and WebKit or [compare npm packages](browsers.md#browser-package-matrix).
 - [Reproduce a generated failure](generation.md#generated-certificates-and-reduction) with its seed and case number.
 - [Inspect XSD coverage](schema.md#xsd-paths-and-data-preservation) or [review the Schematron rule inventory](../schematron/INVENTORY.md).

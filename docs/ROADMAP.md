@@ -52,6 +52,8 @@ also guard phase lists, constants and imaginary components in all three librarie
 | R23 | Deferred | Prepare publication on crates.io and a standalone npm package for WebAssembly. |
 | R24 | Implemented in DCC.RS | [Reuse compiled validation models and avoid duplicate XML checks](benchmarks.md#rust-validation-and-serialization). Retain schema validation, resource limits and byte comparisons. |
 | R25 | Implemented | [Signature benchmarks](benchmarks.md#signature-benchmarks) for all 94 profiles in three implementations, seven stages and authenticated cross-verification in both formats. |
+| R26 | Implemented | [Browser benchmarks](benchmarks.md#browser-conversions) for DCC.RS WebAssembly and DCC.TS in Chromium, Firefox and WebKit. Compare reference bytes, latency and process tree memory across 48 CI and 120 Nightly combinations. |
+| R27 | Implemented | [Historical comparisons](benchmarks.md#performance-history) for native conversions, signature operations and browsers. Per-platform snapshots, offline trend charts, regression warnings and [decision tests](../tests/test_benchmark_history.py). |
 
 ## DCC Validator
 
@@ -163,8 +165,7 @@ The following ideas have no implementation commitment or release date.
 | 18 | Instrument history and comparison of successive calibrations. |
 | 19 | X.509 trust paths, revocation, timestamps and long-term signature validation. Existing signature checks do not establish chain trust. |
 
-Other ideas include broader unit algebra, browser performance comparisons
-and historical analysis of the [native benchmarks](benchmarks.md).
+Another candidate is broader unit algebra.
 
 When closing a phase, link its executable evidence here and update the
 [suite documentation](README.md) with its scope, limitations and test coverage. Use

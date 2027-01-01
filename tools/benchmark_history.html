@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DCC benchmark history</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 1360px; padding: 3vw; background: #f5f7f9; color: #162f42; font: 15px/1.5 system-ui }
+header, form, #summary { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem }
+header { justify-content: space-between }
+h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -.04em }
+p, #host { color: #475f6e }
+#summary { margin: 1.5rem 0 }
+#summary div { flex: 1; background: white; padding: .8rem 1rem; border-top: 3px solid currentColor; border-radius: 4px }
+strong { display: block; font-size: 1.5rem }
+.regression { color: #a52c15 }
+.improvement { color: #006952 }
+.collecting { color: #566a7b }
+form { margin-bottom: 1rem }
+input, select { font: inherit; color: inherit; background: white; border: 1px solid #bdcbd5; border-radius: 5px; padding: .5rem }
+input { flex: 1; min-width: 200px }
+section { overflow: auto; max-height: 65vh; background: white }
+table { width: 100%; text-align: right; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums }
+td, th { padding: .65rem .85rem; border-bottom: 1px solid #dde6eb; white-space: nowrap }
+th { position: sticky; top: 0; background: #1b384f; color: white; font-weight: 500 }
+th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 220px }
+small { display: block; color: #526977; font-size: 12px }
+tr:hover { background: #f3f8fa }
+svg { display: block; margin-left: auto }
+</style>
+<header><h1>DCC benchmark history</h1><span id="host"></span></header>
+<p>Lower is better. Each line ends at the current run. Hover over a point for its date, revision and value.</p>
+<div id="summary"></div>
+<form onsubmit="return false">
+  <input type="search" aria-label="Filter measurements" placeholder="Search a browser, library, case or profile">
+  <select id="group" aria-label="Workload"><option value="">All workloads</option>
+    <option value="native">Native conversions</option><option value="browser">Browser conversions</option>
+    <option value="crypto">Signatures</option></select>
+  <select id="status" aria-label="Result"><option value="">All results</option>
+    <option value="regression">Possible regressions</option><option value="improvement">Improvements</option>
+    <option value="stable">Stable</option><option value="collecting">Collecting baseline</option></select>
+  <select id="metric" aria-label="Measurement"><option value="">Time and memory</option>
+    <option value="medianNs">Median time</option><option value="peakRssBytes">Native peak RSS</option>
+    <option value="endRssBytes">Browser final RSS</option></select>
+  <output></output>
+</form>
+<section><table>
+<thead><tr><th>Measurement</th><th>History</th><th>Prior runs</th><th>Baseline</th><th>Now</th><th>Change</th><th>Result</th></tr></thead>
+<tbody></tbody></table></section>
+<p>The baseline uses the median of 3–10 comparable runs. A change must exceed 25%, three scaled median absolute deviations
+and either 0.1 ms or 8 MiB. Browser memory covers the full process tree at the end of the run.</p>
+<script type="application/json" id="data"><!-- report --></script>
+<script>
+const $ = selector => document.querySelector(selector);
+const report = JSON.parse($('#data').textContent);
+$('#host').textContent = [report.scope, report.platform].join(' · ');
+for (const [status, label] of Object.entries({ regression: 'Possible regressions', improvement: 'Improvements',
+                                               stable: 'Stable', collecting: 'Collecting baseline' })) {
+    const box = document.createElement('div');
+    box.className = status;
+    const count = document.createElement('strong');
+    count.textContent = report.counts[status] || 0;
+    box.append(count, label);
+    $('#summary').append(box);
+}
+function trend(row, format) {
+    const values = [...row.history, { run: report.run, value: row.current }];
+    const high = Math.max(...values.map(p => p.value));
+    const points = values.map((p, i) => [106 - (values.length - 1 - i) * 10, 32 - p.value / high * 26]);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    function shape(tag, attrs, parent = svg) {
+        const node = document.createElementNS(svg.namespaceURI, tag);
+        for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+        parent.append(node);
+        return node;
+    }
+    svg.setAttribute('width', 112);
+    svg.setAttribute('height', 36);
+    shape('polyline', { points: points.join(' '), stroke: 'currentColor', 'stroke-width': 1.5, fill: 'none' });
+    values.forEach(({run, value}, i) => {
+        const env = report.runs[run][row.group];
+        const node = shape('circle', { cx: points[i][0], cy: points[i][1], r: i === values.length - 1 ? 4 : 3,
+                                       fill: 'currentColor' });
+        shape('title', {}, node).textContent = [env.utc, String(env.suite || 'unknown').slice(0, 10), format(value)].join(' · ');
+    });
+    return svg;
+}
+report.rows.sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0));
+function render() {
+    const body = $('tbody');
+    body.replaceChildren();
+    const search = $('input').value.toLowerCase().trim().split(/\s+/);
+    for (const row of report.rows) {
+        if (['group', 'status', 'metric'].some(k => $('#'+k).value && $('#'+k).value !== row[k])) continue;
+        if (!search.every(s => row.label.toLowerCase().includes(s))) continue;
+        const time = row.metric === 'medianNs';
+        const format = value => time ? (value/1e6).toFixed(3) + ' ms' : (value/2**20).toFixed(1) + ' MiB';
+        const tr = body.insertRow();
+        const title = document.createElement('small');
+        title.textContent = row.group + ' · ' + (time ? 'Median' : row.group === 'browser' ? 'Final RSS' : 'Peak RSS');
+        tr.insertCell().append(title, row.label.split(' / ').slice(0, -1).join(' / '));
+        const graph = tr.insertCell();
+        graph.className = row.status;
+        graph.append(trend(row, format));
+        tr.insertCell().textContent = row.history.length;
+        tr.insertCell().textContent = row.baseline ? format(row.baseline) : '—';
+        tr.insertCell().textContent = format(row.current);
+        tr.insertCell().textContent = row.baseline ? row.changePercent.toFixed(1) + '%' : '—';
+        const status = tr.insertCell();
+        status.className = row.status;
+        status.textContent = row.status;
+    }
+    $('output').textContent = body.rows.length + ' measurements';
+}
+$('form').addEventListener('input', render);
+render();
+</script>
+</html>

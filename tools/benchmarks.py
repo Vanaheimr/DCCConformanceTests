@@ -101,7 +101,7 @@ def memory(pid):
     raise RuntimeError("Process working set measurements require Windows or Linux")
 
 
-def measure(command, request, timeout=120, *, stderr=None):
+def measure(command, request, timeout=120, *, stderr=None, read_memory=memory):
     # Both samples are OS counters, independent of allocator and collection policy.
     # Do not let response encoding and transport inflate the high-water mark.
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr) as proc:
@@ -114,7 +114,7 @@ def measure(command, request, timeout=120, *, stderr=None):
                 proc.stdin.flush()
                 if proc.stdout.readline().strip() != phase:
                     raise RuntimeError(f"Runner did not reach {phase.decode()} within {timeout}s")
-                readings.append(memory(proc.pid))
+                readings.append(read_memory(proc.pid))
                 proc.stdin.write(b"\n")
             output, _ = proc.communicate()
             if proc.returncode:
@@ -150,7 +150,7 @@ def memory_summary(readings):
                 peakRssBytes=peak, peakGrowthBytes=peak - initial_peak)
 
 
-def benchmark(cases, operations, warmup, samples):
+def workloads(cases, operations):
     xsd = validator()
     for case in cases:
         xml, canonical, binary = fixture(case)
@@ -160,16 +160,20 @@ def benchmark(cases, operations, warmup, samples):
         for operation in operations:
             source = xml if operation.startswith("xml-") else binary
             expected = canonical if operation.endswith("-xml") else binary
-            request = dict(operation=operation, input=base64.b64encode(source).decode("ascii"),
-                           warmup=warmup, samples=samples)
-            for peer, command in COMMANDS.items():
-                try:
-                    result = summarize(*measure(command, request), samples, expected)
-                except Exception as exc:
-                    raise RuntimeError(f"{case} {operation} {peer}: {exc}") from exc
-                yield dict(case=case, operation=operation, peer=peer, inputBytes=len(source),
-                           outputBytes=len(expected), inputSha256=hashlib.sha256(source).hexdigest(),
-                           outputSha256=hashlib.sha256(expected).hexdigest(), **result)
+            info = dict(case=case, operation=operation, inputBytes=len(source), outputBytes=len(expected),
+                        inputSha256=hashlib.sha256(source).hexdigest(), outputSha256=hashlib.sha256(expected).hexdigest())
+            yield info, base64.b64encode(source).decode("ascii"), expected
+
+
+def benchmark(cases, operations, warmup, samples):
+    for info, source, expected in workloads(cases, operations):
+        request = dict(operation=info["operation"], input=source, warmup=warmup, samples=samples)
+        for peer, command in COMMANDS.items():
+            try:
+                result = summarize(*measure(command, request), samples, expected)
+            except Exception as exc:
+                raise RuntimeError(f"{info['case']} {info['operation']} {peer}: {exc}") from exc
+            yield dict(info, peer=peer, **result)
 
 
 def metadata():
@@ -177,7 +181,11 @@ def metadata():
         return subprocess.check_output(cmd, encoding="utf-8").strip()
 
     revisions = {name: output("git", "-C", f"libs/{name}", "rev-parse", "HEAD") for name in COMMANDS}
-    return dict(utc=datetime.now(timezone.utc).isoformat(), system=platform.platform(),
+    cpu = platform.processor()
+    if sys.platform.startswith("linux"):
+        cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                    if line.startswith("model name")), cpu)
+    return dict(cpu=cpu, utc=datetime.now(timezone.utc).isoformat(), system=platform.platform(),
                 machine=platform.machine(), logicalCpus=os.cpu_count(), python=platform.python_version(),
                 node=output("node", "--version"), dotnetSdk=output("dotnet", "--version"),
                 rustc=output("rustc", "--version"), suite=output("git", "rev-parse", "HEAD"),

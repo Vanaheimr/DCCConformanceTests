@@ -1,6 +1,7 @@
 """Whole-document XMLDSig and COSE benchmarks with fresh, process-local keys."""
 import argparse
 import base64
+import hashlib
 import json
 import os
 import statistics
@@ -165,7 +166,9 @@ def main():
     environment = metadata()
     rows, checks = benchmark(selected, args.warmup, args.samples)
     report = dict(version=1, environment=environment, profiles=selected, warmup=args.warmup,
-                  samples=args.samples, rows=rows, crossChecks=checks)
+                  samples=args.samples, rows=rows, crossChecks=checks,
+                  inputSha256=hashlib.sha256((VOLTAGE / "canonical.xml").read_bytes()).hexdigest(),
+                  payloadSha256=hashlib.sha256((VOLTAGE / "certificate.cbor").read_bytes()).hexdigest())
     table = markdown(report)
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
