@@ -1,6 +1,7 @@
 //! Batch adapter for the supported DCC.RS profiles. Comparisons live in Python.
 use serde_json::{json, Value};
 mod benchmark;
+mod crypto_benchmark;
 mod decisions;
 mod signatures;
 mod simulation;
@@ -232,6 +233,9 @@ fn main() -> Result<()> {
 
 fn batch() -> Result<()> {
     let mode = std::env::args().nth(1).ok_or("missing mode")?;
+    if mode == "--crypto-benchmark" {
+        return crypto_benchmark::run();
+    }
     if mode == "--benchmark" {
         return benchmark::run();
     }

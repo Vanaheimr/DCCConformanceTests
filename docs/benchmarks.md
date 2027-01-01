@@ -72,3 +72,73 @@ Compare like workloads on the same host and inspect repeated runs before
 attributing changes to a library. Missing samples, inconsistent memory
 counters, failed processes and incorrect outputs fail the job. There are
 no speed or memory ranking thresholds.
+
+## Rust validation and serialization
+
+DCC.RS prepares the XSD validator once per thread. Validation of each input
+starts a fresh run, including fresh ID tables and diagnostics. Reconstructing
+an mCBOR certificate requires a full schema check of its XML representation,
+an exact canonical XML comparison and a deterministic CBOR comparison.
+The immutable model can then emit the same XML without repeating that
+schema check. Changed XML, edited drafts and stricter limits still get
+their applicable checks.
+
+For before/after comparisons use the same release build settings, fixture
+digests, host, warm-up and sample counts. Compare per-case medians.
+A median of speed ratios gives each workload equal weight. Do not mix
+timings from different operating systems or build configurations.
+
+## Signature benchmarks
+
+Run the [crypto controller](../tools/crypto_benchmarks.py) separately after
+the build. The output files are independent of the conversion benchmarks
+and `results/report.json`.
+
+```sh
+python -m tools.crypto_benchmarks
+python -m tools.crypto_benchmarks --extended
+python -m tools.crypto_benchmarks --profile ml-dsa-65+p256 --warmup 2 --samples 10
+```
+
+CI measures 21 profiles. Nightly measures [all 94](signatures.md#private-key-exchange),
+including the 18 atomic composites and 35 ordered dual combinations. Each
+profile gets a fresh process in [Rust](../runners/rust/src/crypto_benchmark.rs),
+[.NET](../runners/net/CryptoBenchmark.cs) and [Node.js](../runners/crypto-benchmark.mjs).
+The .NET runner uses the platform implementation for composite and SLH-DSA
+keys where available, and DCC.Portable otherwise. EdDSA uses the portable
+key API. The report records the selected runner. The separate key exchange
+tests cover additional providers.
+
+Each process loads the same [voltage certificate](../vectors/golden/voltage)
+and runs one warm-up and three measured cycles by default. Each cycle
+creates fresh keys. The timed operations for dual profiles include both
+components in profile order.
+
+| Stage | Work included |
+| --- | --- |
+| `generate` | Create the key or pair and extract public SPKI. |
+| `export` | Export local, unencrypted PKCS#8 DER. No password derivation or transport. |
+| `import` | Import that DER and extract SPKI again. Compare to the original outside the timer. |
+| `xmlSign` | Serialize and sign the certificate with the imported key or keys. |
+| `xmlVerify` | Verify XMLDSig using independent pins from the original keys and the profile policy. |
+| `coseSign` | Encode mCBOR-DCC and create an attached COSE_Sign with the imported keys. |
+| `coseVerify` | Verify COSE_Sign using the same pins and policy. |
+
+These measurements include each public API's own serialization, validation
+and provider overhead. Public verifier setup is outside the timers. The
+process memory counters cover all seven stages together. A three-sample
+p95 is the largest sample. Use longer runs for latency distributions.
+
+Every cycle must authenticate both signatures. The controller checks the
+last public sample against the XSD, unsigned source, frozen mCBOR bytes,
+protected algorithms and embedded SPKIs. The two other libraries must
+authenticate it in both formats with the original pins. This gives 252
+directed checks in CI and 1,128 in Nightly. Failures invalidate the run.
+Private keys and DER stay in their creating process. Reports exclude public
+proofs, SPKIs and raw runner errors as well.
+
+`results/crypto-benchmarks.json` contains raw nanosecond samples, median,
+p95, operations per second, memory counters and environment information.
+`results/crypto-benchmarks.md` lists median milliseconds by profile and
+runner. The GitHub summary gives the median of profile medians for each
+stage and the highest observed process peak for each implementation.

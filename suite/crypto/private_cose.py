@@ -19,11 +19,8 @@ ALGORITHMS = {
 FIXTURE = golden.ROOT / "voltage"
 
 
-def component(raw, profile, pin, payload):
-    """Check the deterministic envelope and locate the original COSE_Signature bytes."""
-    _, attached, [signer] = golden.cose_parts(raw)
-    if attached != payload:
-        raise ValueError("Unexpected mCBOR-DCC payload")
+def check_signer(signer, profile, pin):
+    """Check algorithm, public key and signature shape before verification."""
     protected, headers, signature = signer
     if protected != golden.encode({1: ALGORITHMS.get(profile, profile)}):
         raise ValueError("Unexpected protected algorithm")
@@ -31,6 +28,14 @@ def component(raw, profile, pin, payload):
         raise ValueError("Unexpected embedded SPKI")
     if not isinstance(signature, bytes) or not signature:
         raise ValueError("Missing signature")
+
+
+def component(raw, profile, pin, payload):
+    """Check the deterministic envelope and locate the original COSE_Signature bytes."""
+    _, attached, [signer] = golden.cose_parts(raw)
+    if attached != payload:
+        raise ValueError("Unexpected mCBOR-DCC payload")
+    check_signer(signer, profile, pin)
     # Tag 98 contains a definite-length array of one signer. Only this array
     # length changes during co-signing. Keep all signed byte strings verbatim.
     offset = len(raw) - len(golden.encode(signer))

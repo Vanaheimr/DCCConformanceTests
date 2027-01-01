@@ -92,6 +92,9 @@ protection. Keys are ephemeral.
 
 ## Private key exchange
 
+For timings of key generation, PKCS#8 export and import, signing and verification,
+see the [signature benchmarks](benchmarks.md#signature-benchmarks).
+
 The native DCC.RS, DCC.NET and Node.js DCC.TS runners exchange fresh,
 encrypted PKCS#8 keys in all six directions. The importer signs the same
 certificate twice with the imported key, once as XMLDSig and once as

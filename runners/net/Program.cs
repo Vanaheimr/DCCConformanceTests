@@ -8,6 +8,11 @@ using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
 Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args.Contains("--crypto-benchmark"))
+{
+    CryptoBenchmark.Run(args.Contains("--portable") ? CompositeSignatureProvider.Portable : CompositeSignatureProvider.DotNet);
+    return;
+}
 if (args.Contains("--benchmark"))
 {
     Benchmark.Run();

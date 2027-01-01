@@ -49,6 +49,9 @@ also guard phase lists, constants and imaginary components in all three librarie
 | R20 | Implemented | [Browser replay and fresh signatures](generation.md#browser-exchange) with Rust WebAssembly and TypeScript in Chromium, Firefox and WebKit. All three native readers verify browser output. |
 | R21 | Implemented | [XMLDSig and COSE proofs after private key exchange](signatures.md#private-key-exchange) for all 94 profiles in six directions. Each exporter checks both signatures with its original keys. |
 | R22 | Implemented | [Performance and memory benchmarks](benchmarks.md) for four XML and mCBOR-DCC conversions in Rust, .NET and Node.js. [CI and Nightly](../tools/benchmarks.py) verify exact outputs and report distributions and peak resident memory. |
+| R23 | Deferred | Prepare publication on crates.io and a standalone npm package for WebAssembly. |
+| R24 | Implemented in DCC.RS | [Reuse compiled validation models and avoid duplicate XML checks](benchmarks.md#rust-validation-and-serialization). Retain schema validation, resource limits and byte comparisons. |
+| R25 | Implemented | [Signature benchmarks](benchmarks.md#signature-benchmarks) for all 94 profiles in three implementations, seven stages and authenticated cross-verification in both formats. |
 
 ## DCC Validator
 
@@ -160,8 +163,8 @@ The following ideas have no implementation commitment or release date.
 | 18 | Instrument history and comparison of successive calibrations. |
 | 19 | X.509 trust paths, revocation, timestamps and long-term signature validation. Existing signature checks do not establish chain trust. |
 
-Other ideas include broader unit algebra and extending the [native benchmarks](benchmarks.md)
-to post-quantum signing and verification.
+Other ideas include broader unit algebra, browser performance comparisons
+and historical analysis of the [native benchmarks](benchmarks.md).
 
 When closing a phase, link its executable evidence here and update the
 [suite documentation](README.md) with its scope, limitations and test coverage. Use

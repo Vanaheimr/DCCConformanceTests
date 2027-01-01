@@ -60,6 +60,6 @@ upstream implementations while keeping the PTB schema pinned.
 
 - [Running tests, replaying failures and reading reports](docs/running.md)
 - [Suite index](docs/README.md) and [implementation coverage](docs/implementations.md)
-- [Native performance and memory benchmarks](docs/benchmarks.md)
+- [Conversion, signature and memory benchmarks](docs/benchmarks.md)
 - [Browser and npm package tests](docs/browsers.md)
 - [Known findings](docs/FINDINGS.md) and [roadmap](docs/ROADMAP.md)

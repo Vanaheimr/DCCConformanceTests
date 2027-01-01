@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::time::Instant;
 use vanaheimr_dcc::{mcbor::McborDocument, Document};
 
-fn barrier(name: &str) -> Result<()> {
+pub(super) fn barrier(name: &str) -> Result<()> {
     println!("{name}");
     io::stdout().flush()?;
     if io::stdin().read_line(&mut String::new())? == 0 {

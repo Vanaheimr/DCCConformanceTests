@@ -102,7 +102,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: ${{ inputs.nightly && 90 || 50 }}
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
       PYTHONUTF8: '1'
@@ -176,6 +176,8 @@ jobs:
           python conformance.py --strict --export --seed ${{ inputs.nightly && github.run_number || 340 }} ${{ inputs.nightly && '--extended' || '' }} ${{ (inputs.nightly || runner.os == 'Linux') && '--require-pq' || '' }}
       - name: Compare native XML and mCBOR-DCC performance and peak memory
         run: python -m tools.benchmarks ${{ inputs.nightly && '--extended' || '' }}
+      - name: Measure key operations and authenticated XMLDSig and COSE
+        run: python -m tools.crypto_benchmarks ${{ inputs.nightly && '--extended' || '' }}
       - name: Exchange signed DCCs with Chromium, Firefox and WebKit
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then

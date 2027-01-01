@@ -7,7 +7,7 @@ internal static class Benchmark
 {
     private record Request(string operation, byte[] input, int warmup, int samples);
 
-    private static void Barrier(string name)
+    internal static void Barrier(string name)
     {
         Console.WriteLine(name);
         if (Console.ReadLine() is null)

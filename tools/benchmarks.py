@@ -101,10 +101,10 @@ def memory(pid):
     raise RuntimeError("Process working set measurements require Windows or Linux")
 
 
-def measure(command, request, timeout=120):
+def measure(command, request, timeout=120, *, stderr=None):
     # Both samples are OS counters, independent of allocator and collection policy.
     # Do not let response encoding and transport inflate the high-water mark.
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr) as proc:
         timer = threading.Timer(timeout, proc.kill)
         timer.start()
         try:
@@ -129,16 +129,24 @@ def measure(command, request, timeout=120):
 def summarize(response, readings, samples, expected):
     if base64.b64decode(response["output"], validate=True) != expected:
         raise ValueError("Converted bytes differ from independent reference")
-    times = response["samplesNs"]
-    if len(times) != samples or not all(type(t) is int and t > 0 for t in times):
+    summary = timing_summary(response["samplesNs"], samples)
+    summary["documentsPerSecond"] = summary.pop("operationsPerSecond")
+    return summary | memory_summary(readings)
+
+
+def timing_summary(times, samples):
+    if not isinstance(times, list) or len(times) != samples or not all(type(t) is int and t > 0 for t in times):
         raise ValueError("Missing or invalid timing samples")
+    return dict(samplesNs=times, medianNs=statistics.median(times),
+                p95Ns=sorted(times)[math.ceil(samples * .95) - 1],
+                operationsPerSecond=1e9 * samples / sum(times))
+
+
+def memory_summary(readings):
     (start, initial_peak), (end, peak) = readings
     if not (0 < start <= initial_peak <= peak and 0 < end <= peak):
         raise ValueError("Inconsistent process memory counters")
-    return dict(samplesNs=times, medianNs=statistics.median(times),
-                p95Ns=sorted(times)[math.ceil(samples * .95) - 1],
-                documentsPerSecond=1e9 * samples / sum(times),
-                startRssBytes=start, endRssBytes=end, initialPeakRssBytes=initial_peak,
+    return dict(startRssBytes=start, endRssBytes=end, initialPeakRssBytes=initial_peak,
                 peakRssBytes=peak, peakGrowthBytes=peak - initial_peak)
 
 

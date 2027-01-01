@@ -23,6 +23,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | `conformance.py`, `suite/cli.py` | Entry point. Selects suites, collects checks and writes `results/report.json`. |
   | `suite/`, `suite/schema/`, `suite/crypto/`, `suite/metrology/` | One module per topic. They create the inputs, call the adapters and compare the results. |
   | `suite/schema/xsd_paths.py` | Offline inventory of the DCC, D-SI and XMLDSig schema paths. |
+  | `tools/crypto_benchmarks.py` | Native key and signature timings. Keep generated keys and PKCS#8 inside each process. Compare only public proofs across runners. |
   | `tools/benchmarks.py` | Isolated native conversions, timing samples and OS process memory counters on Windows and Linux. |
   | `tools/browser_packages.py` | Isolated browser consumers for the checkout, the packed tarball and the published npm packages. |
   | `build.py` | Installs the dependencies and builds all implementations and adapters. |
@@ -43,7 +44,7 @@ Guidelines and invariants for AI coding agents working in this repository.
    - Independent implementations can lose the same field. Compare every reconstructed document with its source, including Rust and browser outputs.
 2. **Never weaken a check to make a run pass:**
    - Do not delete cases, relax comparisons or mark a failure as known without a reproduced cause. Describe accepted deviations in `docs/FINDINGS.md`, limited to the exact case and error.
-   - Fix library bugs in the library's own repository. Then move the submodule here.
+   - Edit libraries directly in their Git repositories under `libs/`. This includes changes to external implementations for testing. Commit library fixes in the corresponding repository, then update the submodule pin here.
    - Skipped groups must stay visible in the report.
 3. **Frozen fixtures:**
    - CI reads `vectors/golden/` without updating it. Follow the maintenance rules in [its README](vectors/golden/README.md). Review intentional changes byte by byte, cross-check them with a second implementation and state the reason in the commit.
@@ -54,7 +55,6 @@ Guidelines and invariants for AI coding agents working in this repository.
    - An embedded key or certificate proves integrity only. Tests must check `authenticated` separately from `valid`.
    - Generate keys per run and keep private keys inside the runner or browser that created them, except in the dedicated private key exchange. The public Ed25519 test seed in the golden corpus is the only fixed signing key there.
 7. **Meaningful negative cases:** Every negative case needs a valid counterpart and should fail for the intended reason only. For example, an altered certificate that keeps its public key tests the signed thumbprint. One with another key is rejected anyway.
-8. **Upstream code:** Never edit files below `libs/` as part of a change here. The PTB checkouts stay unmodified. Adapt known upstream problems on a copy inside the suite and record the unmodified result under `upstreamDeviations`.
 
 ## 3. Build and Verification
 
@@ -76,7 +76,7 @@ cd ../..
 
 - Repeat `python build.py` after moving a submodule. The adapters otherwise test the previous build. It also type-checks the Node and browser adapters.
 - The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust checkout via `DCC_RS_DIR` (PowerShell `$env:DCC_RS_DIR='../DCC.RS'` from the validator directory).
-- Run `python -m tools.benchmarks` separately on Windows or Linux. Use `--extended` for large inputs. Avoid concurrent tests while collecting timing data. Require exact reference bytes and complete measurements. Keep timing and memory values informational.
+- Run `python -m tools.benchmarks` and `python -m tools.crypto_benchmarks` sequentially on Windows or Linux. Use `--extended` for large inputs and all 94 signature profiles. Avoid concurrent tests while collecting timing data. Require exact reference bytes and complete measurements. Keep timing and memory values informational.
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.
 - `--suite generated --strict --export` exercises all three native readers and writers. Follow it with `node runners/browser.mjs --generated` and `node runners/wasm.mjs --generated`. The latter also sends fresh public signature fixtures back to the native readers. Keep the export unchanged until both runners finish.

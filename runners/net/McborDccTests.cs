@@ -78,48 +78,55 @@ internal static class McborDccTests
         _ => throw new ArgumentException(profile)
     };
 
-    private static (DCCSigningCredential Credential, string Spki, IDisposable Key) CreateSigner(
-        string alg, CompositeSignatureProvider provider)
+    internal static (DCCSigningCredential Credential, string Spki, IDisposable Key) CreateSigner(
+        string alg, CompositeSignatureProvider provider, byte[]? pkcs8 = null)
     {
         if (alg.StartsWith("mldsa", StringComparison.Ordinal))
         {
-            var comp = DCCCompositeKey.GenerateKey(ResolveComposite(alg), provider);
+            var comp = pkcs8 == null ? DCCCompositeKey.GenerateKey(ResolveComposite(alg), provider)
+                : DCCCompositeKey.ImportPkcs8PrivateKey(pkcs8, provider);
             var spki = Convert.ToBase64String(comp.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromCompositeMLDsa(comp), spki, comp);
         }
         if (alg.StartsWith("hash-ml-dsa-", StringComparison.Ordinal))
         {
-            var hml = DCCMLDsaKey.GenerateHashKey(ResolveMLDsa(alg), MlProvider(provider));
+            var hml = pkcs8 == null ? DCCMLDsaKey.GenerateHashKey(ResolveMLDsa(alg), MlProvider(provider))
+                : DCCMLDsaKey.ImportHashPkcs8PrivateKey(pkcs8, MlProvider(provider));
             var spki = Convert.ToBase64String(hml.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromHashMLDsa(hml), spki, hml);
         }
         if (alg.StartsWith("ml-dsa-", StringComparison.Ordinal))
         {
-            var pq = MLDsa.GenerateKey(ResolveMLDsa(alg));
+            var pq = pkcs8 == null ? MLDsa.GenerateKey(ResolveMLDsa(alg))
+                : MLDsa.ImportPkcs8PrivateKey(pkcs8);
             var spki = Convert.ToBase64String(pq.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromMLDsa(pq), spki, pq);
         }
         if (alg.StartsWith("hash-slh-dsa-", StringComparison.Ordinal))
         {
-            var hslh = DCCSlhDsaKey.GenerateHashKey(ResolveSlhDsa(alg), SlhProvider(provider));
+            var hslh = pkcs8 == null ? DCCSlhDsaKey.GenerateHashKey(ResolveSlhDsa(alg), SlhProvider(provider))
+                : DCCSlhDsaKey.ImportHashPkcs8PrivateKey(pkcs8, SlhProvider(provider));
             var spki = Convert.ToBase64String(hslh.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromHashSlhDsa(hslh), spki, hslh);
         }
         if (alg.StartsWith("slh-dsa-", StringComparison.Ordinal))
         {
-            var slh = DCCSlhDsaKey.GenerateKey(ResolveSlhDsa(alg), SlhProvider(provider));
+            var slh = pkcs8 == null ? DCCSlhDsaKey.GenerateKey(ResolveSlhDsa(alg), SlhProvider(provider))
+                : DCCSlhDsaKey.ImportPkcs8PrivateKey(pkcs8, SlhProvider(provider));
             var spki = Convert.ToBase64String(slh.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromSlhDsa(slh), spki, slh);
         }
         if (alg is "ed25519" or "ed448")
         {
-            var ed = DCCPortableEdDsa.GenerateKey(alg == "ed25519" ? DCCEdDsaAlgorithm.Ed25519 : DCCEdDsaAlgorithm.Ed448);
+            var ed = pkcs8 == null ? DCCPortableEdDsa.GenerateKey(alg == "ed25519" ? DCCEdDsaAlgorithm.Ed25519 : DCCEdDsaAlgorithm.Ed448)
+                : DCCPortableEdDsa.ImportPkcs8PrivateKey(pkcs8);
             var spki = Convert.ToBase64String(ed.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromEdDsa(ed), spki, ed);
         }
         if (alg.Contains("rsa", StringComparison.Ordinal))
         {
-            var rsa = RSA.Create(3072);
+            var rsa = pkcs8 == null ? RSA.Create(3072) : RSA.Create();
+            if (pkcs8 != null) rsa.ImportPkcs8PrivateKey(pkcs8, out _);
             var hash = alg.Contains("384") ? HashAlgorithmName.SHA384
                      : alg.Contains("512") ? HashAlgorithmName.SHA512
                      : HashAlgorithmName.SHA256;
@@ -129,17 +136,18 @@ internal static class McborDccTests
             var spki = Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo());
             return (DCCSigningCredential.FromRSA(rsa, hash, padding), spki, rsa);
         }
-        var ec = ECDsa.Create(alg switch
+        var ec = pkcs8 == null ? ECDsa.Create(alg switch
         {
             "p256" => ECCurve.NamedCurves.nistP256,
             "p384" => ECCurve.NamedCurves.nistP384,
             "p521" => ECCurve.NamedCurves.nistP521,
             _ => throw new ArgumentException(alg)
-        });
+        }) : ECDsa.Create();
+        if (pkcs8 != null) ec.ImportPkcs8PrivateKey(pkcs8, out _);
         return (DCCSigningCredential.FromECDsa(ec), Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo()), ec);
     }
 
-    private static (DCCVerificationKey Key, IDisposable Inner) ImportVerifier(
+    internal static (DCCVerificationKey Key, IDisposable Inner) ImportVerifier(
         string alg, byte[] spki, CompositeSignatureProvider provider)
     {
         if (alg.StartsWith("mldsa", StringComparison.Ordinal))
