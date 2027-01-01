@@ -1,6 +1,6 @@
 // Generate both formats inside this engine. Only public SPKIs and the
 // original signed documents cross the Playwright boundary.
-async function issue(xml) {
+export async function issue(xml) {
     const { ts, rs } = globalThis;
     const signer = new rs.Signer('p256');
     try {

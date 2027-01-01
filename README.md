@@ -21,6 +21,8 @@ Schematron, first-order GUM, scalar and joint Monte Carlo propagation,
 and [scalar and joint DCC statement checks](docs/metrology.md#conformity-statements-in-complete-certificates).
 All three also check [verification verdicts and resource limits](docs/verification.md).
 Rust and TypeScript repeat these checks and exchange statements in the browser.
+[Generated certificates and mutations](docs/generation.md) exercise all three
+implementations and both browser APIs, including freshly signed XML and COSE.
 The [WebAssembly tests](docs/browsers.md#rust-webassembly) and
 [DCCValidator](https://github.com/Vanaheimr/DCCValidator) run Rust and
 TypeScript side by side in Chromium, Firefox and WebKit.

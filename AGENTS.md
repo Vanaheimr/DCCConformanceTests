@@ -27,7 +27,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | `build.py` | Installs the dependencies and builds all implementations and adapters. |
   | `tools/ptb_diagnostics.py` | GitHub Actions checkout diagnostics. |
   | `runners/rust/` | Native adapter for DCC.RS. |
-  | `runners/wasm.mjs` | Direct DCC.RS WebAssembly and DCC.TS checks, including `--verification` and `--resources`, in Chromium, Firefox and WebKit. |
+  | `runners/wasm.mjs` | Direct DCC.RS WebAssembly and DCC.TS checks, including `--generated`, `--verification` and `--resources`, in Chromium, Firefox and WebKit. |
   | `runners/net/` | .NET adapter for DCC.NET, DCC.Portable and COSE.NET. |
   | `runners/*.mjs`, `runners/*.mts` | Node and browser adapters for DCC.TS, `@vanaheimr/cose` and dcc-js. |
   | `vectors/` | Shared inputs, expected values and the frozen corpus in `vectors/golden/`. |
@@ -77,6 +77,7 @@ cd ../..
 - The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust checkout via `DCC_RS_DIR` (PowerShell `$env:DCC_RS_DIR='../DCC.RS'` from the validator directory).
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.
+- `--suite generated --strict --export` exercises all three native readers and writers. Follow it with `node runners/browser.mjs --generated` and `node runners/wasm.mjs --generated`. The latter also sends fresh public signature fixtures back to the native readers. Keep the export unchanged until both runners finish.
 - `--suite private-keys` isolates the encrypted PKCS#8 exchanges that also run under `signatures`. Use `--extended --require-pq` for all 94 profiles. Keep passwords, comparison keys, tags and PEM out of diagnostics and artifacts.
 - `--strict` also fails on known deviations. `--require-pq` fails if .NET ML-DSA is unavailable. CI uses it on Linux and Nightly uses it on both platforms.
 - Run `--extended` for changes to signature profiles, mutations or vectors. Nightly covers this scope and also updates every submodule except `xsd-dcc` to its remote default branch.

@@ -9,9 +9,10 @@ import cbor2
 from lxml import etree as ET
 
 from suite.cli import NET, PTB, validator
-from suite.generated_signatures import selected, variants
+from suite.generated_browser import exchange
+from suite.generated_signatures import MODELS, assess, controls, selected, variants
 from suite.generated_suite import DEFAULT_SEED, FAMILIES, compare, exercise, generate, indices, minimize, smaller, xml
-from suite.crypto.signatures import LIBRARY
+from suite.crypto.signatures import LIBRARY, NET as DOTNET, RUST
 from vectors import DCC, SI, generated
 from vectors.generated_mutations import mutations
 from suite.schema.xsd_paths import Schema, snapshot
@@ -88,7 +89,10 @@ class GeneratedCertificates(unittest.TestCase):
             root = Path(folder)
             summary = exercise(adapter, check, self.xsd, False, True, 340, case="4", results=root)
             [reduction] = summary["reductions"]
-            self.assertEqual(failed, ["generated/340/4/DCC.TS/xml/fields"])
+            expected = ["generated/340/4/DCC.TS/xml/fields"]
+            expected.extend(f"generated/340/4/{writer}/xml->{reader}/fields"
+                            for writer in MODELS for reader in MODELS if LIBRARY in (writer, reader))
+            self.assertCountEqual(failed, expected)
             self.assertEqual(reduction["property"], "DCC.TS/xml/fields")
             self.assertLess(reduction["reducedBytes"], reduction["originalBytes"])
             self.assertLessEqual(reduction["attempts"], 40)
@@ -98,10 +102,101 @@ class GeneratedCertificates(unittest.TestCase):
             exported = json.loads((root / "generated.json").read_text(encoding="utf8"))
             self.assertEqual(exported["cases"]["4"]["xml"], xml(generate(340, 4)))
 
+    def test_nine_paths_per_format_and_rust_replay(self):
+        calls = []
+
+        def adapter(model, inputs, *flags):
+            calls.append((model, flags))
+            rows = {}
+            for key, text in inputs.items():
+                if flags == ("--validate",):
+                    rows[key] = {"valid": True, "streamValid": True}
+                    continue
+                if flags == ("--mcbor-dcc-decode",):
+                    text = bytes.fromhex(text).decode()
+                if model == RUST:
+                    self.assertIn(flags, [("--document",), ("--mcbor-dcc-encode",), ("--mcbor-dcc-decode",)])
+                rows[key] = {"xml": text, "hex": text.encode().hex()}
+            return rows
+
+        self.assertEqual(set(MODELS), {DOTNET, LIBRARY, RUST})
+        docs = {"17": generate(340, 17)}
+        valid = {"17": True}
+        results, _ = compare(adapter, self.xsd, docs, valid)
+        self.assertTrue(all(results["17"].values()))
+        for writer in MODELS:
+            for reader in MODELS:
+                for path in (f"{writer}/xml->{reader}/fields", f"{writer}->{reader}/canonical",
+                             f"{writer}->{reader}/bytes"):
+                    self.assertTrue(results["17"][path])
+        calls.clear()
+        path = f"{RUST}/xml->{LIBRARY}/fields"
+        replay, _ = compare(adapter, self.xsd, docs, valid, only=path)
+        self.assertTrue(replay["17"][path])
+        self.assertEqual(calls, [(RUST, ("--document",)), (LIBRARY, ())])
+
+    def test_rust_canonical_difference_is_reducible_even_with_equal_columns(self):
+        doc = generate(340, 17)
+
+        def expand(model, inputs, flag):
+            self.assertEqual(flag, "--mcbor-dcc-encode")
+            value = inputs["17"]
+            if model == RUST:
+                value = value.replace(">0.3000<", ">0.3000 0.3000 0.3000<")
+            return {"17": {"xml": value, "hex": "01"}}
+
+        for peer in (DOTNET, LIBRARY):
+            path = f"{peer}={RUST}/writer-canonical"
+            result, _ = compare(expand, self.xsd, {"17": doc}, {"17": True}, only=path)
+            self.assertTrue(result["17"][RUST + "/canonical/fields"])
+            self.assertFalse(result["17"][path])
+
+    def test_rust_rejection_is_required_for_a_negative_mutation(self):
+        def accepts(model, inputs, flag):
+            self.assertEqual(flag, "--validate")
+            return {k: {"valid": model == RUST, "streamValid": False} for k in inputs}
+
+        doc = generate(340, 100)
+        _, edit = mutations(self.schema, doc, 340, 100)
+        result, _ = compare(accepts, self.xsd, {"100": edit.doc}, {"100": False})
+        self.assertEqual([k for k, ok in result["100"].items() if not ok], ["DCC.RS/validation"])
+
+    def test_browser_replay_requires_the_original_stratified_sample(self):
+        source = {"seed": 340, "cases": {"100": {"xml": xml(generate(340, 100))}}}
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            exchange(None, self.xsd, source, {})
+        source["cases"]["100"]["xml"] = xml(generate(341, 100))
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            exchange(None, self.xsd, source, {"100": {}})
+
+    def test_browser_controls_require_all_readers_to_distinguish_trust(self):
+        doc = generate(340, 100)
+        payload = doc.findtext(".//" + DCC + "uniqueIdentifier").encode()
+        raw = cbor2.dumps(cbor2.CBORTag(98, [b"", {}, payload, [[b"", {}, b"signature"]]]))
+        cases = controls("cose", {"keys": ["public"], "hex": raw.hex()}, doc, payload.hex(), self.xsd)
+        self.assertEqual(set(cases), {"trusted", "embedded", "changed-payload", "changed-signature"})
+        self.assertIsNone(cases["embedded"]["request"]["keys"])
+        self.assertEqual(cases["trusted"]["request"]["keys"], ["public"])
+        self.assertTrue(cases["trusted"]["expected"]["authenticated"])
+        self.assertFalse(cases["embedded"]["expected"]["authenticated"])
+        self.assertEqual(cases["changed-payload"]["expected"]["integrity"], "invalid")
+
+        def adapter(reader, inputs, flag):
+            self.assertEqual(flag, "--assessment")
+            return {k: dict(integrity="valid", authenticated=reader == RUST, keyTrust="untrusted",
+                            schema="valid") for k in inputs}
+
+        outcome = {"100": {}}
+        assess(adapter, {"100/signed/browser-ts/cose/embedded": cases["embedded"]}, outcome)
+        self.assertEqual(len(outcome["100"]), 12)
+        self.assertEqual([name for name, ok in outcome["100"].items() if not ok],
+                         ["signed/browser-ts/cose/embedded/DCC.RS/authenticated"])
+
     def test_stratified_sample_and_replay(self):
         for extended, count in ((False, 100), (True, 1000)):
             ids = indices(extended)
             self.assertEqual(len(set(ids)), count)
+            self.assertEqual(sum(selected(i) for i in ids), 114 if extended else 10)
             self.assertTrue(set(range(20 if not extended else 100)).issubset(ids))
             signed = {i % 10 for i in ids if selected(i)}
             self.assertEqual(signed, set(range(len(generated.FAMILIES))))
@@ -138,7 +233,7 @@ class GeneratedCertificates(unittest.TestCase):
                                          "repeat", "duplicate-singleton", "reverse-order",
                                          "valid-id", "invalid-id", "valid-item", "invalid-item"})
 
-    def test_nested_measurement_loss_detected_even_when_both_writers_agree(self):
+    def test_nested_measurement_loss_detected_even_when_all_writers_agree(self):
         doc = generate(340, 109)
 
         def drop(*args):
@@ -148,7 +243,7 @@ class GeneratedCertificates(unittest.TestCase):
             self.assertTrue(self.xsd.validate_tree(changed).is_valid)
             return {"109": {"xml": xml(changed)}}
 
-        for writer in ("DCC.NET", LIBRARY):
+        for writer in MODELS:
             path = writer + "/xml/fields"
             verdict, _ = compare(drop, self.xsd, {"109": doc}, {"109": True}, only=path)
             self.assertIs(verdict["109"][path], False)

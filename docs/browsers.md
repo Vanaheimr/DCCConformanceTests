@@ -73,9 +73,18 @@ python conformance.py --suite rust --strict --export
 node runners/wasm.mjs --rust
 python conformance.py --suite schematron --strict --export
 node runners/wasm.mjs --schematron
+python conformance.py --suite generated --strict --export
+node runners/browser.mjs --generated
+node runners/wasm.mjs --generated
 ```
 
 After a full export, run `node runners/wasm.mjs` without a selector.
+The [generated matrix](generation.md#browser-exchange) runs both browser
+implementations against every base case, mutation, fixed regression and
+native signature scenario. The WebAssembly runner also calls Python to
+check freshly signed browser documents in .NET, Node and native Rust.
+Keep the virtual environment active and the corresponding export in place.
+
 The metrology run compares Rust/Wasm with the Python references and live
 DCC.TS for first-order GUM, uncertainty budgets, calibration curves,
 permissible errors, GUM validation and JCGM 106. The table checks run

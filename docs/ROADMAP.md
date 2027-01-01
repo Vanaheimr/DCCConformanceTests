@@ -23,7 +23,7 @@ CI and Nightly exchange complete XML and mCBOR-DCC certificates in both directio
 with DCC.NET and DCC.TS. All three run the first-order GUM reference models.
 The [signed-zero profile](MCBOR-DCC.md#31-exact-decimals--ieee-non-finite-tokens-dsinumber)
 covers scales 0–28. Three [fixed Nightly cases](generation.md#generated-certificates-and-reduction)
-also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS.
+also guard phase lists, constants and imaginary components in all three libraries.
 
 | ID | State | Scope |
 | --- | --- | --- |
@@ -45,6 +45,8 @@ also guard phase lists, constants and imaginary components in DCC.NET and DCC.TS
 | R16 | Implemented | [Scalar and joint decisions](metrology.md#conformity-statements-in-complete-certificates), specific and global joint risks and XML/mCBOR-DCC statement checks in native Rust and WebAssembly. [Direct browser exchanges](browsers.md#rust-webassembly) with DCC.TS and DCC.NET. |
 | R17 | Implemented | [Verification verdicts and resource limits](verification.md) across all three implementations. Rust and TypeScript replay both matrices and exchange fresh XMLDSig and COSE documents in three browsers. |
 | R18 | Implemented | [Encrypted PKCS#8 exchange](signatures.md#private-key-exchange) in all six directions among native DCC.RS, DCC.NET and DCC.TS, including 59 single and 35 dual profiles. |
+| R19 | Implemented | [Generated certificates and paired XSD mutations](generation.md#generated-certificates-and-reduction) in native Rust, .NET and TypeScript. Nine paths per format, canonical byte comparisons, signed controls and targeted failure reduction. |
+| R20 | Implemented | [Browser replay and fresh signatures](generation.md#browser-exchange) with Rust WebAssembly and TypeScript in Chromium, Firefox and WebKit. All three native readers verify browser output. |
 
 ## DCC Validator
 
@@ -116,7 +118,7 @@ implementations locally. The following extensions are proposed for its
 | P2.8 | Implemented | [26 DCC documents](../vectors/golden/README.md#dcc-fixtures) and [11 XMLDSig documents](../vectors/golden/README.md#xmldsig-fixtures) bring the corpus to 111. [Reference tests](../tests/test_dcc_paths.py) check IDs, reference order, formula bounds, attachments and XML namespace scope. XMLDSig verdicts are independent of schema validity. |
 | P2.9 | Implemented | [Facet and boundary cases](../vectors/xsd_constraints.py) exercise all 54 explicit facets plus lists and built-in lexical constraints. |
 | P2.10 | Implemented | [Structural combinations](../vectors/xsd_structure.py) cover all 48 declared choices, sibling combinations, sequence order, repetitions, substitutions and administrative permutations. [Independent tests](../tests/test_constraints.py) check the inventory and reference results. |
-| P2.11 | Implemented | [Schema-guided mutations](../vectors/generated_mutations.py) pair valid and invalid edits at concrete occurrences. The PTB XSD, both peers and browsers check the predictions. |
+| P2.11 | Implemented | [Schema-guided mutations](../vectors/generated_mutations.py) pair valid and invalid edits at concrete occurrences. The PTB XSD, all three native libraries and both browser implementations check the predictions. |
 | P2.12 | Implemented | [Seeded complex and nested measurements](../vectors/generated.py), [XMLDSig and COSE assessments](../suite/generated_signatures.py), [browser replay](../runners/browser-generated.mjs) and [regression tests](../tests/test_generated.py). |
 
 The [measurement corpus](schema.md#complex-quantities-constants-and-nested-lists)

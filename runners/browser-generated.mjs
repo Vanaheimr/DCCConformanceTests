@@ -2,19 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /** @typedef {import('./dcc-browser.mjs')} SuiteApi */
-/** @typedef {{ seed: number, cases: number, mutations: number, assessments: number, regressions: number }} Summary */
+/** @typedef {{ seed: number, cases: number, mutations: number, assessments: number, regressions: number, signedCases: number, models: string[] }} Summary */
 /** @typedef {{ xml: string, valid: boolean, canonical?: string, hex?: string }} Document */
 /** @typedef {{ request: Parameters<SuiteApi['assess']>[0], expected: Record<string, unknown> }} Assessment */
 
-/**
- * @param {import('playwright').Page} page
- * @param {Summary} summary
- * @param {string[]} errors
- */
-export async function checkGenerated(page, summary, errors) {
+/** @param {Summary} summary */
+export function readGenerated(summary) {
     /** @type {{ seed: number, cases: Record<string, Document> }} */
     const source = JSON.parse(readFileSync('results/generated.json', 'utf8'));
-    /** @type {{ seed: number, mutations: Record<string, Document>, assessments: Record<string, Assessment>, regressions: Record<string, Document> }} */
+    /** @type {{ seed: number, signedIds: string[], mutations: Record<string, Document>, assessments: Record<string, Assessment>, regressions: Record<string, Document> }} */
     const extra = JSON.parse(readFileSync('results/generated-checks.json', 'utf8'));
     assert.equal(source.seed, summary.seed);
     assert.equal(extra.seed, summary.seed);
@@ -22,6 +18,33 @@ export async function checkGenerated(page, summary, errors) {
     assert.equal(Object.keys(extra.mutations).length, summary.mutations);
     assert.equal(Object.keys(extra.regressions).length, summary.regressions);
     assert.equal(Object.keys(extra.assessments).length, summary.assessments);
+    assert.deepEqual(summary.models, ['DCC.NET', 'DCC.TS', 'DCC.RS']);
+    assert.equal(new Set(extra.signedIds).size, summary.signedCases);
+    assert.equal(extra.signedIds.length, summary.signedCases);
+    assert.equal(summary.assessments, summary.signedCases * summary.models.length * 7);
+    for (const id of extra.signedIds) {
+        assert.ok(source.cases[id]?.valid);
+        for (const writer of summary.models) {
+            for (const format of ['xml', 'cose']) {
+                const variants = ['trusted', 'embedded', 'changed-payload'];
+                if (format === 'cose') variants.push('changed-signature');
+                for (const variant of variants) {
+                    const path = [id, 'signed', writer, format, variant].join('/');
+                    assert.ok(extra.assessments[path], 'Missing ' + path);
+                }
+            }
+        }
+    }
+    return { source, extra };
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {Summary} summary
+ * @param {string[]} errors
+ */
+export async function checkGenerated(page, summary, errors) {
+    const { source, extra } = readGenerated(summary);
     const prefix = 'generated/' + summary.seed + '/';
     for (const [cases, roundTrip] of /** @type {const} */ ([[source.cases, true], [extra.regressions, true], [extra.mutations, false]])) {
         const entries = Object.entries(cases);

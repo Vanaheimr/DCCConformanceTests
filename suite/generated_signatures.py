@@ -1,13 +1,16 @@
-"""Sign a stratified sample with ephemeral keys and assess the original wire in both peers."""
+"""Sign a stratified sample with ephemeral keys and assess the original wire in all three implementations."""
 import json
 
 import cbor2
 from lxml import etree as ET
 
-from suite.crypto.signatures import DS, LIBRARY, NET
+from suite.crypto.signatures import DS, LIBRARY, NET, RUST
 from suite.crypto.verification_suite import ALL
 from vectors.schematron import find
 from suite.schema.xsd_paths import snapshot
+
+
+MODELS = (NET, LIBRARY, RUST)
 
 
 def selected(index):
@@ -51,12 +54,32 @@ def variants(fmt, data, doc, wire, xsd):
             "changed-signature": (raw[:-1] + bytes([raw[-1] ^ 1])).hex()}
 
 
+def controls(fmt, row, doc, wire, xsd):
+    """Build identical source-checked scenarios for native and browser writers."""
+    data = row["xml" if fmt == "xml" else "hex"]
+    [public] = row["keys"]
+    if not public:
+        raise ValueError("Missing signing key")
+    edits = variants(fmt, data, doc, wire, xsd)
+    cases = {}
+    for scenario, value in {"trusted": data, "embedded": data, **edits}.items():
+        trusted = scenario == "trusted"
+        intact = scenario in ("trusted", "embedded")
+        request = dict(format=fmt, data=value, keys=None if scenario == "embedded" else [public],
+                       schema=True, schematron=False, policy=ALL, aad="")
+        expected = dict(integrity="valid" if intact else "invalid", authenticated=trusted,
+                        keyTrust="trusted" if trusted else "untrusted" if intact else "notEstablished",
+                        schema="valid")
+        cases[scenario] = dict(request=request, expected=expected)
+    return cases
+
+
 def exercise(run, xsd, docs, encoded, outcomes, *, only=None, errors=None):
     cases = {}
     if not docs:
         return cases
-    for writer in (NET, LIBRARY):
-        for fmt, flag, field in (("xml", "--sign", "xml"), ("cose", "--mcbor-sign", "hex")):
+    for writer in MODELS:
+        for fmt, flag in (("xml", "--sign"), ("cose", "--mcbor-sign")):
             path = f"signed/{writer}/{fmt}"
             if only and not only.startswith(path + "/"):
                 continue
@@ -66,9 +89,7 @@ def exercise(run, xsd, docs, encoded, outcomes, *, only=None, errors=None):
             for key, doc in docs.items():
                 row = rows[prefix + key]
                 try:
-                    data = row[field]
-                    [public] = row["keys"]
-                    edits = variants(fmt, data, doc, encoded[key].get("hex"), xsd)
+                    scenarios = controls(fmt, row, doc, encoded[key].get("hex"), xsd)
                 except (KeyError, ValueError, TypeError, IndexError, AttributeError, ET.XMLSyntaxError,
                         cbor2.CBORDecodeError) as error:
                     if errors is not None:
@@ -76,20 +97,18 @@ def exercise(run, xsd, docs, encoded, outcomes, *, only=None, errors=None):
                     outcomes[key][path + "/source"] = False
                     continue
                 outcomes[key][path + "/source"] = True
-                for scenario, value in {"trusted": data, "embedded": data, **edits}.items():
-                    if only and not only.startswith(f"{path}/{scenario}/"):
-                        continue
-                    trusted = scenario == "trusted"
-                    intact = scenario in ("trusted", "embedded")
-                    request = dict(format=fmt, data=value, keys=None if scenario == "embedded" else [public],
-                                   schema=True, schematron=False, policy=ALL, aad="")
-                    expected = dict(integrity="valid" if intact else "invalid", authenticated=trusted,
-                                    keyTrust="trusted" if trusted else "untrusted" if intact else "notEstablished",
-                                    schema="valid")
-                    cases[f"{key}/{path}/{scenario}"] = dict(request=request, expected=expected)
+                for scenario, case in scenarios.items():
+                    if not only or only.startswith(f"{path}/{scenario}/"):
+                        cases[f"{key}/{path}/{scenario}"] = case
 
+    assess(run, cases, outcomes, only)
+    return cases
+
+
+def assess(run, cases, outcomes, only=None):
+    """Replay original signed bytes with each native reader, including the writer."""
     requests = {k: json.dumps(v["request"]) for k, v in cases.items()}
-    for reader in (NET, LIBRARY):
+    for reader in MODELS:
         if not requests or (only and only.split("/")[-2] != reader):
             continue
         for label, result in run(reader, requests, "--assessment").items():
@@ -97,4 +116,3 @@ def exercise(run, xsd, docs, encoded, outcomes, *, only=None, errors=None):
             for field, value in cases[label]["expected"].items():
                 actual = result.get(field)
                 outcomes[key][f"{path}/{reader}/{field}"] = type(actual) is type(value) and actual == value
-    return cases

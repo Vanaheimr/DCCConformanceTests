@@ -1,6 +1,7 @@
 """Seeded DCC 3.4.0-rc.4 model comparisons and bounded counterexample reduction."""
 from collections import Counter
 from copy import deepcopy
+from itertools import combinations
 import json
 from pathlib import Path
 from random import Random
@@ -8,7 +9,8 @@ from random import Random
 from lxml import etree as ET
 
 from suite import generated_signatures
-from suite.crypto.signatures import LIBRARY, NET
+from suite.crypto.signatures import LIBRARY, NET, RUST
+from suite.generated_signatures import MODELS
 from suite.schema.uncertainty_suite import projection
 from vectors import SI, generated
 from vectors.generated_mutations import mutations
@@ -26,7 +28,6 @@ ZERO_CASES = {
     (64, 772): ("valueImagXMLList", "-0.00"),
 }
 LIMIT = 1000
-MODELS = (NET, LIBRARY)
 
 
 def xml(doc):
@@ -173,9 +174,17 @@ def validate(run, xsd, docs, valid, only=None):
 
 def compare(run, xsd, docs, valid, only=None):
     """Return independently checkable properties for every ID, plus the reference wire."""
+    # Retain the original .NET/TS property names for saved reducer replays.
+    comparisons = {}
+    for a, b in combinations(MODELS, 2):
+        prefix = "" if (a, b) == (NET, LIBRARY) else f"{a}={b}/"
+        for field, name in (("hex", "writer-bytes"), ("xml", "writer-canonical")):
+            comparisons[prefix + name] = (a, b, field)
     positive = {k: xml(v) for k, v in docs.items() if valid[k]}
     expected = {key: fields(docs[key]) for key in positive}
     outcomes = validate(run, xsd, docs, valid, only)
+    if not positive:
+        return outcomes, {}
 
     def inspect(key, path, result):
         out = result.get("xml")
@@ -192,15 +201,34 @@ def compare(run, xsd, docs, valid, only=None):
         if schema_valid:
             outcomes[key][path + "/fields"] = fields(tree) == expected[key]
 
+    def read_xml(model, inputs):
+        # The Rust runner also exposes a quantities-only mode. Exercise the full model here.
+        return run(model, inputs, "--document") if model == RUST else run(model, inputs)
+
     # A reducer trial only needs the original failing adapter path.
+    # Check single writers first so a lossy serialization reduces to the writer
+    # itself, without requiring an unrelated reader to reproduce the loss.
+    documents = {}
+    for writer in MODELS:
+        if only and not only.startswith((writer + "/xml/", writer + "/xml->")):
+            continue
+        serialized = read_xml(writer, positive)
+        for key, result in serialized.items():
+            inspect(key, writer + "/xml", result)
+        documents[writer] = {k: row["xml"] for k, row in serialized.items() if row.get("xml")}
+    for writer, inputs in documents.items():
+        for reader in MODELS:
+            path = writer + "/xml->" + reader
+            if not only or only.startswith(path + "/"):
+                for key, result in read_xml(reader, inputs).items():
+                    inspect(key, path, result)
+
     encodings = {}
     for writer in MODELS:
-        if only and only not in ("writer-bytes", "writer-canonical") and not only.startswith(writer):
-            continue
-        if not only or only.startswith(writer + "/xml/"):
-            for key, result in run(writer, positive).items():
-                inspect(key, writer + "/xml", result)
-        if only and only not in ("writer-bytes", "writer-canonical") and not only.startswith((writer + "->", writer + "/canonical/")):
+        if only in comparisons:
+            if writer not in comparisons[only][:2]:
+                continue
+        elif only and not only.startswith((writer + "->", writer + "/canonical/")):
             continue
         encoded = run(writer, positive, "--mcbor-dcc-encode")
         encodings[writer] = encoded
@@ -214,12 +242,13 @@ def compare(run, xsd, docs, valid, only=None):
                 path = writer + "->" + reader
                 inspect(key, path, row)
                 outcomes[key][path + "/bytes"] = row.get("hex") == wires[key]
-    if not only or only in ("writer-bytes", "writer-canonical"):
+                outcomes[key][path + "/canonical"] = bool(row.get("xml")) and row["xml"] == encoded[key].get("xml")
+    for name, (left, right, field) in comparisons.items():
+        if only and only != name:
+            continue
         for key in positive:
-            ref = encodings[NET][key].get("hex")
-            outcomes[key]["writer-bytes"] = bool(ref) and ref == encodings[LIBRARY][key].get("hex")
-            canonical = encodings[NET][key].get("xml")
-            outcomes[key]["writer-canonical"] = bool(canonical) and canonical == encodings[LIBRARY][key].get("xml")
+            value = encodings[left][key].get(field)
+            outcomes[key][name] = bool(value) and value == encodings[right][key].get(field)
     return outcomes, encodings.get(NET, {})
 
 
@@ -244,6 +273,8 @@ def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("r
                 raise ValueError(f"Lost signed zero in {fixed_seed}/{index}")
             regressions[f"regression/{fixed_seed}/{index}"] = source
     outcomes, encoded = compare(run, xsd, docs | regressions, valid | dict.fromkeys(regressions, True))
+    xml_paths = sum(1 for rows in outcomes.values() for prop in rows if "/xml->" in prop and prop.endswith("/fields"))
+    binary_paths = sum(1 for rows in outcomes.values() for prop in rows if prop.endswith("/bytes"))
     regression_checks = 0
     for key in regressions:
         for path, ok in outcomes.pop(key).items():
@@ -262,7 +293,10 @@ def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("r
     signed = generated_signatures.exercise(run, xsd, sample, encoded, outcomes, errors=errors)
     summary = dict(seed=seed, cases=len(docs), families=dict(Counter(families.values())),
                    mutations=len(edits), operators=dict(Counter(e.operator for e in edits.values())),
-                   signedCases=len(sample), assessments=len(signed),
+                   signedCases=len(sample), assessments=len(signed), models=list(MODELS),
+                   xmlRoundTrips=xml_paths, mcborRoundTrips=binary_paths,
+                   nativeAssessments=sum(1 for rows in outcomes.values() for prop in rows
+                                         if prop.startswith("signed/") and prop.endswith("/integrity")),
                    regressions=len(regressions), checks=sum(map(len, outcomes.values())) + regression_checks, reductions=[])
     for key, checks in outcomes.items():
         index = key.split("/")[0]
@@ -315,5 +349,6 @@ def exercise(run, check, xsd, extended, export, seed, case=None, results=Path("r
         fixed = {k: dict(xml=xml(doc), valid=True, canonical=encoded.get(k, {}).get("xml"),
                          hex=encoded.get(k, {}).get("hex")) for k, doc in regressions.items()}
         (results / "generated-checks.json").write_text(
-            json.dumps(dict(seed=seed, mutations=variants, assessments=signed, regressions=fixed)), encoding="utf8")
+            json.dumps(dict(seed=seed, mutations=variants, assessments=signed, regressions=fixed,
+                            signedIds=list(sample))), encoding="utf8")
     return summary

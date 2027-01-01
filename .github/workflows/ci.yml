@@ -203,6 +203,10 @@ jobs:
           report = json.load(open("results/report.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(report["summary"], file=out)
+              if generated := report.get("generated"):
+                  print(f"\nGenerated native exchanges — {generated['xmlRoundTrips']} XML, "
+                        f"{generated['mcborRoundTrips']} mCBOR-DCC and "
+                        f"{generated['nativeAssessments']} signature assessments.", file=out)
               wasm = Path("results/wasm.json")
               if wasm.exists():
                   print("\n### Rust WebAssembly and DCC.TS", file=out)
@@ -210,6 +214,12 @@ jobs:
                       print(f"- {engine} — {row['documents']} certificates, {row['schematron']} "
                             f"diagnostic comparisons, {row['negative']} rejection cases, "
                             f"{row['signatures']} signature profiles, {len(row['errors'])} errors.", file=out)
+                      if generated := row.get("generated"):
+                          print(f"  - Generated — {generated['cases']} documents, "
+                                f"{generated['mutations']} mutations, {generated['regressions']} regressions, "
+                                f"{generated['pathsPerFormat']} paths per format, "
+                                f"{generated['shared']} shared and {generated['live']} fresh signature cases "
+                                f"per browser implementation, {generated['nativeAssessments']} native assessments.", file=out)
                       for group in ("verification", "resources"):
                           if group in row:
                               print(f"  - {group} — {row[group]} shared and "
