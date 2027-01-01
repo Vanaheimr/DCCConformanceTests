@@ -54,6 +54,8 @@ also guard phase lists, constants and imaginary components in all three librarie
 | R25 | Implemented | [Signature benchmarks](benchmarks.md#signature-benchmarks) for all 94 profiles in three implementations, seven stages and authenticated cross-verification in both formats. |
 | R26 | Implemented | [Browser benchmarks](benchmarks.md#browser-conversions) for DCC.RS WebAssembly and DCC.TS in Chromium, Firefox and WebKit. Compare reference bytes, latency and process tree memory across 48 CI and 120 Nightly combinations. |
 | R27 | Implemented | [Historical comparisons](benchmarks.md#performance-history) for native conversions, signature operations and browsers. Per-platform snapshots, offline trend charts, regression warnings and [decision tests](../tests/test_benchmark_history.py). |
+| R28 | Implemented | [Encrypted browser exchange](signatures.md#encrypted-browser-exchange) between DCC.RS Wasm and DCC.TS. Import in both directions, compare SPKIs, sign XMLDSig and COSE with the imported keys and authenticate both proofs. |
+| R31 | Implemented | [Browser crypto benchmarks](benchmarks.md#browser-signature-benchmarks) across three engines, seven stages and 21 CI or 94 Nightly profiles, including historical comparisons. |
 
 ## DCC Validator
 

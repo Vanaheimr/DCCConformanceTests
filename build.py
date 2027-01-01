@@ -34,6 +34,12 @@ def main():
     subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path", "runners/rust/Cargo.toml",
                     "--target-dir", "runners/rust/target"], check=True)
     subprocess.run(["node", "libs/DCC.RS/scripts/build-wasm.mjs", "--install"], check=True)
+    # The worker imports the generated Wasm declarations as browser ESM.
+    subprocess.run(["node", "libs/DCC.TS/node_modules/typescript/bin/tsc", "--ignoreConfig",
+                    "--noEmit", "--allowImportingTsExtensions", "--allowJs", "--checkJs", "--strict",
+                    "--skipLibCheck", "--target", "es2024", "--module", "esnext", "--moduleResolution", "bundler",
+                    "--typeRoots", "libs/DCC.TS/node_modules/@types", "--types", "node",
+                    "runners/browser-crypto-worker.mts", "runners/browser-crypto.mjs"], check=True)
 
 
 if __name__ == "__main__":

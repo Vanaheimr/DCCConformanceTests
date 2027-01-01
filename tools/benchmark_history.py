@@ -10,9 +10,11 @@ from datetime import datetime
 from pathlib import Path
 
 from tools import benchmark_artifacts as artifacts
-from tools import benchmarks, browser_benchmarks, crypto_benchmarks
+from tools import benchmarks, browser_benchmarks, browser_crypto, crypto_benchmarks
 
-FILES = {"native": benchmarks.REPORT, "crypto": crypto_benchmarks.REPORT, "browser": browser_benchmarks.REPORT}
+WRITERS = {"native": benchmarks, "crypto": crypto_benchmarks, "browser": browser_benchmarks,
+           "browser-crypto": browser_crypto}
+FILES = {kind: writer.REPORT for kind, writer in WRITERS.items()}
 WINDOW = 10
 MIN_RUNS = 3
 # Relative cost, absolute cost, and historical noise must all be exceeded.
@@ -32,7 +34,7 @@ def series(kind, report):
                              or not report.get("inputSha256") or not report.get("payloadSha256")):
         raise ValueError("Missing proof checks or fixture hashes. Re-run tools.crypto_benchmarks.")
     # Reuse each writer's matrix checks.
-    {"native": benchmarks, "crypto": crypto_benchmarks, "browser": browser_benchmarks}[kind].markdown(report)
+    WRITERS[kind].markdown(report)
     common = [report["version"], report["warmup"], report["samples"], env["machine"],
               env["logicalCpus"], env.get("cpu"), env["system"].split("-")[0]]
     points = {}
@@ -54,8 +56,11 @@ def series(kind, report):
         runtime = {"DCC.TS": env["node"].split(".")[0], "DCC.NET": env["dotnetSdk"].split(".")[0],
                    "DCC.RS": env["rustc"].split(" (")[0]}[peer]
         runner = row.get("runner", peer)
-        if kind == "crypto":
+        if kind in ("crypto", "browser-crypto"):
             name = f"{runner} / {row['profile']}"
+            if kind == "browser-crypto":
+                name = f"{row['engine']} / {name}"
+                runtime = [row["browserVersion"], env["rustc"].split(" (")[0], report["iterations"]]
             context = fingerprint([common, runtime, report["inputSha256"], report["payloadSha256"]])
             for stage in crypto_benchmarks.STAGES:
                 latency(f"{name} / {stage}", row["stages"][stage], context)
@@ -66,6 +71,9 @@ def series(kind, report):
                 runtime = [row["browserVersion"], runtime if peer == "DCC.RS" else None, row["batch"]]
             context = fingerprint([common, runtime, row["inputSha256"], row["outputSha256"]])
             latency(name, row, context)
+        if kind == "browser-crypto":
+            # Both libraries share a worker. Its RSS cannot be attributed to either peer.
+            continue
         memory = "endRssBytes" if kind == "browser" else "peakRssBytes"
         add(name, memory, row[memory], context)
     return dict(environment=env, warmup=report["warmup"], samples=report["samples"], points=points)
@@ -182,7 +190,7 @@ def main():
     parser.add_argument("--strict", action="store_true", help="Fail on a detected regression")
     args = parser.parse_args()
     if args.github and (args.kind or args.no_archive or not args.platform):
-        parser.error("GitHub analysis requires --platform and all three reports")
+        parser.error("GitHub analysis requires --platform and all four reports")
     groups = {k: series(k, json.loads(path.read_bytes())) for k, path in FILES.items() if not args.kind or k == args.kind}
     local_id = fingerprint({k: g["environment"]["utc"] for k, g in groups.items()})
     current = dict(version=1, groups=groups, scope=args.github or "local",

@@ -10,7 +10,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | Submodule | Role |
   | --- | --- |
   | [`DCC.NET`](https://github.com/Vanaheimr/DCC.NET), [`DCC.TS`](https://github.com/Vanaheimr/DCC.TS) | The two Vanaheimr implementations of DCC-XML, XMLDSig, `mCBOR-DCC (v1)` and `COSE_Sign` |
-  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. Both also participate in the verification and resource limit matrices. Private key exchange with XMLDSig and COSE proofs runs natively. |
+  | [`DCC.RS`](https://github.com/Vanaheimr/DCC.RS) | Native and WebAssembly XML, mCBOR-DCC, XSD, Schematron, XMLDSig, COSE, Monte Carlo, GUM validation and JCGM 106 risk assessment. First-order GUM, budgets, calibration and MPE also run in WebAssembly. Scalar and joint decisions, joint risk estimation and DCC statement checks run on both targets. Both also participate in the verification and resource limit matrices. Private key exchange with XMLDSig and COSE proofs runs natively and inside browser workers. |
   | [`DCCValidator`](https://github.com/Vanaheimr/DCCValidator) | Browser application comparing DCC.TS and DCC.RS WebAssembly locally |
   | [`COSE.NET`](https://github.com/Vanaheimr/COSE.NET), [`MetrologicalCBOR.NET`](https://github.com/Vanaheimr/MetrologicalCBOR.NET) | COSE interoperability peer and build dependency of DCC.NET |
   | `dcclib`, `dcc-js`, `xsd-dcc` | PTB reference validator, PTB TypeScript implementation and the PTB schema, all from `gitlab1.ptb.de` |
@@ -24,6 +24,7 @@ Guidelines and invariants for AI coding agents working in this repository.
   | `suite/`, `suite/schema/`, `suite/crypto/`, `suite/metrology/` | One module per topic. They create the inputs, call the adapters and compare the results. |
   | `suite/schema/xsd_paths.py` | Offline inventory of the DCC, D-SI and XMLDSig schema paths. |
   | `tools/crypto_benchmarks.py` | Native key and signature timings. Keep generated keys and PKCS#8 inside each process. Compare only public proofs across runners. |
+  | `tools/browser_crypto.py` | Browser exchange of encrypted PKCS#8 with timed key and signature operations. Keep passwords and encrypted keys inside the worker. |
   | `tools/browser_benchmarks.py` | Browser latency and resident memory snapshots for DCC.RS Wasm and DCC.TS. |
   | `tools/benchmark_history.py` | Compare matching benchmark snapshots and report changes in latency and memory. |
   | `tools/benchmarks.py` | Isolated native conversions, timing samples and OS process memory counters on Windows and Linux. |
@@ -78,7 +79,7 @@ cd ../..
 
 - Repeat `python build.py` after moving a submodule. The adapters otherwise test the previous build. It also type-checks the Node and browser adapters.
 - The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust checkout via `DCC_RS_DIR` (PowerShell `$env:DCC_RS_DIR='../DCC.RS'` from the validator directory).
-- Run `python -m tools.benchmarks`, `python -m tools.crypto_benchmarks` and `python -m tools.browser_benchmarks` sequentially on Windows or Linux. Use `--extended` for large inputs and all 94 signature profiles. Avoid concurrent tests while collecting timing data. Require exact reference bytes and complete measurements. Run `python -m tools.benchmark_history` after measurement. Keep performance warnings informational in CI and Nightly.
+- Run `python -m tools.benchmarks`, `python -m tools.crypto_benchmarks`, `python -m tools.browser_benchmarks` and `python -m tools.browser_crypto` sequentially on Windows or Linux. Use `--extended` for large inputs and all 94 signature profiles. Avoid concurrent tests while collecting timing data. Require exact reference bytes and complete measurements. Run `python -m tools.benchmark_history` after measurement. Keep performance warnings informational in CI and Nightly.
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.
 - `--suite generated --strict --export` exercises all three native readers and writers. Follow it with `node runners/browser.mjs --generated` and `node runners/wasm.mjs --generated`. The latter also sends fresh public signature fixtures back to the native readers. Keep the export unchanged until both runners finish.

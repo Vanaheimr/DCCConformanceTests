@@ -2,6 +2,10 @@
 
 [Documentation](README.md) · [Project overview](../README.md)
 
+The [encrypted key exchange](signatures.md#encrypted-browser-exchange) and
+[browser crypto benchmarks](benchmarks.md#browser-signature-benchmarks)
+run separately with `python -m tools.browser_crypto` after the build.
+
 Both Ubuntu and Windows CI jobs run [Playwright](../runners/browser.mjs) in Chromium,
 Firefox and WebKit. Each engine verifies all 18 RFC and 15 NIST reference vectors,
 runs XSD validation and XML parse/serialize round-trips (cross-checked by

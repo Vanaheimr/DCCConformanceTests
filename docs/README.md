@@ -27,6 +27,7 @@ Omit `--suite` for all topics. Add `--extended` for the larger Nightly matrix.
 
 ## Work with the results
 
+- [Exchange encrypted signing keys and measure browser crypto](benchmarks.md#browser-signature-benchmarks) with Rust Wasm and TypeScript.
 - [Compare native, browser and signature benchmarks](benchmarks.md) and [track latency and memory regressions](benchmarks.md#performance-history).
 - [Run browser tests](browsers.md) in Chromium, Firefox and WebKit or [compare npm packages](browsers.md#browser-package-matrix).
 - [Reproduce a generated failure](generation.md#generated-certificates-and-reduction) with its seed and case number.

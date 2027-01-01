@@ -66,7 +66,8 @@ Ed25519 fixture bytes and run the external NIST and RFC 10073 vectors.
 COSE certificate tests cover protected chains, protected leaf thumbprints,
 matching SPKI and exact leaf pins. Certificate path validation is outside
 this matrix. The [private key exchange](signatures.md#private-key-exchange)
-runs in native processes only. The `--suite rust` run also
+runs across native processes. A [browser exchange](signatures.md#encrypted-browser-exchange)
+also runs directly between DCC.RS Wasm and DCC.TS. The `--suite rust` run also
 rotates XML signing, COSE wrapping and final verification across all six
 permutations of the three implementations, checking the source and an
 altered measurement after reconstruction.

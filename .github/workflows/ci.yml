@@ -103,7 +103,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ inputs.nightly && 110 || 60 }}
+    timeout-minutes: ${{ inputs.nightly && 240 || 80 }}
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
       PYTHONUTF8: '1'
@@ -201,6 +201,8 @@ jobs:
         run: python -m tools.browser_packages ${{ inputs.nightly && '--latest' || '' }}
       - name: Compare Wasm and TypeScript conversions in all three engines
         run: python -m tools.browser_benchmarks ${{ inputs.nightly && '--extended' || '' }}
+      - name: Exchange encrypted signing keys and measure browser XMLDSig and COSE
+        run: python -m tools.browser_crypto --samples 3 ${{ inputs.nightly && '--extended' || '--warmup 1' }}
       - name: Detect latency and memory regressions against successful master runs
         env:
           GH_TOKEN: ${{ github.token }}

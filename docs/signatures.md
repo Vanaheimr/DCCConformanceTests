@@ -179,6 +179,38 @@ data through local process pipes. Reports and `--export` artifacts omit them.
 The test uses PBES2 with AES-256-CBC and PBKDF2-HMAC-SHA256. Its low iteration
 count (1,000) is for ephemeral test keys only.
 
+## Encrypted browser exchange
+
+After building both libraries and installing the [browsers](browsers.md),
+run `python -m tools.browser_crypto`. Each engine runs both directions
+of the native profile matrix above within a dedicated local worker.
+CI covers 21 profiles × 3 engines × 2 directions = 126 exchanges. Nightly
+uses `--extended` for 94 × 3 × 2 = 564. No conformance export is needed.
+
+- The exporter generates new keys and saves their public SPKIs before
+  exporting encrypted PEM with independent random Unicode passwords.
+  Each disposable test key uses 1,000 PBKDF2 iterations. Application
+  defaults remain 600,000. The Rust binding requires `Signer.generateExportable`.
+- The other implementation imports each key, reproduces its exact SPKI
+  and signs the voltage certificate with the same imported key or ordered
+  pair in both formats. The original exporter verifies both signatures
+  under the profile policy with the saved pins. Embedded keys alone must
+  give valid integrity without authentication.
+- Both importers must reject wrong passwords, truncated DER inside intact
+  PEM and incompatible profile identifiers. RSA uses a different family
+  because its padding and hash profiles share the key identifier.
+  Changing the signed measurement or the final COSE signature must
+  invalidate integrity.
+- Python checks the last public proofs against the XSD, unsigned source,
+  frozen mCBOR bytes, algorithms and SPKIs. Native Rust must independently
+  authenticate each proof. The exchange compares public SPKI and proof
+  of possession. Plaintext private DER never crosses the Wasm API.
+- The worker releases key handles after each cycle. Only public proofs,
+  timing data and fixed diagnostics leave the worker. Reports omit the
+  documents and keys. No password, PEM or private key enters Playwright.
+
+See [timing and replay options](benchmarks.md#browser-signature-benchmarks).
+
 ## HashML-DSA
 
 The three prehash profiles use the [NIST CSOR identifiers](https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration)

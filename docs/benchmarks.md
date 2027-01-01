@@ -5,6 +5,7 @@
 - [Native conversions](#native-conversions)
 - [Signature benchmarks](#signature-benchmarks)
 - [Browser conversions](#browser-conversions)
+- [Browser signature benchmarks](#browser-signature-benchmarks)
 - [Performance history](#performance-history)
 
 ## Native conversions
@@ -192,6 +193,60 @@ Node controller. They cannot establish a peak or allocations per call.
 The JSON also records process counts and Rust's Wasm linear memory capacity
 at both boundaries. This capacity includes unused space.
 
+## Browser signature benchmarks
+
+The [controller](../tools/browser_crypto.py) times the [encrypted exchange](signatures.md#encrypted-browser-exchange)
+after `python build.py` and installation of the Playwright engines.
+Run it separately from conversion and native benchmarks.
+
+```sh
+python -m tools.browser_crypto
+python -m tools.browser_crypto --extended
+python -m tools.browser_crypto --engine firefox --profile p256+ml-dsa-65 --warmup 1 --samples 5
+python -m tools.benchmark_history --kind browser-crypto
+```
+
+Every cycle generates fresh keys on both sides. A row is attributed to the
+library executing the timed operation. In a DCC.RS row, for example,
+Rust generates and exports its own keys and verifies the proofs produced
+by TypeScript. The same row measures Rust importing TypeScript keys and
+using those keys to sign both formats.
+
+| Stage | Browser API work |
+| --- | --- |
+| `generate` | Generate all component keys and extract public SPKI. |
+| `export` | Encrypt local keys into PBES2 PKCS#8 PEM. |
+| `import` | Decrypt the other implementation's PEM, import the keys and derive public SPKI. |
+| `xmlSign` | Create XMLDSig including both co-signatures on dual profiles. |
+| `coseSign` | Sign the attached mCBOR payload with one or both keys. |
+| `xmlVerify` | Authenticate the original XML under the required family policy. |
+| `coseVerify` | Authenticate the original COSE envelope under the same policy. |
+
+The browser clock surrounds public API calls, including any asynchronous
+provider work. The TypeScript certificate and Rust canonical XML and payload
+are prepared beforehand. TypeScript verifies with prepared key handles.
+Rust imports pins as part of its assessment API. Public proof transport,
+negative controls and native cross-checks are outside the timed interval.
+Export and import include password derivation, unlike the native DER timings.
+The worker uses disposable keys with 1,000 PBKDF2 iterations for these tests.
+
+Short stages repeat until the elapsed interval reaches 2 ms or 128 calls.
+Each sample is the mean duration per operation in that batch. The last
+output continues to the next stage. Zero durations fail. A single measured
+cycle with no warm-up is the local default. With one sample, median and
+p95 are both that sample. CI runs one warm-up and three measured cycles
+for 21 profiles. Nightly runs three measured cycles for all 94 profiles,
+omitting warm-up to limit the cost of the slower parameter sets. The
+three-sample p95 is the maximum. Use `--warmup` and `--samples` for longer
+comparisons. Different cycle counts have separate historical baselines.
+
+`results/browser-crypto.json` stores the call counts, batch durations,
+per-operation samples, median, p95, throughput and check counts.
+`results/browser-crypto.md` lists medians per profile. No memory number is
+attributed to individual libraries in a shared worker. History compares
+the seven time series separately per engine, library and profile. It also
+matches browser version and KDF work factor.
+
 ## Performance history
 
 Run the benchmarks sequentially on an idle host. After the last run,
@@ -203,8 +258,8 @@ python -m tools.benchmark_history --kind browser --archive results/my-browser-hi
 python -m tools.benchmark_history --kind native --no-archive --strict
 ```
 
-The default reads all three current JSON reports. Use `--kind native`,
-`--kind crypto` or `--kind browser` for a single family. Recreate old crypto
+The default reads all four current JSON reports. Use `--kind native`,
+`--kind crypto`, `--kind browser` or `--kind browser-crypto` for a single family. Recreate old crypto
 reports once to include the new input digests. Local runs store snapshots in
 `results/benchmark-archive/`. Reanalyzing a report cannot give it extra
 weight. Use `--no-archive` for a busy machine or exploratory run.
@@ -221,7 +276,8 @@ weight. Use `--no-archive` for a busy machine or exploratory run.
 
 The controller compares median latency and peak process RSS for native
 conversions, median latency per signature stage and one process peak per
-profile, and median latency and final browser tree RSS for browser conversions.
+profile, browser signing and key exchange latency, and median latency and
+final browser tree RSS for browser conversions.
 Each implementation, provider, case, operation, engine and signature profile
 has its own series. Changing the fixture digests, batch size, warm-ups, sample
 count, CPU model, architecture or logical CPU count starts a separate baseline.

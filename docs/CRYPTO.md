@@ -13,7 +13,9 @@ signature primitives. Its native `SigningKey` API exchanges plain PKCS#8
 DER and encrypted PEM for all 59 single profiles, including all 18
 composites. The [exchange tests](signatures.md#private-key-exchange)
 verify XMLDSig and COSE proofs with DCC.NET and DCC.TS for these 59
-profiles and 35 dual profiles.
+profiles and 35 dual profiles. The [browser exchange](signatures.md#encrypted-browser-exchange)
+covers the same matrix. WebAssembly requires explicit opt-in for encrypted
+private export and exposes no plaintext private key encoding.
 
 **Original recommendation.** Keep DCC and COSE as peers. Share the code that operates
 on keys and bytes. Keep the rules for constructing and trusting a signed
