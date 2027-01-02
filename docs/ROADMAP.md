@@ -70,8 +70,8 @@ describes the document tree, measurements and comparison report. Unimplemented i
 | V1 | Implemented. Searchable XML and decoded document trees with navigation between findings, nodes and source positions. [Browser tests](../libs/DCCValidator/tests/browser.mjs). |
 | V2 | Implemented. [Interactive readings, calibration curves and uncertainty intervals](../libs/DCCValidator/README.md#measurements-and-matrices) with zoom, axis selection and tree navigation. |
 | V3 | Implemented. Covariance and correlation heatmaps, PSD diagnostics and source links. [Projection tests](../libs/DCCValidator/tests/measurements.mjs) and [browser checks](browsers.md#rust-webassembly). |
-| V4 | Interactive GUM and Monte Carlo calculations. |
-| V5 | Tolerances, guard bands and conformity decisions on a common scale. |
+| V4 | Implemented. [Interactive GUM and Monte Carlo calculations](browsers.md#uncertainty-and-conformity-laboratory) with correlated inputs, seeded sampling, histograms and DCC.TS vs Rust WebAssembly comparisons. |
+| V5 | Implemented. Two-sided tolerance and acceptance limits, fixed or uncertainty-based guard bands and four decision modes on a shared scale. [Boundary tests](../libs/DCCValidator/tests/lab.mjs). |
 | V6 | Implemented. Side-by-side verdicts, paired findings, provider diagnostics, encoding differences and JSON evidence. [Comparison tests](../libs/DCCValidator/tests/inspector.mjs). |
 | V7 | Certificate paths, signature details and configurable trust anchors. |
 | V8 | Offline progressive web app. |

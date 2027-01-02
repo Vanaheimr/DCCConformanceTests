@@ -132,6 +132,24 @@ navigation and signed COSE input. [Unit tests](../libs/DCCValidator/tests/measur
 cover exact decimal coordinates, structured and compact lists and missing
 correlations. These projections leave the verification report unchanged.
 
+### Uncertainty and conformity laboratory
+
+The [validator laboratory](../libs/DCCValidator/README.md#uncertainty-and-conformity-laboratory)
+runs DCC.TS and DCC.RS WebAssembly locally. Its [numerical tests](../libs/DCCValidator/tests/lab.mjs)
+compare both engines with independent decimal references for a two-input
+linear model. They cover independent and correlated normals, symmetric and
+shortest intervals, cancellation with a singular covariance, invalid correlation
+matrices and decisions at the inner, tolerance and outer boundaries.
+The [Monte Carlo reference](../vectors/monte_carlo.py) supplies the seeded draws
+and interval calculations. Variance and decision status must agree exactly.
+The UI compares the other reported quantities at 12 significant digits.
+
+Playwright checks the histogram counts, changed correlation, conditional pass,
+invalid guard width, import of a D-SI point and its standard uncertainty,
+and the absence of a decision without limits. It downloads the validation
+report again to check that the scenario left it unchanged. The same tests run
+in Chromium, Firefox and WebKit, including the German mobile layout.
+
 ## Exchange with native Rust
 
 Each browser uses DCC.TS to read and rewrite result quantities from

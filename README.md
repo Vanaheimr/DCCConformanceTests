@@ -28,6 +28,8 @@ The [WebAssembly tests](docs/browsers.md#rust-webassembly) and
 TypeScript side by side in Chromium, Firefox and WebKit. The validator
 links findings to the document tree, compares both engines' results and
 plots measurements, calibration curves, uncertainty intervals and matrices.
+Its [laboratory](docs/browsers.md#uncertainty-and-conformity-laboratory)
+compares GUM and Monte Carlo results and shows how guard bands affect decisions.
 The suite compares results with original documents, PTB schema validation, frozen bytes
 and independent calculations. It also checks that invalid inputs are rejected.
 
