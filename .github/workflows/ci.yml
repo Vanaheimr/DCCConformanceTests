@@ -194,6 +194,7 @@ jobs:
         working-directory: libs/DCCValidator
         env:
           DCC_RS_DIR: ../DCC.RS
+          DCC_GOLDEN_DIR: ../../vectors/golden
         run: |
           npm ci --ignore-scripts --no-audit
           npm test

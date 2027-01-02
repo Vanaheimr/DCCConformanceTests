@@ -63,13 +63,13 @@ also guard phase lists, constants and imaginary components in all three librarie
 
 The [live validator](https://vanaheimr.github.io/DCCValidator/) runs both
 implementations locally. The [validator guide](../libs/DCCValidator/README.md#document-tree-and-comparison)
-describes the document tree and the comparison report. Unimplemented items below are proposals.
+describes the document tree, measurements and comparison report. Unimplemented items below are proposals.
 
 | ID | Scope |
 | --- | --- |
 | V1 | Implemented. Searchable XML and decoded document trees with navigation between findings, nodes and source positions. [Browser tests](../libs/DCCValidator/tests/browser.mjs). |
-| V2 | Charts of readings, calibration curves and uncertainty intervals. |
-| V3 | Covariance and correlation matrix views. |
+| V2 | Implemented. [Interactive readings, calibration curves and uncertainty intervals](../libs/DCCValidator/README.md#measurements-and-matrices) with zoom, axis selection and tree navigation. |
+| V3 | Implemented. Covariance and correlation heatmaps, PSD diagnostics and source links. [Projection tests](../libs/DCCValidator/tests/measurements.mjs) and [browser checks](browsers.md#rust-webassembly). |
 | V4 | Interactive GUM and Monte Carlo calculations. |
 | V5 | Tolerances, guard bands and conformity decisions on a common scale. |
 | V6 | Implemented. Side-by-side verdicts, paired findings, provider diagnostics, encoding differences and JSON evidence. [Comparison tests](../libs/DCCValidator/tests/inspector.mjs). |

@@ -117,6 +117,21 @@ under alternate prefixes and compare different XSD diagnostics for the same
 invalid number. Binary previews use the shared decoded XML without changing
 the original bytes.
 
+The same job sets `DCC_GOLDEN_DIR=../../vectors/golden`. Before launching browsers,
+the [golden comparison](../libs/DCCValidator/tests/golden.mjs) checks the
+projection of all 111 original XML inputs against the frozen mCBOR-DCC files
+decoded by both engines. At least 103 inputs supply readings and 19 include
+matrices. Each browser opens
+the [calibration curve](../vectors/golden/calibration-curve/input.xml) and
+[covariance](../vectors/golden/covariance/input.xml) in source XML and frozen
+mCBOR-DCC. The checks require five paired readings, reference uncertainty
+bars, the selected covariance 0.000001 and its normalized value 0.166667
+from variances 0.000004 and 0.000009. The [validator example](../libs/DCCValidator/src/analysis.xml)
+also exercises asymmetric intervals, zoom, matrix selection, invalid symmetry,
+navigation and signed COSE input. [Unit tests](../libs/DCCValidator/tests/measurements.mjs)
+cover exact decimal coordinates, structured and compact lists and missing
+correlations. These projections leave the verification report unchanged.
+
 ## Exchange with native Rust
 
 Each browser uses DCC.TS to read and rewrite result quantities from
