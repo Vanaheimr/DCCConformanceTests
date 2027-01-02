@@ -71,14 +71,15 @@ node runners/node_modules/playwright/cli.js install chromium firefox webkit
 node runners/browser.mjs
 node runners/wasm.mjs
 python -m tools.browser_packages
+python -m tools.certificate_paths
 cd libs/DCCValidator
 npm ci --ignore-scripts --no-audit
-DCC_RS_DIR=../DCC.RS npm test
+DCC_RS_DIR=../DCC.RS DCC_TS_DIR=../DCC.TS DCC_PATH_CASES=../../results/certificate-paths.json npm test
 cd ../..
 ```
 
 - Repeat `python build.py` after moving a submodule. The adapters otherwise test the previous build. It also type-checks the Node and browser adapters.
-- The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust checkout via `DCC_RS_DIR` (PowerShell `$env:DCC_RS_DIR='../DCC.RS'` from the validator directory).
+- The browser, WebAssembly and package runners read the files that `conformance.py --export` wrote. Run the export first, with the same scope. The validator uses the suite's Rust and TypeScript checkouts. Set `DCC_PATH_CASES` to replay the fresh public XMLDSig and COSE path cases from `tools.certificate_paths` in all three browsers.
 - Run `python -m tools.benchmarks`, `python -m tools.crypto_benchmarks`, `python -m tools.browser_benchmarks` and `python -m tools.browser_crypto` sequentially on Windows or Linux. Use `--extended` for large inputs and all 94 signature profiles. Avoid concurrent tests while collecting timing data. Require exact reference bytes and complete measurements. Run `python -m tools.benchmark_history` after measurement. Keep performance warnings informational in CI and Nightly.
 - Each run of `conformance.py` replaces `results/report.json`. Do not run two of them in the same checkout at the same time.
 - Use `--suite NAME` for one topic, `--case ID` or `--profile NAME` to replay a single failure and `--seed` for generated certificates. `python conformance.py --help` lists the suites.

@@ -88,7 +88,35 @@ XML Signature Wrapping (`<ds:Object>` payload wrapping and duplicate
 and tampered `<KeyInfo>`, and policies requiring post-quantum or hybrid
 protection. Keys are ephemeral.
 `--export` writes signed documents and public SPKI values under
-`results/signatures/`. The suite does not establish X.509 chain trust.
+`results/signatures/`.
+
+## Offline X.509 certificate paths
+
+After `python build.py`, run `python -m tools.certificate_paths`. This separate
+CI and Nightly check creates an ephemeral CA and intermediate issuer. DCC.NET,
+DCC.TS and DCC.RS each sign the same input as XMLDSig and attached COSE.
+Only public enrolment keys, certificates and signed documents cross process
+boundaries. Python checks independent verdicts and computes SHA-256 fingerprints
+from the original DER. The native readers and Wasm replay every case.
+`results/certificate-paths.json` supplies the [browser tests](browsers.md#rust-webassembly).
+
+The matrix includes P-256 and RSA signing keys, mixed and authenticated
+co-signatures, a second configured root, an embedded root without independent
+trust, missing, reordered, duplicate and damaged intermediates, CA roles,
+key usage, path length, validity windows and changed signatures or content.
+Failures in a certificate path can leave signature integrity intact.
+Authentication requires a valid signature and a trusted path for **each** signer.
+XSD, Schematron and metrological verdicts remain separate.
+
+Supply at most 16 independent DER CA certificates and a Unix time in seconds.
+The chain carries at most eight certificates, leaf first, up to 64 KiB each.
+XMLDSig verifies possession of the leaf key. This profile leaves `KeyInfo`
+outside the signed reference, so it does not bind the exact certificate bytes.
+COSE binds either the protected `x5chain` or the leaf through protected `x5t`.
+An included root never supplies trust by itself. Path evidence includes the
+verification instant and the selected anchor's fingerprint. No issuer download,
+revocation or trusted timestamp service is used. A historical evaluation time
+does not establish the signing time or long-term validity.
 
 ## Private key exchange
 

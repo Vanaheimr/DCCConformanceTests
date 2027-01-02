@@ -73,7 +73,7 @@ describes the document tree, measurements and comparison report. Unimplemented i
 | V4 | Implemented. [Interactive GUM and Monte Carlo calculations](browsers.md#uncertainty-and-conformity-laboratory) with correlated inputs, seeded sampling, histograms and DCC.TS vs Rust WebAssembly comparisons. |
 | V5 | Implemented. Two-sided tolerance and acceptance limits, fixed or uncertainty-based guard bands and four decision modes on a shared scale. [Boundary tests](../libs/DCCValidator/tests/lab.mjs). |
 | V6 | Implemented. Side-by-side verdicts, paired findings, provider diagnostics, encoding differences and JSON evidence. [Comparison tests](../libs/DCCValidator/tests/inspector.mjs). |
-| V7 | Certificate paths, signature details and configurable trust anchors. |
+| V7 | Implemented. [Offline certificate paths](signatures.md#offline-x509-certificate-paths), per-signer evidence, configurable PEM trust anchors and UTC verification time in both browser engines. |
 | V8 | Offline progressive web app. |
 | V9 | Local batch processing of multiple certificates. |
 | V10 | Printable PDF validation report. |
@@ -94,6 +94,7 @@ describes the document tree, measurements and comparison report. Unimplemented i
 | 12 | Done | [Joint conformity](metrology.md#joint-conformity-of-several-properties) with rectangular and ellipsoidal regions, correlated samples, joint and individual statements. [Test vectors](../vectors/joint_conformity.py) cover .NET, Node, native Rust and browser interoperability. |
 | 13 | Done | [Effective degrees and two-sided coverage](metrology.md#effective-degrees-of-freedom-and-uncertainty-budgets) with exact Welch–Satterthwaite truncation and [26 independent factor references](../vectors/gum_budget.py). |
 | 14 | Done | [Signed uncertainty budgets](../tests/test_gum_budget.py) with covariance allocation, correlation coefficients, contribution fractions and D-SI matrix exchange. |
+| 19 | In progress | [Offline X.509 paths and signature details](signatures.md#offline-x509-certificate-paths) across .NET, TypeScript, Rust and Wasm. Revocation evidence, trusted timestamps and long-term validation remain open. |
 | 20 | Done for scalar, tabular, complex, nested and signed certificates | [Seeded generation and native failure reduction](generation.md#generated-certificates-and-reduction), [replay and reducer tests](../tests/test_generated.py) and package browser replay. |
 
 ## Restore and D-SI data preservation
@@ -167,7 +168,6 @@ The following ideas have no implementation commitment or release date.
 | 16 | Drift, stability and time-dependent uncertainty. |
 | 17 | Metrological traceability and propagation across chains of calibration certificates. |
 | 18 | Instrument history and comparison of successive calibrations. |
-| 19 | X.509 trust paths, revocation, timestamps and long-term signature validation. Existing signature checks do not establish chain trust. |
 
 Another candidate is broader unit algebra.
 

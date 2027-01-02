@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 mod benchmark;
 mod crypto_benchmark;
 mod decisions;
+mod paths;
 mod signatures;
 mod simulation;
 mod verification;
@@ -233,6 +234,9 @@ fn main() -> Result<()> {
 
 fn batch() -> Result<()> {
     let mode = std::env::args().nth(1).ok_or("missing mode")?;
+    if mode == "--paths" || mode == "--path-sign" {
+        return paths::run(mode == "--path-sign");
+    }
     if mode == "--crypto-benchmark" {
         return crypto_benchmark::run();
     }

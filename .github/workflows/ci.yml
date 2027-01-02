@@ -190,10 +190,14 @@ jobs:
           python -m suite.schema.xsd_paths --observed > results/xsd-coverage.csv
       - name: Cross-check DCC.RS WebAssembly and DCC.TS inside each browser
         run: node runners/wasm.mjs
-      - name: Test DCCValidator against this Rust checkout
+      - name: Verify offline X.509 paths across all DCC implementations
+        run: python -m tools.certificate_paths
+      - name: Test DCCValidator against this Rust and TypeScript checkout
         working-directory: libs/DCCValidator
         env:
           DCC_RS_DIR: ../DCC.RS
+          DCC_TS_DIR: ../DCC.TS
+          DCC_PATH_CASES: ../../results/certificate-paths.json
           DCC_GOLDEN_DIR: ../../vectors/golden
         run: |
           npm ci --ignore-scripts --no-audit

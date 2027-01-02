@@ -28,7 +28,8 @@ An authentic COSE payload can fail XSD. A well-formed DCC can have an
 invalid signature or incorrect external AAD. Tests also combine independent
 failures. The verdict applies to the document. Assessing the instrument
 against tolerances still requires a separate [decision rule](metrology.md#conformity-statements-in-complete-certificates).
-Key trust comes from caller-provisioned keys. No certificate path is built.
+This group uses caller-provisioned key pins. A separate [X.509 matrix](signatures.md#offline-x509-certificate-paths)
+checks the same distinction between integrity and authentication with independent CA anchors.
 
 Both CI and Nightly include these checks. To run just this group after building
 

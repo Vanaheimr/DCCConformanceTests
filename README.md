@@ -14,7 +14,8 @@ signed certificates. Both run Schematron and metrology checks.
 [DCC.RS](https://github.com/Vanaheimr/DCC.RS) validates XSD offline and exchanges
 complete certificates in canonical XML and mCBOR-DCC v1, plus D-SI quantities.
 It signs and verifies XMLDSig and COSE with both peers. The three libraries
-also [exchange encrypted private keys](docs/signatures.md#private-key-exchange)
+check [offline X.509 paths](docs/signatures.md#offline-x509-certificate-paths),
+[exchange encrypted private keys](docs/signatures.md#private-key-exchange)
 and verify XMLDSig and COSE signatures made with the imported keys. All three run
 Schematron, first-order GUM, scalar and joint Monte Carlo propagation,
 [uncertainty budgets, GUM validation, calibration, MPE and JCGM 106 risk assessment](docs/metrology.md)

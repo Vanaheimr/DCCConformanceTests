@@ -107,8 +107,13 @@ independently computed verdicts. It also checks mutated statements on the
 original XML and repeats representable semantic mutations on binary input.
 Each run writes
 `results/wasm.json`. CI also tests
-[DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` from its
-own directory so the app uses the same revision as the suite.
+[DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` and
+`DCC_TS_DIR=../DCC.TS` from its own directory. Run
+`python -m tools.certificate_paths` in the suite root first and set
+`DCC_PATH_CASES=../../results/certificate-paths.json` in the validator
+to replay all [CA path cases](signatures.md#offline-x509-certificate-paths)
+in both engines in Chromium, Firefox and WebKit. The UI tests also change
+the configured root and verification time and inspect the signature details.
 The [inspector tests](../libs/DCCValidator/tests/inspector.mjs) cover duplicate
 and one-sided findings, offset reporting and namespace-aware indexing.
 In all three browsers the [UI tests](../libs/DCCValidator/tests/browser.mjs)
