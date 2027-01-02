@@ -55,22 +55,24 @@ also guard phase lists, constants and imaginary components in all three librarie
 | R26 | Implemented | [Browser benchmarks](benchmarks.md#browser-conversions) for DCC.RS WebAssembly and DCC.TS in Chromium, Firefox and WebKit. Compare reference bytes, latency and process tree memory across 48 CI and 120 Nightly combinations. |
 | R27 | Implemented | [Historical comparisons](benchmarks.md#performance-history) for native conversions, signature operations and browsers. Per-platform snapshots, offline trend charts, regression warnings and [decision tests](../tests/test_benchmark_history.py). |
 | R28 | Implemented | [Encrypted browser exchange](signatures.md#encrypted-browser-exchange) between DCC.RS Wasm and DCC.TS. Import in both directions, compare SPKIs, sign XMLDSig and COSE with the imported keys and authenticate both proofs. |
+| R29 | Proposed | Test scalability with large measurement series and attachments. Explore streaming XML and mCBOR-DCC and measure peak memory and latency against the existing whole-document readers. |
+| R30 | Proposed | Include additional independent DCC implementations in bidirectional exchanges. Document supported profiles and compare reconstructed documents with the source. |
 | R31 | Implemented | [Browser crypto benchmarks](benchmarks.md#browser-signature-benchmarks) across three engines, seven stages and 21 CI or 94 Nightly profiles, including historical comparisons. |
 
 ## DCC Validator
 
 The [live validator](https://vanaheimr.github.io/DCCValidator/) runs both
-implementations locally. The following extensions are proposed for its
-[own repository](https://github.com/Vanaheimr/DCCValidator).
+implementations locally. The [validator guide](../libs/DCCValidator/README.md#document-tree-and-comparison)
+describes the document tree and the comparison report. Unimplemented items below are proposals.
 
 | ID | Scope |
 | --- | --- |
-| V1 | Interactive document tree with navigation to findings. |
+| V1 | Implemented. Searchable XML and decoded document trees with navigation between findings, nodes and source positions. [Browser tests](../libs/DCCValidator/tests/browser.mjs). |
 | V2 | Charts of readings, calibration curves and uncertainty intervals. |
 | V3 | Covariance and correlation matrix views. |
 | V4 | Interactive GUM and Monte Carlo calculations. |
 | V5 | Tolerances, guard bands and conformity decisions on a common scale. |
-| V6 | Detailed comparison of TypeScript and Rust findings. |
+| V6 | Implemented. Side-by-side verdicts, paired findings, provider diagnostics, encoding differences and JSON evidence. [Comparison tests](../libs/DCCValidator/tests/inspector.mjs). |
 | V7 | Certificate paths, signature details and configurable trust anchors. |
 | V8 | Offline progressive web app. |
 | V9 | Local batch processing of multiple certificates. |

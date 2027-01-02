@@ -109,6 +109,13 @@ Each run writes
 `results/wasm.json`. CI also tests
 [DCCValidator](../libs/DCCValidator) with `DCC_RS_DIR=../DCC.RS` from its
 own directory so the app uses the same revision as the suite.
+The [inspector tests](../libs/DCCValidator/tests/inspector.mjs) cover duplicate
+and one-sided findings, offset reporting and namespace-aware indexing.
+In all three browsers the [UI tests](../libs/DCCValidator/tests/browser.mjs)
+follow a date error to the exact XML element, resolve attribute references
+under alternate prefixes and compare different XSD diagnostics for the same
+invalid number. Binary previews use the shared decoded XML without changing
+the original bytes.
 
 ## Exchange with native Rust
 

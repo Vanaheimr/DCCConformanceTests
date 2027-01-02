@@ -25,7 +25,8 @@ Rust and TypeScript repeat these checks and exchange statements in the browser.
 implementations and both browser APIs, including freshly signed XML and COSE.
 The [WebAssembly tests](docs/browsers.md#rust-webassembly) and
 [DCCValidator](https://github.com/Vanaheimr/DCCValidator) run Rust and
-TypeScript side by side in Chromium, Firefox and WebKit.
+TypeScript side by side in Chromium, Firefox and WebKit. The validator
+links findings to the document tree and compares both engines' results.
 The suite compares results with original documents, PTB schema validation, frozen bytes
 and independent calculations. It also checks that invalid inputs are rejected.
 

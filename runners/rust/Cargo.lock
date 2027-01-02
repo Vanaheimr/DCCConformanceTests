@@ -1619,7 +1619,7 @@ dependencies = [
 [[package]]
 name = "vanaheimr-cose"
 version = "0.1.0"
-source = "git+https://github.com/Vanaheimr/COSE.RS.git?rev=97729d419173515a3043b10bf1cbdcfcec88854d#97729d419173515a3043b10bf1cbdcfcec88854d"
+source = "git+https://github.com/Vanaheimr/COSE.RS.git?rev=f5c113a70b9f120f810891c7c7eeff01d78045e8#f5c113a70b9f120f810891c7c7eeff01d78045e8"
 dependencies = [
  "aes-gcm",
  "aes-kw",
